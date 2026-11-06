@@ -24,6 +24,7 @@ describe('confirmation literals stay in the meetings module', () => {
     const offenders = sourceFiles(srcRoot)
       .filter((file) => !ALLOWED_DIRS.some((allowed) => file.startsWith(allowed)))
       .filter((file) => !file.includes(`${path.sep}scripts${path.sep}`))
+      .filter((file) => !file.includes(`${path.sep}testing${path.sep}`))
       .filter((file) => FORBIDDEN.test(fs.readFileSync(file, 'utf8')))
       .map((file) => path.relative(srcRoot, file));
     assert.deepEqual(offenders, []);

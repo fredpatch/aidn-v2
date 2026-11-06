@@ -19,7 +19,7 @@ import {
   versionValues,
   type PreparedAttachment,
 } from '../uploads/upload-attachment.js';
-import { acceptsMeetingReport } from './meeting-confirmation.js';
+import { acceptsApplicantSignedReport } from './meeting-confirmation.js';
 import { lockOwnedMeeting, phaseCodeOf, type MeetingRow } from './meeting-write.js';
 
 export async function submitSignedMeetingReport(
@@ -32,7 +32,8 @@ export async function submitSignedMeetingReport(
     // Ownership first (404), then the K7 dossier guard and the meeting row lock.
     const meeting = await lockOwnedMeeting(tx, meetingId, applicantId);
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') return meeting;
-    if (!acceptsMeetingReport(meeting.meetingType)) throw new Error('MEETING_REPORT_NOT_APPLICABLE');
+    if (!acceptsApplicantSignedReport(meeting.meetingType)) throw new Error('MEETING_REPORT_NOT_APPLICABLE');
+    if (meeting.finalCrDocumentUrl) throw new Error('ORIENTATION_REPORT_ALREADY_FINALIZED');
     if (meeting.status !== 'held') throw new Error('MEETING_NOT_HELD');
     if (meeting.crDocumentUrl === null) throw new Error('MEETING_REPORT_MISSING');
     if (meeting.signedCrDocumentUrl !== null) throw new Error('MEETING_SIGNED_REPORT_ALREADY_SUBMITTED');

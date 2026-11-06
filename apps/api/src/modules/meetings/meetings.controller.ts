@@ -35,6 +35,7 @@ export async function mine(req: Request, res: Response): Promise<void> {
 export async function schedule(req: Request, res: Response): Promise<void> {
   try {
     const { phaseId, meetingType, dnAgentId, scheduledAt, location } = req.body ?? {};
+    if(['orientation','preliminary'].includes(meetingType)&&!req.user!.roles.some((r)=>r==='dn_supervisor'||r==='SU')){res.status(403).json({message:'Action réservée au Chef de service.'});return;}
     if (!phaseId || !meetingType || !dnAgentId || !scheduledAt) {
       res
         .status(400)
@@ -106,6 +107,10 @@ export async function markStatus(req: Request, res: Response): Promise<void> {
 
 export async function reschedule(req: Request, res: Response): Promise<void> {
   try {
+    if(!req.user!.roles.some((r)=>r==='dn_supervisor'||r==='SU')){
+      const meeting=await meetingsService.getMeeting(Number(req.params.id),{user:req.user});
+      if(['orientation','preliminary'].includes(meeting.meetingType)){res.status(403).json({message:'Action réservée au Chef de service.'});return;}
+    }
     const { newScheduledAt, remark } = req.body ?? {};
     if (!newScheduledAt) {
       res.status(400).json({ message: 'newScheduledAt requis.' });
@@ -210,6 +215,12 @@ export async function submitSignedReport(req: Request, res: Response): Promise<v
 /** POST /meetings/:id/alternate/accept - DN; accepts the stored proposal. */
 export async function acceptAlternate(req: Request, res: Response): Promise<void> {
   try {
+    if (!req.user!.roles.some((r) => r === 'dn_supervisor' || r === 'SU')) {
+      const meeting = await meetingsService.getMeeting(Number(req.params.id), { user: req.user });
+      if (['orientation', 'preliminary'].includes(meeting.meetingType)) {
+        res.status(403).json({ message: 'Action réservée au Chef de service.' }); return;
+      }
+    }
     if (!parseBody(emptyBody, req, res, 'Aucun paramètre attendu : la date acceptée est celle proposée.')) return;
     const { meeting, softOverlapWarning } = await negotiationService.acceptAlternate(
       Number(req.params.id),

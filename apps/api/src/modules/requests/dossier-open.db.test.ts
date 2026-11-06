@@ -25,6 +25,12 @@ const WATCHED_TABLES = [
   'site_inspections',
   'audit_logs',
   'document_versions',
+  'upload_assets',
+  'dossier_team_proposals',
+  'dossier_team_proposal_members',
+  'dossier_teams',
+  'dossier_team_members',
+  'legal_decision_tasks',
 ];
 
 // Never reaches storage: every guard runs before the attachment is used.
@@ -65,7 +71,9 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       import('../../shared/db/index.js'),
     ]);
     const closure = await import('../phase-closure/phase-closure.service.js');
-    m = { closure, phasesSvc, prelim, formal, deep, site, cert, meetings, negotiation, signedReport, courrier, dnAnnotation, requests, guard, db: dbModule.db };
+    const preliminaryWorkflow=await import('../preliminary-workflow/preliminary-workflow.service.js');
+    const preliminaryCircuits=await import('../preliminary-workflow/preliminary-circuits.js');
+    m = { preliminaryWorkflow, preliminaryCircuits, closure, phasesSvc, prelim, formal, deep, site, cert, meetings, negotiation, signedReport, courrier, dnAnnotation, requests, guard, db: dbModule.db };
     closeAppPool = () => dbModule.db.$client.end();
   });
 
@@ -124,8 +132,14 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
   function actions(d: Awaited<ReturnType<typeof dossierWithEverything>>): Array<[string, () => Promise<unknown>]> {
     const { closure, prelim, formal, deep, site, cert, meetings, negotiation, signedReport, courrier, dnAnnotation, requests } = m;
     const u = d.user;
+    const v2 = m.preliminaryWorkflow;
     const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
     return [
+      ['M3 final orientation report',()=>v2.finalizeOrientationReport(d.meeting,u,attachment)],
+      ['M3 proposal document',()=>v2.uploadProposalDocument(d.request,u,attachment)],
+      ['M3 CI validation',()=>v2.recordProposalCiValidation(d.request,u)],
+      ['M3 second DG',()=>v2.sendValidatedProposalToDg(d.request,u)],
+      ['M3 legacy DN recovery',()=>m.preliminaryCircuits.ensurePreEvaluationDnCircuit(d.request,u)],
       ['M3 closure courrier', () => closure.startPhaseClosure(d.phase.M3, u, attachment)],
       ['M3 declaration made available', () => prelim.makeAvailable(d.phase.M3, u)],
       ['M3 declaration submitted (applicant)', () => prelim.submit(d.phase.M3, attachment)],
@@ -207,7 +221,7 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       assert.deepEqual(failures, [], `\n  ${failures.join('\n  ')}`);
       // Every write route of the workflow modules (cross-checked route by route,
       // see TASKS.md K7a); openPreliminaryPhase already requires 'pending_review'.
-      assert.equal(list.length, 57);
+      assert.equal(list.length, 62);
     });
   }
 

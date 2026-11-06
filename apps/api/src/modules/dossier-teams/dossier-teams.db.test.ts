@@ -4,6 +4,7 @@ import pg from 'pg';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type * as Service from './dossier-teams.service.js';
+import { seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
 
 describe(
   'dossier team foundation (PostgreSQL)',
@@ -44,11 +45,14 @@ describe(
         "INSERT INTO requests (reference, applicant_id, organisation_id, request_type, status) VALUES ($1,$2,$3,'issuance',$4) RETURNING id",
         [key, applicant, o.id, status]
       );
-      if (phase)
-        await pool.query(
-          "INSERT INTO phases (request_id, phase_code, status) VALUES ($1,'M3',$2)",
+      if (phase) {
+        const createdPhase=await one(
+          "INSERT INTO phases (request_id, phase_code, status) VALUES ($1,'M3',$2) RETURNING id",
           [id, phase]
         );
+        if(phase==='open')await seedOrientationFinal(pool,createdPhase.id,supervisor);
+      }
+      if (phase === 'open') await pool.query("INSERT INTO dg_circuit_documents(request_id,entity_type,status) VALUES ($1,'pre_evaluation','pending_review'),($1,'pre_evaluation_dn_annotation','pending_review')",[id]);
       return id as number;
     }
     before(async () => {
@@ -409,7 +413,9 @@ describe(
     });
     it('allows the same approval number in distinct teams, rejects blanks and duplicates, cascades dossier deletion', async () => {
       const id = await dossier('in_progress', null);
-      await pool.query("INSERT INTO phases(request_id, phase_code) VALUES ($1,'M3')", [id]);
+      const phase=await one("INSERT INTO phases(request_id, phase_code) VALUES ($1,'M3') RETURNING id", [id]);
+      await seedOrientationFinal(pool,phase.id,supervisor);
+      await pool.query("INSERT INTO dg_circuit_documents(request_id,entity_type,status) VALUES ($1,'pre_evaluation','pending_review'),($1,'pre_evaluation_dn_annotation','pending_review')", [id]);
       const p = (await save(id)).proposal!;
       await assert.rejects(
         pool.query(
@@ -450,7 +456,9 @@ describe(
         )
       );
       await pool.query('DELETE FROM audit_logs WHERE request_id=$1', [id]);
+      await pool.query('DELETE FROM meetings WHERE phase_id IN (SELECT id FROM phases WHERE request_id=$1)', [id]);
       await pool.query('DELETE FROM phases WHERE request_id=$1', [id]);
+      await pool.query('DELETE FROM dg_circuit_documents WHERE request_id=$1', [id]);
       await pool.query('DELETE FROM requests WHERE id=$1', [id]);
       assert.equal(
         (

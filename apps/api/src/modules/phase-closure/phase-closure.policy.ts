@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { missingFormalDocumentCount, type PhaseClosureReadiness } from '@aidn/shared';
 import type { DbExecutor } from '../../shared/db/index.js';
+import {loadPreliminaryArtifacts,preliminaryReadinessBlocker,type PreliminaryArtifacts} from '../preliminary-workflow/preliminary-workflow.facts.js';
 import {
   dgCircuitDocuments,
   documentEvaluations,
@@ -8,13 +9,12 @@ import {
   meetings,
   payments,
   phases,
-  preliminaryEvaluationForms,
 } from '../../shared/db/schema.js';
 
 /** WORKFLOW-FOUNDATION-1A - business readiness of a phase: is its substantive
- *  work done, so its closure courrier may start? Each rule is the one the
- *  phase's former close service enforced, unchanged (same checks, same order,
- *  same error codes). Readiness is computed, never stored.
+ *  work done, so its closure courrier may start? M3 uses the validated V2
+ *  artifact sequence; M4/M5 retain their previous rules. Readiness is computed,
+ *  never stored.
  *
  *  WORKFLOW-FOUNDATION-1B - the rules are pure functions of the phase's
  *  facts: the closure workflow loads one phase's facts (loadClosureFacts),
@@ -29,6 +29,7 @@ export interface ClosurePhase {
 
 /** What the readiness rules read. Each phase uses its own fields. */
 export interface ClosureFacts {
+  preliminary?:PreliminaryArtifacts;
   /** The phase's meetings (all of them; the current one is chosen here). */
   meetings: Array<{ status: string; scheduledAt: Date }>;
   /** M3 - the pre-evaluation declaration returned by the applicant. */
@@ -58,14 +59,9 @@ function meetingBlocker(facts: ClosureFacts): string | null {
   return !meeting || meeting.status === 'scheduled' ? 'MEETING_NOT_RESOLVED' : null;
 }
 
-/** M3 - meeting resolved, declaration returned, and (PRELIM-DG-CIRCUIT-1)
- *  its DG circuit completed: applicant submission alone never suffices. */
+/** M3 - all V2 artifacts, including the final preliminary meeting held. */
 function preliminaryBlocker(facts: ClosureFacts): string | null {
-  const meeting = meetingBlocker(facts);
-  if (meeting) return meeting;
-  if (!facts.declarationFileUrl) return 'DECLARATION_NOT_SUBMITTED';
-  if (facts.preEvaluationCircuitStatus !== 'pending_review') return 'PRELIMINARY_DG_RETURN_REQUIRED';
-  return null;
+  return facts.preliminary?preliminaryReadinessBlocker(facts.preliminary):'ORIENTATION_NOT_HELD';
 }
 
 /** M4 - letter circuit back (pending_review), no missing document, formal
@@ -106,6 +102,16 @@ export function closureBlocker(phaseCode: string, facts: ClosureFacts): string |
 /** WORKFLOW-FOUNDATION-1B - the French wording of every readiness refusal,
  *  one place for the error responses and the read model's blocker. */
 export const READINESS_BLOCKER_MESSAGES: Record<string, string> = {
+  ORIENTATION_NOT_HELD:'La réunion d’orientation doit être tenue.',
+  ORIENTATION_FINAL_REPORT_REQUIRED:'Le CR final d’orientation signé par les deux parties est requis.',
+  PRE_EVALUATION_DN_RETURN_REQUIRED:'Le retour de l’annotation Directeur DN sur la pré-évaluation est requis.',
+  TEAM_PROPOSAL_REQUIRED:'La proposition d’équipe et de numéro est requise.',
+  PROPOSAL_DOCUMENT_REQUIRED:'Le formulaire complété par la DN est requis.',
+  CI_VALIDATION_REQUIRED:'La validation après consultation CI est requise.',
+  SECOND_DG_RETURN_REQUIRED:'Le second retour DG est requis.',
+  LEGAL_DECISION_REQUIRED:'La Decision juridique doit être téléversée.',
+  FINAL_TEAM_REQUIRED:'L’équipe définitive et le numéro validé sont requis.',
+  PRELIMINARY_MEETING_NOT_HELD:'La réunion préliminaire doit avoir été tenue.',
   MEETING_NOT_RESOLVED:
     "La réunion doit d'abord être résolue (tenue, absence, ou dossier annulé) avant de clôturer la phase.",
   DECLARATION_NOT_SUBMITTED:
@@ -150,15 +156,9 @@ const phaseMeetings = (executor: DbExecutor, phaseId: number) =>
 /** One phase's facts, read on `executor` (inside the caller's transaction). */
 export async function loadClosureFacts(executor: DbExecutor, phase: ClosurePhase): Promise<ClosureFacts> {
   if (phase.phaseCode === 'M3') {
-    const [form] = await executor
-      .select({ submittedFileUrl: preliminaryEvaluationForms.submittedFileUrl })
-      .from(preliminaryEvaluationForms)
-      .where(eq(preliminaryEvaluationForms.phaseId, phase.id));
     return {
       ...NO_FACTS,
-      meetings: await phaseMeetings(executor, phase.id),
-      declarationFileUrl: form?.submittedFileUrl ?? null,
-      preEvaluationCircuitStatus: await circuitStatus(executor, phase.requestId, 'pre_evaluation'),
+      preliminary:await loadPreliminaryArtifacts(phase.requestId,executor),
     };
   }
   if (phase.phaseCode === 'M4') {

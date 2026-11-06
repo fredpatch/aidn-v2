@@ -70,12 +70,12 @@ export function buildApplicantActions(rows: ApplicantActionRows, now: Date): App
 
   for (const meeting of rows.meetings) {
     const phase = phaseById.get(meeting.phaseId);
-    if (!phase || !requiresApplicantConfirmation(meeting.meetingType)) continue;
+    if (!phase || (phase.phaseCode === 'M3' && phase.status !== 'open') || !requiresApplicantConfirmation(meeting.meetingType)) continue;
     if (canApplicantRespond(meeting)) {
       out.push(action('meeting_confirmation', phase, meeting.id, ACTION_ANCHORS.meeting(meeting.id), now, { dueAt: meeting.scheduledAt }));
     }
     // Only open dossiers reach this point, hence dossierClosed = false.
-    if (canApplicantSubmitSignedReport(meeting, false)) {
+    if (canApplicantSubmitSignedReport(meeting, phase.phaseCode === 'M3' && phase.status === 'closed')) {
       out.push(action('signed_meeting_report', phase, meeting.id, ACTION_ANCHORS.signedReport(meeting.id), now));
     }
   }

@@ -17,6 +17,7 @@ export function phaseHref(phaseCode: string, requestId: number): string {
 }
 
 export interface CockpitFacts {
+  preliminaryWorkflow?: ReturnType<typeof import('../preliminary-workflow/preliminary-workflow.view.js').derivePreliminaryWorkflow>;
   requestId: number;
   /** FINANCE-LABELS-1 - names the invoice in the Finance actions. */
   requestType: string;
@@ -172,7 +173,7 @@ export function resolveCockpitNextAction(facts: CockpitFacts): CockpitNextAction
   if (preliminaryOpenable) {
     return result(
       'Ouvrir la phase préliminaire',
-      'L’annotation du Directeur DN est reçue. La DN peut démarrer le traitement.',
+      'L’annotation du Directeur DN est reçue. Le Chef de service peut ouvrir M3.',
       phaseHref('M3', requestId),
       'info',
       'action_required',
@@ -239,6 +240,11 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
   }
 
   // 0. DN work pending in parallel: the DN never reads « en attente » while it has something to do.
+  if (open.phaseCode === 'M3' && facts.preliminaryWorkflow?.workflowStage !== 'closure') {
+    const next = facts.preliminaryWorkflow?.nextAction;
+    if (next) return result(next.label, next.label, href, 'info',
+      next.owner.kind === 'applicant' ? 'waiting' : 'action_required', next.owner);
+  }
   if (facts.meetingAwaitingDn) {
     return result(
       'Contre-proposition à traiter',

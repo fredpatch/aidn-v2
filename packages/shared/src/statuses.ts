@@ -9,6 +9,11 @@ export const REQUEST_STATUSES = ['submitted', 'in_signature_circuit', 'signed', 
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 /** Pattern "Reunion / Visite" (M3, M4, M6) */
+export const MEETING_TYPES = ['orientation', 'preliminary', 'formal', 'site_visit'] as const;
+export type MeetingType = (typeof MEETING_TYPES)[number];
+export const MEETING_TYPE_LABELS: Record<MeetingType, string> = {
+  orientation: 'Réunion d’orientation', preliminary: 'Réunion préliminaire', formal: 'Réunion formelle', site_visit: 'Visite sur site',
+};
 export const MEETING_STATUSES = [
   'scheduled',
   'held',

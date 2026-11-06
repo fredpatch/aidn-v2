@@ -115,7 +115,7 @@ describe('resolveCockpitNextAction - pre-phase branches (§7.4)', () => {
   it('preliminary openable → Ouvrir la phase préliminaire, canStartPreliminary, owner DN, href M3', () => {
     const r = resolveCockpitNextAction(facts({ status: 'pending_review', preliminaryOpenable: true }));
     assert.equal(r.nextActionLabel, 'Ouvrir la phase préliminaire');
-    assert.equal(r.nextActionDescription, 'L’annotation du Directeur DN est reçue. La DN peut démarrer le traitement.');
+    assert.equal(r.nextActionDescription, 'L’annotation du Directeur DN est reçue. Le Chef de service peut ouvrir M3.');
     assert.equal(r.canStartPreliminary, true);
     assert.equal(r.nextActionState, 'action_required');
     assert.equal(r.nextActionTone, 'info');

@@ -12,6 +12,7 @@ import { db, type DbExecutor } from '../../shared/db/index.js';
 import {
   certificates,
   legalDecisionTasks,
+  dossierTeamProposals,
   dgCircuitDocuments,
   formalRequestDocuments,
   meetings,
@@ -51,6 +52,8 @@ export interface StorageContext {
  *  of duplicating the owner-type list. */
 export const RELOCATABLE_OWNER_TYPES_LIST: readonly UploadOwnerType[] = [
   'legal_decision',
+  'orientation_report_final',
+  'dossier_team_proposal',
   'dg_circuit_document',
   'formal_request_document',
   'preliminary_evaluation_form',
@@ -71,6 +74,7 @@ export function isRelocatableOwnerType(ownerType: string): ownerType is UploadOw
 /** Injectable lookups, one per owner type that needs a join - kept as plain
  *  functions so tests can supply fixtures without a database. */
 export interface StorageContextDeps {
+  dossierTeamProposal:(id:number)=>Promise<{reference:string}|undefined>;
   legalDecision: (id: number) => Promise<{ reference: string } | undefined>;
   dgCircuitDocument: (
     id: number
@@ -85,6 +89,7 @@ export interface StorageContextDeps {
 
 export function defaultStorageContextDeps(executor: DbExecutor = db): StorageContextDeps {
   return {
+    dossierTeamProposal:async(id)=>{const [row]=await executor.select({reference:requests.reference}).from(dossierTeamProposals).innerJoin(requests,eq(requests.id,dossierTeamProposals.requestId)).where(eq(dossierTeamProposals.id,id));return row;},
     legalDecision: async (id) => {
       const [row] = await executor.select({ reference: requests.reference }).from(legalDecisionTasks)
         .innerJoin(requests, eq(requests.id, legalDecisionTasks.requestId)).where(eq(legalDecisionTasks.id, id));
@@ -163,6 +168,8 @@ export async function resolveStorageContext(
   deps: StorageContextDeps = defaultStorageContextDeps()
 ): Promise<StorageContext | null> {
   switch (ownerType) {
+    case 'dossier_team_proposal': {const row=await deps.dossierTeamProposal(ownerId);return row?{requestReference:row.reference,phaseFolder:PHASE_FOLDERS.M3,categorySlug:'team-proposals'}:null;}
+    case 'orientation_report_final': {const row=await deps.meetingReport(ownerId);return row?{requestReference:row.reference,phaseFolder:PHASE_FOLDERS.M3,categorySlug:'orientation-final-reports'}:null;}
     case 'legal_decision': {
       const row = await deps.legalDecision(ownerId);
       return row ? { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M3, categorySlug: 'legal-decisions' } : null;
@@ -175,11 +182,11 @@ export async function resolveStorageContext(
       const row = await deps.dgCircuitDocument(ownerId);
       if (!row) return null;
       // SESSION1-M1-1 - explicit: the Directeur DN annotation is an M1 document, never the M4 fallback.
-      if (row.entityType === 'dn_director_annotation') {
-        return { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M1, categorySlug: 'annotation-dn' };
+      if (row.entityType === 'dn_director_annotation' || row.entityType==='pre_evaluation_dn_annotation') {
+        return { requestReference: row.reference, phaseFolder: row.entityType==='dn_director_annotation'?PHASE_FOLDERS.M1:PHASE_FOLDERS.M3, categorySlug: 'annotation-dn' };
       }
       const phase: PhaseFolderCode =
-        row.entityType === 'intake_request' ? 'M1' : row.entityType === 'pre_evaluation' ? 'M3' : 'M4';
+        row.entityType === 'intake_request' ? 'M1' : ['pre_evaluation','pre_evaluation_proposal'].includes(row.entityType) ? 'M3' : 'M4';
       return { requestReference: row.reference, phaseFolder: PHASE_FOLDERS[phase], categorySlug: 'circuit-dg' };
     }
 

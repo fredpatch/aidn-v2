@@ -13,6 +13,8 @@ import {
 import { logAudit } from '../auth/auth.service.js';
 import { assertEligibleTeamMembers, lockOpenPreliminary } from './team-validation.js';
 import { parseTeamProposal } from './dossier-teams.input.js';
+import { assertPreEvaluationDnReturned } from '../preliminary-workflow/preliminary-workflow.guards.js';
+import { trashCurrentVersions } from '../uploads/upload-attachment.js';
 
 const memberView = { id: users.id, fullName: users.fullName, employeeCode: users.employeeCode };
 
@@ -100,6 +102,9 @@ export async function saveTeamProposal(requestId: number, actorId: number, input
     await lockOpenPreliminary(tx, requestId);
     const [legalTask] = await tx.select({ id: legalDecisionTasks.id }).from(legalDecisionTasks).where(eq(legalDecisionTasks.requestId, requestId));
     if (legalTask) throw new Error('TEAM_PROPOSAL_FROZEN');
+    const [frozen]=await tx.select({ciValidatedAt:dossierTeamProposals.ciValidatedAt}).from(dossierTeamProposals).where(eq(dossierTeamProposals.requestId,requestId));
+    if(frozen?.ciValidatedAt)throw new Error('TEAM_PROPOSAL_FROZEN');
+    await assertPreEvaluationDnReturned(tx,requestId);
     await assertEligibleTeamMembers(tx, memberIds);
 
     const [existing] = await tx
@@ -113,10 +118,12 @@ export async function saveTeamProposal(requestId: number, actorId: number, input
           .where(eq(dossierTeamProposalMembers.proposalId, existing.id))
           .orderBy(asc(dossierTeamProposalMembers.userId))
       : [];
+    const changed=!!existing&&(existing.proposedApprovalNumber!==proposedApprovalNumber||JSON.stringify(oldMembers.map((m)=>m.userId))!==JSON.stringify([...memberIds].sort((a,b)=>a-b)));
+    if(changed&&existing.proposalDocumentUrl)await trashCurrentVersions(tx,'dossier_team_proposal',existing.id);
     const [proposal] = existing
       ? await tx
           .update(dossierTeamProposals)
-          .set({ proposedApprovalNumber, updatedAt: new Date() })
+          .set({ proposedApprovalNumber, updatedAt: new Date(), proposalDocumentUrl:changed?null:existing.proposalDocumentUrl })
           .where(eq(dossierTeamProposals.id, existing.id))
           .returning()
       : await tx

@@ -30,7 +30,7 @@ router.get(
 router.post(
   "/:phaseId/make-available",
   authenticate,
-  requireRole("dn_agent", "dn_supervisor", "SU"),
+  requireRole("dn_supervisor", "SU"),
   evalController.makeAvailable
 );
 // The declaration is returned by the applicant only (STORAGE-0B / D7).

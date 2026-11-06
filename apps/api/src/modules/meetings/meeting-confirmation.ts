@@ -9,7 +9,7 @@
  *    check meetings_type_confirmation_chk enforces the same rule). */
 import type { MeetingConfirmationStatus } from '@aidn/shared';
 
-export type MeetingType = 'preliminary' | 'formal' | 'site_visit';
+export type MeetingType = 'orientation' | 'preliminary' | 'formal' | 'site_visit';
 
 interface ConfirmationState {
   confirmationStatus: string;
@@ -20,7 +20,7 @@ interface LifecycleState extends ConfirmationState {
 }
 
 export function requiresApplicantConfirmation(meetingType: string): boolean {
-  return meetingType === 'preliminary' || meetingType === 'formal';
+  return meetingType === 'orientation' || meetingType === 'preliminary' || meetingType === 'formal';
 }
 
 /** Status of a meeting the DN creates or reschedules - a NEW proposal. Not
@@ -60,19 +60,21 @@ export function isConfirmedScheduledMeeting(meeting: LifecycleState): boolean {
  *  upload and the applicant's signed copy; the DB check
  *  meetings_signed_cr_coherent_chk enforces the same rule for the copy. */
 export function acceptsMeetingReport(meetingType: string): boolean {
-  return meetingType === 'preliminary' || meetingType === 'formal';
+  return meetingType === 'orientation' || meetingType === 'preliminary' || meetingType === 'formal';
 }
+export function acceptsApplicantSignedReport(meetingType:string):boolean {return meetingType==='orientation'||meetingType==='formal';}
 
 /** Same rule as submitSignedMeetingReport, for the read models: M3/M4, held,
  *  DN CR present, dossier open, and no signed copy yet - the applicant
  *  uploads it once (D3 revised: no direct replacement). */
 export function canApplicantSubmitSignedReport(
-  meeting: { meetingType: string; status: string; crDocumentUrl: string | null; signedCrDocumentUrl: string | null },
+  meeting: { meetingType: string; status: string; crDocumentUrl: string | null; signedCrDocumentUrl: string | null; finalCrDocumentUrl?: string|null },
   dossierClosed: boolean
 ): boolean {
   return (
     !dossierClosed &&
-    acceptsMeetingReport(meeting.meetingType) &&
+    !meeting.finalCrDocumentUrl &&
+    acceptsApplicantSignedReport(meeting.meetingType) &&
     meeting.status === 'held' &&
     meeting.crDocumentUrl !== null &&
     meeting.signedCrDocumentUrl === null

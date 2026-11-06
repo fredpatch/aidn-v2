@@ -20,6 +20,7 @@ export interface ApplicantActionRows {
   meetings: Array<{
     id: number; phaseId: number; meetingType: string; status: string; confirmationStatus: string;
     scheduledAt: Date; crDocumentUrl: string | null; signedCrDocumentUrl: string | null;
+    finalCrDocumentUrl?:string|null;
   }>;
   forms: Array<{ id: number; phaseId: number; madeAvailableAt: Date | null; submittedFileUrl: string | null; returnDeadline: Date | null }>;
   formalDocuments: Array<{ id: number; phaseId: number; status: string }>;
@@ -76,6 +77,7 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
           scheduledAt: meetings.scheduledAt,
           crDocumentUrl: meetings.crDocumentUrl,
           signedCrDocumentUrl: meetings.signedCrDocumentUrl,
+          finalCrDocumentUrl: meetings.finalCrDocumentUrl,
         })
         .from(meetings)
         .innerJoin(phases, eq(phases.id, meetings.phaseId))

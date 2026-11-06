@@ -3,6 +3,8 @@ import type { DnCircuitActionKey, DnCircuitBucket, OperationalQueue, Operational
 export type DnAnnotationAction = 'send_to_director' | 'upload_annotated_return';
 
 export interface DnCircuitQueueItem extends OperationalQueueItem<DnCircuitBucket, DnCircuitActionKey> {
+  source: string;
+  sourceLabel: string;
   requestType: string;
   applicantName: string;
   circuitDocumentId: number;

@@ -15,6 +15,11 @@ export interface RequestActivityPresentation {
 /** D3a - French titles and tones of the dossier events, all phases (audit
  *  actions linked to a request, modules/auth/audit-request.ts). The source of truth. */
 export const ACTIVITY_LABELS: Record<string, RequestActivityPresentation> = {
+  ORIENTATION_REPORT_FINALIZED:{title:'CR final d’orientation enregistré',tone:'info'},
+  PRE_EVALUATION_DN_CIRCUIT_CREATED:{title:'Pré-évaluation transmise pour annotation Directeur DN',tone:'info'},
+  PRE_EVALUATION_DN_RETURNED:{title:'Pré-évaluation annotée par le Directeur DN reçue',tone:'info'},
+  DOSSIER_TEAM_PROPOSAL_CI_VALIDATED:{title:'Proposition d’équipe validée après consultation CI',tone:'success'},
+  PRE_EVALUATION_PROPOSAL_DG_CIRCUIT_CREATED:{title:'Proposition validée transmise au second circuit DG',tone:'info'},
   LEGAL_DECISION_TASK_OPENED: { title: 'Dossier transmis pour Decision juridique', tone: 'info' },
   LEGAL_DECISION_UPLOADED: { title: 'Decision juridique téléversée', tone: 'info' },
   DOSSIER_TEAM_FINALIZED: { title: 'Équipe du dossier officialisée', tone: 'success' },

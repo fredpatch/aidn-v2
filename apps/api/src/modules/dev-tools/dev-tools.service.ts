@@ -35,6 +35,8 @@ const WORKFLOW_DOCUMENT_OWNER_TYPES = [
   'phase_closure_document',
   'certificate_document',
   'legal_decision',
+  'orientation_report_final',
+  'dossier_team_proposal',
 ] as const;
 
 const maintenanceSessions = new Map<number, Date>();
@@ -195,14 +197,14 @@ async function runScope(scope: ResettableScope): Promise<void> {
         sql`DELETE FROM document_versions WHERE owner_type IN (
           'dg_circuit_document', 'formal_request_document', 'preliminary_evaluation_form',
           'payment_invoice', 'payment_proof', 'meeting_report', 'meeting_report_signed', 'phase_closure_document',
-          'certificate_document', 'legal_decision'
+          'certificate_document', 'legal_decision', 'orientation_report_final', 'dossier_team_proposal'
         )`
       );
       await db.execute(
         sql`DELETE FROM upload_assets WHERE linked_owner_type IN (
           'dg_circuit_document', 'formal_request_document', 'preliminary_evaluation_form',
           'payment_invoice', 'payment_proof', 'meeting_report', 'meeting_report_signed', 'phase_closure_document',
-          'certificate_document', 'legal_decision'
+          'certificate_document', 'legal_decision', 'orientation_report_final', 'dossier_team_proposal'
         )`
       );
       break;

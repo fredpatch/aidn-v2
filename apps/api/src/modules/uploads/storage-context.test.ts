@@ -12,6 +12,7 @@ import { UPLOAD_OWNER_TYPES } from './uploads.types.js';
 
 function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
   return {
+    dossierTeamProposal:async()=>undefined,
     legalDecision: async () => undefined,
     dgCircuitDocument: async () => undefined,
     formalRequestDocument: async () => undefined,

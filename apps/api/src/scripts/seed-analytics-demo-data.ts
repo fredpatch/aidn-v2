@@ -21,6 +21,7 @@ import {
   formalRequestDocuments,
   legalDecisionTasks,
   documentVersions,
+  dossierTeamProposals,
   uploadAssets,
   meetings,
   notifications,
@@ -187,6 +188,11 @@ async function clearPreviousSeedData(): Promise<void> {
     await db.delete(documentEvaluations).where(inArray(documentEvaluations.formalRequestDocumentId, formalDocIds));
   }
   if (phaseIds.length > 0) {
+    const meetingIds = (await db.select({id:meetings.id}).from(meetings).where(inArray(meetings.phaseId,phaseIds))).map((m)=>m.id);
+    if(meetingIds.length){
+      await db.delete(documentVersions).where(and(eq(documentVersions.ownerType,'orientation_report_final'),inArray(documentVersions.ownerId,meetingIds)));
+      await db.delete(uploadAssets).where(and(eq(uploadAssets.linkedOwnerType,'orientation_report_final'),inArray(uploadAssets.linkedOwnerId,meetingIds)));
+    }
     await db.delete(siteInspections).where(inArray(siteInspections.phaseId, phaseIds));
     await db.delete(payments).where(inArray(payments.phaseId, phaseIds));
     await db.delete(preliminaryEvaluationForms).where(inArray(preliminaryEvaluationForms.phaseId, phaseIds));
@@ -197,6 +203,11 @@ async function clearPreviousSeedData(): Promise<void> {
   }
 
   if (requestIds.length > 0) {
+    const proposalIds=(await db.select({id:dossierTeamProposals.id}).from(dossierTeamProposals).where(inArray(dossierTeamProposals.requestId,requestIds))).map((p)=>p.id);
+    if(proposalIds.length){
+      await db.delete(documentVersions).where(and(eq(documentVersions.ownerType,'dossier_team_proposal'),inArray(documentVersions.ownerId,proposalIds)));
+      await db.delete(uploadAssets).where(and(eq(uploadAssets.linkedOwnerType,'dossier_team_proposal'),inArray(uploadAssets.linkedOwnerId,proposalIds)));
+    }
     // Legal task rows cascade with the dossier; polymorphic file owners need
     // explicit cleanup before those task IDs disappear.
     const legalTasks = await db.select({ id: legalDecisionTasks.id }).from(legalDecisionTasks).where(inArray(legalDecisionTasks.requestId, requestIds));

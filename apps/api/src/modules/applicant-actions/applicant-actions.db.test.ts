@@ -1,3 +1,4 @@
+import { seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
 /** SESSION1-UX-1 - applicant actions against a real PostgreSQL (skipped
  *  without DATABASE_URL; needs a migrated, disposable database). Each action
  *  appears when eligible and disappears once the real write service resolves
@@ -126,7 +127,7 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
   }
 
   async function meeting(phaseId: number, agent: number, over: { type?: string; status?: string; confirmation?: string; offsetHours?: number; cr?: boolean } = {}) {
-    const { type = 'preliminary', status = 'scheduled', confirmation = 'awaiting_applicant', offsetHours = 240, cr = false } = over;
+    const { type = 'orientation', status = 'scheduled', confirmation = 'awaiting_applicant', offsetHours = 240, cr = false } = over;
     return (await one(
       `INSERT INTO meetings (phase_id, meeting_type, dn_agent_id, scheduled_at, status, confirmation_status, confirmed_at, cr_document_url)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
@@ -141,6 +142,7 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
 
   it('declaration: listed when made available, gone after the real submit', async () => {
     const d = await dossier();
+    await seedOrientationFinal(pool,d.phase.M3,1);
     const form = (await one(`INSERT INTO preliminary_evaluation_forms (phase_id) VALUES ($1) RETURNING id`, [d.phase.M3])).id as number;
     assert.deepEqual(keys(await list(d.applicant), d.request), []);
     await pool.query(`UPDATE preliminary_evaluation_forms SET made_available_at = now(), return_deadline = now() + interval '10 days' WHERE id = $1`, [form]);
@@ -243,10 +245,10 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     assert.equal(action.urgent, true);
   });
 
-  it('signed report: listed on a closed M3 phase with a held meeting and a DN CR, gone after the signed return', async () => {
+  it('signed report: listed on an open M3 orientation with a held meeting and a DN CR, gone after the signed return', async () => {
     const d = await dossier();
     const agent = await user();
-    await pool.query(`UPDATE phases SET status = 'closed' WHERE id = $1`, [d.phase.M3]);
+    // M3 is immutable once closed; signed orientation return occurs while open.
     const m = await meeting(d.phase.M3, agent, { status: 'held', confirmation: 'confirmed', offsetHours: -24, cr: true });
     const [action] = await list(d.applicant);
     assert.deepEqual([action.key, action.anchor, action.dueAt], ['signed_meeting_report', `compte-rendu-${m}`, null]);

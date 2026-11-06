@@ -13,6 +13,7 @@ const modulesRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const WORKFLOW_MODULES = [
   'phases',
   'preliminary-evaluation',
+  'preliminary-workflow',
   'formal-request',
   'deep-evaluation',
   'site-inspection',
@@ -28,6 +29,11 @@ const WORKFLOW_MODULES = [
 
 /** Route -> why a closed dossier cannot reach it (guard or own rule). */
 const KNOWN_WRITE_ROUTES: Record<string, string> = {
+  'preliminary-workflow POST /meetings/:meetingId/final-report':'guarded',
+  'preliminary-workflow POST /requests/:requestId/proposal-document':'guarded',
+  'preliminary-workflow POST /requests/:requestId/ci-validation':'guarded',
+  'preliminary-workflow POST /requests/:requestId/send-proposal-to-dg':'guarded',
+  'preliminary-workflow POST /requests/:requestId/ensure-director-dn-circuit':'guarded',
   'dossier-teams PUT /requests/:requestId/team-proposal': 'guarded by lockOpenPreliminary',
   'dossier-teams POST /requests/:requestId/team/finalize': 'guarded by lockOpenPreliminary; legal-decisions.db.test.ts',
   'legal-decisions POST /:taskId/decision': 'guarded by lockOpenPreliminary; legal-decisions.db.test.ts',
@@ -126,7 +132,7 @@ describe('K7 write routes of the workflow modules', () => {
         .filter((f) => /\.service\.ts$/.test(f))
         .map((f) => fs.readFileSync(path.join(modulesRoot, mod, f), 'utf8'))
         .join('\n');
-      assert.match(service, /assert\w*DossierOpen\(/, `${mod}: no closed-dossier guard`);
+      assert.match(service, /assert\w*DossierOpen\(|lockOpenPreliminary\(/, `${mod}: no closed-dossier guard`);
     }
   });
 });

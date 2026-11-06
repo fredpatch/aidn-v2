@@ -2,7 +2,7 @@ import type { CourrierActionKey, CourrierBucket, OperationalQueue, OperationalQu
 
 /** WORKFLOW-FOUNDATION-1B - phase_closure: the closure courrier of an M3/M4/M5
  *  phase (phase_closure_circuits), printed and returned like the others. */
-export type CourrierTaskSource = 'intake_request' | 'formal_request_letter' | 'pre_evaluation' | 'phase_closure';
+export type CourrierTaskSource = 'intake_request' | 'formal_request_letter' | 'pre_evaluation' | 'pre_evaluation_proposal' | 'phase_closure';
 export type CourrierTaskAction = 'print' | 'confirm_signature_circuit' | 'upload_signed_return';
 /** The DG circuit step, for the stepper (the former `bucket` values). */
 export type CourrierCircuitStep = 'deposited' | 'with_dg' | 'returned' | 'legacy_signed';

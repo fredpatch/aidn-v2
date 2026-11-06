@@ -1,4 +1,4 @@
-import { eq, and, gte, inArray, lt, notInArray, type SQL } from 'drizzle-orm';
+import { eq, ne, and, or, gte, inArray, lt, notInArray, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import {
   applicants,
@@ -9,7 +9,10 @@ import {
   requests,
   users,
   documentVersions,
+  dossierTeams,
+  legalDecisionTasks,
 } from '../../shared/db/schema.js';
+import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
 import { logAudit } from '../auth/auth.service.js';
 import { logoDataUri, renderHtmlToPdf } from '../../shared/pdf/html-pdf.js';
 import { toApplicantMeetingView, type ApplicantMeetingView } from './applicant-view.js';
@@ -36,7 +39,6 @@ import type {
 } from './meetings.types.js';
 import { lacksMeetingReport } from './meeting-follow-up.js';
 import {
-  assertMeetingDossierOpen,
   assertPhaseDossierOpen,
   CLOSED_DOSSIER_STATUSES,
   dossierFlags,
@@ -77,6 +79,8 @@ function toMeetingView(row: typeof meetings.$inferSelect): MeetingView {
     crUploadedAt: row.crUploadedAt,
     signedCrDocumentUrl: row.signedCrDocumentUrl,
     signedCrUploadedAt: row.signedCrUploadedAt,
+    finalCrDocumentUrl: row.finalCrDocumentUrl,
+    finalCrUploadedAt: row.finalCrUploadedAt,
     createdAt: row.createdAt,
   };
 }
@@ -90,6 +94,7 @@ const PHASE_LABELS: Record<string, string> = {
 };
 
 const MEETING_TYPE_LABELS: Record<string, string> = {
+  orientation: 'Réunion d’orientation',
   preliminary: 'Réunion préliminaire',
   formal: 'Réunion formelle',
   site_visit: 'Visite sur site',
@@ -112,7 +117,7 @@ function phaseHref(phaseCode: string, requestId: number): string {
 }
 
 function canManageMeeting(meetingType: string): boolean {
-  return meetingType === 'preliminary' || meetingType === 'formal';
+  return meetingType === 'orientation' || meetingType === 'preliminary' || meetingType === 'formal';
 }
 
 function meetingActionLabel(row: typeof meetings.$inferSelect): string {
@@ -150,6 +155,7 @@ interface CockpitRow {
 function toCockpitItem(row: CockpitRow, negotiation: MeetingNegotiationView): MeetingCockpitItem {
   // K7c - a closed dossier's meetings stay listed for history, without action.
   const flags = dossierFlags(row.request.status);
+  const readOnly = flags.dossierClosed || (row.phase.phaseCode === 'M3' && row.phase.status !== 'open');
   return {
     id: row.meeting.id,
     phaseId: row.phase.id,
@@ -173,10 +179,12 @@ function toCockpitItem(row: CockpitRow, negotiation: MeetingNegotiationView): Me
     crUploadedAt: row.meeting.crUploadedAt?.toISOString() ?? null,
     signedCrDocumentUrl: row.meeting.signedCrDocumentUrl,
     signedCrUploadedAt: row.meeting.signedCrUploadedAt?.toISOString() ?? null,
+    finalCrDocumentUrl: row.meeting.finalCrDocumentUrl,
+    finalCrUploadedAt: row.meeting.finalCrUploadedAt?.toISOString() ?? null,
     ticketUrl: `/api/meetings/${row.meeting.id}/ticket`,
     phaseHref: phaseHref(row.phase.phaseCode, row.request.id),
-    canManage: !flags.dossierClosed && canManageMeeting(row.meeting.meetingType),
-    actionLabel: flags.dossierClosed ? 'Dossier clos' : meetingActionLabel(row.meeting),
+    canManage: !readOnly && canManageMeeting(row.meeting.meetingType),
+    actionLabel: flags.dossierClosed ? 'Dossier clos' : readOnly ? 'Phase clôturée' : meetingActionLabel(row.meeting),
     negotiation,
     ...flags,
   };
@@ -203,7 +211,7 @@ async function cockpitRows(conditions: SQL[]): Promise<CockpitRow[]> {
 }
 
 async function toCockpitItems(rows: CockpitRow[]): Promise<MeetingCockpitItem[]> {
-  const closedById = new Map(rows.map((row) => [row.meeting.id, isDossierClosed(row.request.status)]));
+  const closedById = new Map(rows.map((row) => [row.meeting.id, isDossierClosed(row.request.status) || (row.phase.phaseCode === 'M3' && row.phase.status !== 'open')]));
   const views = await negotiationViewsFor(
     rows.map((row) => row.meeting),
     (meeting) => closedById.get(meeting.id) ?? true
@@ -247,6 +255,7 @@ export async function listMeetingCockpit(params: {
       eq(meetings.status, 'scheduled'),
       inArray(meetings.confirmationStatus, ['awaiting_applicant', 'awaiting_dn']),
       notInArray(requests.status, CLOSED_DOSSIER_STATUSES as (typeof requests.$inferSelect)['status'][]),
+      or(ne(phases.phaseCode, 'M3'), eq(phases.status, 'open'))!,
     ]),
   ]);
 
@@ -349,7 +358,7 @@ export async function listApplicantMeetings(applicantId: number): Promise<Applic
     .where(eq(requests.applicantId, applicantId))
     .orderBy(meetings.scheduledAt);
 
-  const closedById = new Map(rows.map(({ meeting, request }) => [meeting.id, isDossierClosed(request.status)]));
+  const closedById = new Map(rows.map(({ meeting, phase, request }) => [meeting.id, isDossierClosed(request.status) || (phase.phaseCode === 'M3' && phase.status !== 'open')]));
   const blocks = await applicantBlocksFor(
     rows.map(({ meeting }) => meeting),
     (meeting) => closedById.get(meeting.id) ?? true
@@ -369,6 +378,8 @@ export async function listApplicantMeetings(applicantId: number): Promise<Applic
     crUploadedAt: meeting.crUploadedAt?.toISOString() ?? null,
     signedCrDocumentUrl: meeting.signedCrDocumentUrl,
     signedCrUploadedAt: meeting.signedCrUploadedAt?.toISOString() ?? null,
+    finalCrDocumentUrl: meeting.finalCrDocumentUrl,
+    finalCrUploadedAt: meeting.finalCrUploadedAt?.toISOString() ?? null,
     canSubmitSignedReport: canApplicantSubmitSignedReport(meeting, closedById.get(meeting.id) ?? true),
     ...blocks.get(meeting.id)!,
   }));
@@ -383,10 +394,22 @@ export async function scheduleMeeting(
   const scheduledAt = parseSlot(params.scheduledAt);
   return db.transaction(async (tx) => {
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
-    await assertPhaseDossierOpen(tx, params.phaseId);
     const [phase] = await tx.select().from(phases).where(eq(phases.id, params.phaseId));
     if (!phase) throw new Error('PHASE_NOT_FOUND');
+    if(phase.phaseCode==='M3') await lockOpenPreliminary(tx,phase.requestId);
+    else await assertPhaseDossierOpen(tx, params.phaseId);
     if (phase.status !== 'open') throw new Error('PHASE_NOT_OPEN');
+    const expected=phase.phaseCode==='M3'?['orientation','preliminary']:phase.phaseCode==='M4'?['formal']:phase.phaseCode==='M6'?['site_visit']:[];
+    if(!expected.includes(params.meetingType))throw new Error('WRONG_MEETING_PHASE');
+    if(phase.phaseCode==='M3'){
+      if(params.meetingType==='preliminary'){
+        const [team]=await tx.select({id:dossierTeams.id}).from(dossierTeams).where(eq(dossierTeams.requestId,phase.requestId));
+        const [legal]=await tx.select().from(legalDecisionTasks).where(eq(legalDecisionTasks.requestId,phase.requestId));
+        if(!team||legal?.status!=='decision_uploaded'||!legal.decisionDocumentUrl)throw new Error('FINAL_TEAM_REQUIRED');
+      }
+      const existing=await tx.select({status:meetings.status}).from(meetings).where(and(eq(meetings.phaseId,phase.id),eq(meetings.meetingType,params.meetingType),inArray(meetings.status,['scheduled','held'])));
+      if(existing.length)throw new Error('M3_MEETING_ALREADY_EXISTS');
+    }
 
     if (params.meetingType === 'formal') {
       const [letterCircuit] = await tx
@@ -478,9 +501,9 @@ export async function getMeeting(
   meetingId: number,
   actor: MeetingActor
 ): Promise<StaffMeetingView | ApplicantMeetingView> {
-  const { meeting, request } = await getMeetingForAuthorizedActor(meetingId, actor);
+  const { meeting, phase, request } = await getMeetingForAuthorizedActor(meetingId, actor);
   const view = toMeetingView(meeting);
-  const closed = () => isDossierClosed(request?.status ?? 'cancelled');
+  const closed = () => isDossierClosed(request?.status ?? 'cancelled') || (phase?.phaseCode === 'M3' && phase.status !== 'open');
   if (actor.applicant) {
     const blocks = await applicantBlocksFor([meeting], closed);
     return toApplicantMeetingView(view, blocks.get(meeting.id)!, canApplicantSubmitSignedReport(meeting, closed()));
@@ -547,7 +570,7 @@ export async function markMeetingStatus(
 
     const [phase] = await tx.select().from(phases).where(eq(phases.id, meeting.phaseId));
     if (!phase) throw new Error('PHASE_NOT_FOUND');
-    if (status === 'file_cancelled') {
+    if (status === 'file_cancelled' && phase.phaseCode !== 'M3') {
       await tx
         .update(requests)
         .set({
@@ -580,9 +603,16 @@ export async function rescheduleMeeting(
   return db.transaction(async (tx) => {
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
     const oldMeeting = await lockMeeting(tx, meetingId);
-    if (oldMeeting.status !== 'scheduled') throw new Error('MEETING_NOT_SCHEDULED');
-    if (scheduledAt.getTime() === oldMeeting.scheduledAt.getTime()) throw new Error('RESCHEDULE_SAME_SLOT');
     const module = await phaseCodeOf(tx, oldMeeting.phaseId);
+    if (oldMeeting.status !== 'scheduled' && !(module==='M3'&&['no_show','file_cancelled'].includes(oldMeeting.status))) throw new Error('MEETING_NOT_SCHEDULED');
+    if (scheduledAt.getTime() === oldMeeting.scheduledAt.getTime()) throw new Error('RESCHEDULE_SAME_SLOT');
+    if (module === 'M3') {
+      const [active] = await tx.select({ id: meetings.id }).from(meetings).where(and(
+        eq(meetings.phaseId, oldMeeting.phaseId), eq(meetings.meetingType, oldMeeting.meetingType),
+        ne(meetings.id, oldMeeting.id), inArray(meetings.status, ['scheduled', 'held'])
+      ));
+      if (active) throw new Error('M3_MEETING_ALREADY_EXISTS');
+    }
 
     const softOverlapWarning = await hasSameDayMeeting(tx, oldMeeting.dnAgentId, scheduledAt, oldMeeting.id);
     const replacement = await insertMeetingRow(tx, {
@@ -635,14 +665,12 @@ export async function attachMeetingReport(
   const target: RelocationTarget = { ownerType: 'meeting_report', ownerId: meetingId };
   const updated = await db.transaction(async (tx) => {
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
-    await assertMeetingDossierOpen(tx, meetingId);
-    const [meeting] = await tx.select().from(meetings).where(eq(meetings.id, meetingId)).for('update');
-    if (!meeting) throw new Error('MEETING_NOT_FOUND');
+    const meeting = await lockMeeting(tx,meetingId);
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') return meeting;
     if (!acceptsMeetingReport(meeting.meetingType)) throw new Error('MEETING_REPORT_NOT_APPLICABLE');
     // SESSION1-MEET-2 (D2) - the applicant signed this exact file: checked
     // under the meeting row lock, so a concurrent signed upload is serialized.
-    if (meeting.signedCrDocumentUrl !== null) throw new Error('MEETING_REPORT_FROZEN_SIGNED');
+    if (meeting.signedCrDocumentUrl !== null || meeting.finalCrDocumentUrl) throw new Error('MEETING_REPORT_FROZEN_SIGNED');
     if (meeting.status !== 'held') throw new Error('MEETING_NOT_HELD');
 
     // VERSION-CURRENT-DISCIPLINE - unconditional, like every other owner

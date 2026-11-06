@@ -11,6 +11,8 @@ export const UPLOAD_OWNER_TYPES = [
   'certificate_document',
   'report',
   'legal_decision',
+  'orientation_report_final',
+  'dossier_team_proposal',
 ] as const;
 
 export type UploadOwnerType = (typeof UPLOAD_OWNER_TYPES)[number];

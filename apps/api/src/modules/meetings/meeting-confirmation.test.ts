@@ -56,7 +56,7 @@ describe('SESSION1-MEET-2 report policy', () => {
   });
 
   it('canApplicantSubmitSignedReport: held M3/M4 with a DN CR on an open dossier, no signed copy yet', () => {
-    const held = { meetingType: 'preliminary', status: 'held', crDocumentUrl: '/api/files/1', signedCrDocumentUrl: null };
+    const held = { meetingType: 'orientation', status: 'held', crDocumentUrl: '/api/files/1', signedCrDocumentUrl: null };
     assert.equal(
       canApplicantSubmitSignedReport({ ...held, signedCrDocumentUrl: '/api/files/2' }, false),
       false,
@@ -64,6 +64,8 @@ describe('SESSION1-MEET-2 report policy', () => {
     );
     assert.equal(canApplicantSubmitSignedReport(held, false), true);
     assert.equal(canApplicantSubmitSignedReport({ ...held, meetingType: 'formal' }, false), true);
+    assert.equal(canApplicantSubmitSignedReport({ ...held, meetingType: 'preliminary' }, false), false);
+    assert.equal(canApplicantSubmitSignedReport({ ...held, finalCrDocumentUrl: '/api/files/3' }, false), false);
     assert.equal(canApplicantSubmitSignedReport(held, true), false, 'closed dossier');
     assert.equal(canApplicantSubmitSignedReport({ ...held, crDocumentUrl: null }, false), false, 'no DN CR');
     for (const status of ['scheduled', 'no_show', 'rescheduled', 'file_cancelled']) {

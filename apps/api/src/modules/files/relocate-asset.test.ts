@@ -144,6 +144,7 @@ describe('relocateDossierAssetAfterCommit', () => {
       root,
       contextDeps: overrides.contextDeps ?? {
         legalDecision: async () => undefined,
+        dossierTeamProposal:async()=>undefined,
         dgCircuitDocument: async () => undefined,
         formalRequestDocument: async () => undefined,
         preliminaryEvaluationForm: async () => undefined,

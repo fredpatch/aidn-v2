@@ -1,3 +1,4 @@
+import { seedOrientationFinal, seedPreliminaryPostDgArtifacts } from '../../shared/testing/preliminary-fixtures.js';
 /** WORKFLOW-FOUNDATION-1A - the closure courrier is the one way a phase
  *  closes: deposited on a business-ready open phase, sent to the DG circuit,
  *  and its signed return closes the phase atomically (closure, phase,
@@ -189,6 +190,8 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
 
   /** M3 readiness pieces; defaults to ready. */
   async function prepareM3(d: { request: number; phase: Record<PhaseCode, number>; actor: number }, o: { meeting?: 'held' | 'scheduled' | null; declaration?: boolean; dgReturn?: string | null } = {}) {
+    await seedOrientationFinal(pool,d.phase.M3,d.actor);
+    await seedPreliminaryPostDgArtifacts(pool,d.request,d.actor);
     const m = o.meeting === undefined ? 'held' : o.meeting;
     if (m) await meeting(d.phase.M3, 'preliminary', m, d.actor);
     if (o.declaration ?? true) {
@@ -340,7 +343,7 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
       const d = await dossier(['M3']);
       await prepareM3(d, { meeting: 'scheduled' });
       const draft = await asset(d.actor);
-      await assert.rejects(closure.startPhaseClosure(d.phase.M3, d.actor, draft), { message: 'MEETING_NOT_RESOLVED' });
+      await assert.rejects(closure.startPhaseClosure(d.phase.M3, d.actor, draft), { message: 'PRELIMINARY_MEETING_NOT_HELD' });
       assert.deepEqual(await closureRows(d.phase.M3), []);
       assert.deepEqual(await versions(d.phase.M3), []);
       assert.equal((await assetLink(draft.assetId)).linked_owner_type, null);
@@ -497,8 +500,8 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
 
     it('M3: meeting resolved, declaration returned, its DG circuit back (pending_review)', async () => {
       const cases: Array<[Parameters<typeof prepareM3>[1], string | null]> = [
-        [{ meeting: null }, 'MEETING_NOT_RESOLVED'],
-        [{ meeting: 'scheduled' }, 'MEETING_NOT_RESOLVED'],
+        [{ meeting: null }, 'PRELIMINARY_MEETING_NOT_HELD'],
+        [{ meeting: 'scheduled' }, 'PRELIMINARY_MEETING_NOT_HELD'],
         [{ declaration: false }, 'DECLARATION_NOT_SUBMITTED'],
         [{ dgReturn: null }, 'PRELIMINARY_DG_RETURN_REQUIRED'],
         [{ dgReturn: 'in_signature_circuit' }, 'PRELIMINARY_DG_RETURN_REQUIRED'],

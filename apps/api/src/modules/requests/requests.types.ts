@@ -57,6 +57,7 @@ export interface RequestCockpitDocumentSummary {
 }
 
 export interface RequestCockpitItem {
+  preliminaryWorkflow: ReturnType<typeof import('../preliminary-workflow/preliminary-workflow.view.js').derivePreliminaryWorkflow> | null;
   id: number;
   reference: string;
   requestType: string;

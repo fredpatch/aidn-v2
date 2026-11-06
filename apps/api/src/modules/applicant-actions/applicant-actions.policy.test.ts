@@ -15,7 +15,7 @@ const phase = (id: number, requestId: number, code: string, status = 'open', ref
   id, requestId, requestReference: reference, requestStatus, phaseCode: code, status,
 });
 const meeting = (over: Partial<ApplicantActionRows['meetings'][number]> = {}) => ({
-  id: 12, phaseId: 3, meetingType: 'preliminary', status: 'scheduled', confirmationStatus: 'awaiting_applicant',
+  id: 12, phaseId: 3, meetingType: 'orientation', status: 'scheduled', confirmationStatus: 'awaiting_applicant',
   scheduledAt: at(240), crDocumentUrl: null as string | null, signedCrDocumentUrl: null as string | null, ...over,
 });
 const payment = (over: Partial<ApplicantActionRows['payments'][number]> = {}) => ({
@@ -49,9 +49,10 @@ describe('buildApplicantActions', () => {
     assert.deepEqual(buildApplicantActions(rows({ phases: [phase(6, 1, 'M6')], meetings: [m, m2] }), NOW), []);
   });
 
-  it('signed report: listed on a closed M3 phase, anchor compte-rendu-<id>, no dueAt', () => {
+  it('signed report: orientation on an open M3, anchor compte-rendu-<id>, no dueAt; closed M3 has no action', () => {
     const m = meeting({ status: 'held', confirmationStatus: 'confirmed', crDocumentUrl: '/api/files/9' });
-    const out = buildApplicantActions(rows({ phases: [phase(3, 1, 'M3', 'closed')], meetings: [m] }), NOW);
+    const out = buildApplicantActions(rows({ phases: [phase(3, 1, 'M3', 'open')], meetings: [m] }), NOW);
+    assert.deepEqual(buildApplicantActions(rows({ phases: [phase(3, 1, 'M3', 'closed')], meetings: [m] }), NOW), []);
     assert.deepEqual(out.map((a) => [a.key, a.id, a.anchor, a.dueAt, a.urgent, a.priority]),
       [['signed_meeting_report', 'signed_meeting_report:1:12', 'compte-rendu-12', null, false, 80]]);
   });

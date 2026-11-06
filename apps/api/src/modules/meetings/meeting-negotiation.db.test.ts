@@ -83,7 +83,7 @@ describe('SESSION1-MEET-1 meeting negotiation (real PostgreSQL)', { skip }, () =
     return { applicant, request, phase };
   }
 
-  async function propose(phaseId: number, agent: number, at = slot(), meetingType: 'preliminary' | 'formal' = 'preliminary') {
+  async function propose(phaseId: number, agent: number, at = slot(), meetingType: 'orientation' | 'formal' = 'orientation') {
     const { meeting } = await meetings.scheduleMeeting({
       phaseId,
       meetingType,
@@ -108,7 +108,7 @@ describe('SESSION1-MEET-1 meeting negotiation (real PostgreSQL)', { skip }, () =
       const at = slot();
       const { meeting } = await meetings.scheduleMeeting({
         phaseId: d.phase.M3,
-        meetingType: 'preliminary',
+        meetingType: 'orientation',
         dnAgentId: agent,
         actorUserId: actor,
         scheduledAt: at.toISOString(),
@@ -758,7 +758,7 @@ describe('SESSION1-MEET-1 meeting negotiation (real PostgreSQL)', { skip }, () =
       const id = await propose(d.phase.M3, dn);
       await negotiation.proposeAlternate(id, d.applicant, { scheduledAt: slot().toISOString(), remark: 'r' });
       // WORKFLOW-FOUNDATION-1B - the closure courrier's M3 readiness.
-      await assert.rejects(assertPhaseReadyForClosure(db, { id: d.phase.M3, requestId: d.request, phaseCode: 'M3' }), /MEETING_NOT_RESOLVED/);
+      await assert.rejects(assertPhaseReadyForClosure(db, { id: d.phase.M3, requestId: d.request, phaseCode: 'M3' }), /ORIENTATION_NOT_HELD/);
     });
   });
 });

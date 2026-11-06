@@ -24,7 +24,7 @@ router.get(
 
 router.use(authenticate, requireRole("dn_agent", "dn_supervisor", "SU"));
 
-router.post("/requests/:requestId/start-preliminary-phase", phasesController.startPreliminaryPhase);
+router.post("/requests/:requestId/start-preliminary-phase", requireRole("dn_supervisor", "SU"), phasesController.startPreliminaryPhase);
 router.get("/requests/:requestId/phase", phasesController.getForRequest);
 router.get("/:id", phasesController.get);
 // WORKFLOW-FOUNDATION-1B - retired: a phase closes only through its closure courrier.

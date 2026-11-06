@@ -48,6 +48,8 @@ import {
 } from './request-labels.js';
 import { resolveRequestActivityPresentation } from './request-activity-labels.js';
 import { closureBlocker, type ClosureFacts } from '../phase-closure/phase-closure.policy.js';
+import { loadPreliminaryArtifactsForRequests } from '../preliminary-workflow/preliminary-workflow.facts.js';
+import { derivePreliminaryWorkflow } from '../preliminary-workflow/preliminary-workflow.view.js';
 
 export type { SubmitRequestParams, RequestView } from './requests.types.js';
 export { effectiveRequestStatus } from './request-labels.js';
@@ -372,6 +374,8 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
   ]);
 
   const phaseRowsByRequestId = groupBy(actionRows.phases, (phase) => phase.requestId);
+  const preliminaryFacts = await loadPreliminaryArtifactsForRequests(db,
+    actionRows.phases.filter((phase) => phase.phaseCode === 'M3').map((phase) => phase.requestId));
   const closureStatusByPhaseId = new Map(closureRows.map((row) => [row.phaseId, row.status]));
   const circuitsOfType = (entityType: string) =>
     new Map(actionRows.circuits.filter((row) => row.entityType === entityType).map((row) => [row.requestId, row]));
@@ -391,6 +395,7 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
     const m4 = phaseRowsByRequestId.get(requestId)?.find((phase) => phase.phaseCode === 'M4');
     const m4DocumentIds = new Set((m4 ? formalDocsByPhaseId.get(m4.id) ?? [] : []).map((document) => document.id));
     return {
+      preliminary: preliminaryFacts.get(requestId),
       meetings: meetingsByPhaseId.get(phaseId) ?? [],
       declarationFileUrl: formByPhaseId.get(phaseId)?.submittedFileUrl ?? null,
       preEvaluationCircuitStatus: declarationCircuitByRequestId.get(requestId)?.status ?? null,
@@ -555,6 +560,7 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
       phases: phasesSummary,
       applicantActions: actionsByRequestId.get(row.request.id) ?? [],
       m5DocumentsAwaitingVerdict: summary.pending,
+      preliminaryWorkflow: preliminaryFacts.has(row.request.id) ? derivePreliminaryWorkflow(preliminaryFacts.get(row.request.id)!) : undefined,
       ...openPhaseFacts(row.request.id, phasesSummary),
     });
     return {
@@ -580,6 +586,8 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
       phases: phasesSummary,
       documentSummary: summary,
       ...action,
+      preliminaryWorkflow: preliminaryFacts.has(row.request.id)
+        ? derivePreliminaryWorkflow(preliminaryFacts.get(row.request.id)!) : null,
       activity: activitiesByRequestId.get(row.request.id) ?? [],
       // D3a - latest dossier event, or the submission when none is linked yet.
       lastActivityAt: latestDate(

@@ -2,7 +2,7 @@ import type { ApplicantNegotiationBlock, MeetingNegotiationView } from './meetin
 
 export interface ScheduleMeetingParams {
   phaseId: number;
-  meetingType: 'preliminary' | 'formal' | 'site_visit';
+  meetingType: 'orientation' | 'preliminary' | 'formal' | 'site_visit';
   /** Who acts (audit, negotiation history). */
   actorUserId: number;
   /** Who is assigned (DN agent, or the R3 agent for a site visit). */
@@ -27,6 +27,8 @@ export interface MeetingView {
   /** SESSION1-MEET-2 - the applicant's signed return (M3/M4 only). */
   signedCrDocumentUrl: string | null;
   signedCrUploadedAt: Date | null;
+  finalCrDocumentUrl: string | null;
+  finalCrUploadedAt: Date | null;
   createdAt: Date;
 }
 
@@ -58,6 +60,8 @@ export interface MeetingCockpitItem {
   crUploadedAt: string | null;
   signedCrDocumentUrl: string | null;
   signedCrUploadedAt: string | null;
+  finalCrDocumentUrl?: string | null;
+  finalCrUploadedAt?: string | null;
   ticketUrl: string;
   phaseHref: string;
   canManage: boolean;
@@ -95,7 +99,7 @@ export interface MeetingCockpitSummary {
  *  organisation-wide data - only what the portal shows. */
 export interface ApplicantMeetingItem extends ApplicantNegotiationBlock {
   id: number;
-  meetingType: 'preliminary' | 'formal' | 'site_visit';
+  meetingType: 'orientation' | 'preliminary' | 'formal' | 'site_visit';
   status: string;
   scheduledAt: string; // ISO
   location: string | null;
@@ -110,4 +114,6 @@ export interface ApplicantMeetingItem extends ApplicantNegotiationBlock {
   signedCrDocumentUrl: string | null;
   signedCrUploadedAt: string | null;
   canSubmitSignedReport: boolean;
+  finalCrDocumentUrl?: string | null;
+  finalCrUploadedAt?: string | null;
 }

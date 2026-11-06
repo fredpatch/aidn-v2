@@ -1,7 +1,9 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { DN_CIRCUIT_BUCKETS, OPERATIONAL_OWNERS, countBuckets, workingDaysBetween, type PublicHolidays } from '@aidn/shared';
 import { db } from '../../shared/db/index.js';
-import { applicants, dgCircuitDocuments, documentVersions, organisations, requests } from '../../shared/db/schema.js';
+import { applicants, dgCircuitDocuments, documentVersions, organisations, requests, phases } from '../../shared/db/schema.js';
+import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
+import { assertFirstDgReturned } from '../preliminary-workflow/preliminary-workflow.guards.js';
 import { logAudit } from '../auth/auth.service.js';
 import {
   claimUploadAsset,
@@ -30,7 +32,7 @@ export const DN_CIRCUIT_ENTITY_TYPE = ENTITY_TYPE;
 function parseTaskId(taskId: string): number {
   const [source, rawRequestId] = taskId.split(':');
   const requestId = Number(rawRequestId);
-  if (source !== ENTITY_TYPE || !Number.isInteger(requestId)) throw new Error('DN_TASK_INVALID');
+  if (![ENTITY_TYPE,'pre_evaluation_dn_annotation'].includes(source) || !Number.isSafeInteger(requestId)||requestId<=0) throw new Error('DN_TASK_INVALID');
   return requestId;
 }
 
@@ -66,6 +68,7 @@ interface Context {
   >;
   documentsByCircuitId: Map<number, { fileUrl: string; mimeType: string }>;
   versionCountByCircuitId: Map<number, number>;
+  closedPreliminaryRequests: Set<number>;
 }
 
 async function loadContext(rows: Circuit[]): Promise<Context> {
@@ -83,10 +86,12 @@ async function loadContext(rows: Circuit[]): Promise<Context> {
             status: requests.status,
             organisationName: organisations.name,
             applicantName: applicants.fullName,
+            preliminaryStatus: phases.status,
           })
           .from(requests)
           .leftJoin(organisations, eq(organisations.id, requests.organisationId))
           .leftJoin(applicants, eq(applicants.id, requests.applicantId))
+          .leftJoin(phases, and(eq(phases.requestId, requests.id), eq(phases.phaseCode, 'M3')))
           .where(inArray(requests.id, requestIds)),
     circuitIds.length === 0
       ? Promise.resolve([])
@@ -112,6 +117,7 @@ async function loadContext(rows: Circuit[]): Promise<Context> {
     requestsById: new Map(requestRows.map((row) => [row.id, row])),
     documentsByCircuitId,
     versionCountByCircuitId,
+    closedPreliminaryRequests:new Set(requestRows.filter((r)=>r.preliminaryStatus==='closed').map((r)=>r.id)),
   };
 }
 
@@ -119,14 +125,17 @@ function buildView(row: Circuit, ctx: Context): DnCircuitQueueItem | null {
   const request = ctx.requestsById.get(row.requestId);
   if (!request) return null;
   const flags = dossierFlags(request.status);
+  const inactive=flags.dossierClosed||(row.entityType==='pre_evaluation_dn_annotation'&&ctx.closedPreliminaryRequests.has(row.requestId));
   const document = ctx.documentsByCircuitId.get(row.id);
   const withDirector = row.status === 'in_signature_circuit' && row.signatureSentAt !== null;
   return {
-    id: `${ENTITY_TYPE}:${row.requestId}`,
+    id: `${row.entityType}:${row.requestId}`,
+    source: row.entityType,
+    sourceLabel: row.entityType==='pre_evaluation_dn_annotation'?'Pré-évaluation - annotation Directeur DN':'Demande initiale - annotation Directeur DN',
     requestId: row.requestId,
     requestReference: request.reference,
     organisationName: request.organisationName ?? '-',
-    ...operationalOf(row.status, flags.dossierClosed),
+    ...operationalOf(row.status, inactive),
     urgency: 'normal', // D10: Directeur DN aging is informational only
     stepSince: stepSinceOf(row).toISOString(),
     dueAt: null,
@@ -139,7 +148,7 @@ function buildView(row: Circuit, ctx: Context): DnCircuitQueueItem | null {
     sentToDirectorAt: row.signatureSentAt,
     returnedAt: row.pendingReviewAt,
     // K7c - closed dossier: read-only, no action.
-    availableActions: flags.dossierClosed ? [] : actionsFor(row.status),
+    availableActions: inactive ? [] : actionsFor(row.status),
     ...flags,
     directorWorkingDays: withDirector
       ? Math.floor(workingDaysBetween(row.signatureSentAt!, ctx.now, ctx.holidays))
@@ -160,7 +169,7 @@ export async function listDnAnnotationTasks(filters: { bucket?: string }): Promi
   const rows = await db
     .select()
     .from(dgCircuitDocuments)
-    .where(eq(dgCircuitDocuments.entityType, ENTITY_TYPE))
+    .where(inArray(dgCircuitDocuments.entityType,[ENTITY_TYPE,'pre_evaluation_dn_annotation']))
     .orderBy(desc(dgCircuitDocuments.depositedAt));
   const ctx = await loadContext(rows);
   const tasks = rows.map((row) => buildView(row, ctx)).filter((task): task is DnCircuitQueueItem => !!task);
@@ -172,12 +181,13 @@ export async function listDnAnnotationTasks(filters: { bucket?: string }): Promi
  *  timing (signatureSentAt) is recorded; no automatic alert is attached yet. */
 export async function sendToDirector(taskId: string, actorUserId: number): Promise<DnAnnotationTaskView> {
   const requestId = parseTaskId(taskId);
+  const entityType=taskId.startsWith('pre_evaluation_dn_annotation:')?'pre_evaluation_dn_annotation':ENTITY_TYPE;
   const updated = await db.transaction(async (tx) => {
-    await assertDossierOpen(tx, requestId);
+    if(entityType==='pre_evaluation_dn_annotation'){await lockOpenPreliminary(tx,requestId);await assertFirstDgReturned(tx,requestId);}else await assertDossierOpen(tx, requestId);
     const [circuit] = await tx
       .select()
       .from(dgCircuitDocuments)
-      .where(and(eq(dgCircuitDocuments.entityType, ENTITY_TYPE), eq(dgCircuitDocuments.requestId, requestId)))
+      .where(and(eq(dgCircuitDocuments.entityType, entityType), eq(dgCircuitDocuments.requestId, requestId)))
       .for('update');
     if (!circuit) throw new Error('DN_TASK_NOT_FOUND');
     if (circuit.status !== 'submitted') throw new Error('INVALID_CIRCUIT_TRANSITION');
@@ -191,7 +201,7 @@ export async function sendToDirector(taskId: string, actorUserId: number): Promi
       {
         userId: actorUserId,
         action: 'DN_ANNOTATION_SENT_TO_DIRECTOR',
-        module: 'M1',
+        module: entityType===ENTITY_TYPE?'M1':'M3',
         entityId: sent.id,
         details: { requestId },
       },
@@ -212,14 +222,15 @@ export async function returnAnnotated(
   actorUserId: number
 ): Promise<DnAnnotationTaskView> {
   const requestId = parseTaskId(taskId);
+  const entityType=taskId.startsWith('pre_evaluation_dn_annotation:')?'pre_evaluation_dn_annotation':ENTITY_TYPE;
   let target: RelocationTarget | undefined;
 
   const updated = await db.transaction(async (tx) => {
-    await assertDossierOpen(tx, requestId);
+    if(entityType==='pre_evaluation_dn_annotation'){await lockOpenPreliminary(tx,requestId);await assertFirstDgReturned(tx,requestId);}else await assertDossierOpen(tx, requestId);
     const [circuit] = await tx
       .select()
       .from(dgCircuitDocuments)
-      .where(and(eq(dgCircuitDocuments.entityType, ENTITY_TYPE), eq(dgCircuitDocuments.requestId, requestId)))
+      .where(and(eq(dgCircuitDocuments.entityType, entityType), eq(dgCircuitDocuments.requestId, requestId)))
       .for('update');
     if (!circuit) throw new Error('DN_TASK_NOT_FOUND');
 
@@ -238,18 +249,20 @@ export async function returnAnnotated(
       .where(eq(dgCircuitDocuments.id, circuit.id))
       .returning();
 
+    if (entityType === ENTITY_TYPE) {
     const [request] = await tx
       .update(requests)
       .set({ status: 'pending_review', updatedAt: now })
       .where(and(eq(requests.id, requestId), eq(requests.status, 'submitted')))
       .returning({ id: requests.id });
     if (!request) throw new Error('REQUEST_NOT_AWAITING_DN_ANNOTATION');
+    }
 
     await logAudit(
       {
         userId: actorUserId,
-        action: 'DN_ANNOTATION_RETURNED',
-        module: 'M1',
+        ...(entityType===ENTITY_TYPE?{action:'DN_ANNOTATION_RETURNED'}:{action:'PRE_EVALUATION_DN_RETURNED'}),
+        module: entityType===ENTITY_TYPE?'M1':'M3',
         entityId: returned.id,
         details: { requestId },
       },

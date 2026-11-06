@@ -15,6 +15,11 @@ describe('K6 meeting follow-up rule', () => {
   });
 
   describe('lacksMeetingReport', () => {
+    it('the final on-site orientation CR satisfies report follow-up without a prepared CR',()=>{
+      const orientation={meetingType:'orientation' as const,status:'held',crDocumentUrl:null,finalCrDocumentUrl:'/api/files/final.pdf'};
+      assert.equal(lacksMeetingReport(orientation,'in_progress'),false);
+      assert.equal(lacksMeetingReport({...orientation,finalCrDocumentUrl:null},'in_progress'),true);
+    });
     it('preliminary and formal meetings held without a compte-rendu', () => {
       assert.ok(lacksMeetingReport(held('preliminary'), 'in_progress'));
       assert.ok(lacksMeetingReport(held('formal'), 'in_progress'));

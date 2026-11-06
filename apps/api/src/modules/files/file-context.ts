@@ -22,7 +22,9 @@ type PhaseOwnedType =
   | 'payment_invoice'
   | 'payment_proof'
   | 'meeting_report'
-  | 'meeting_report_signed';
+  | 'meeting_report_signed'
+  | 'orientation_report_final';
+// Final orientation CR follows its meeting -> phase -> request.
 
 export interface FileContextStore {
   findRequestApplicant(requestId: number): Promise<number | null>;
@@ -33,6 +35,7 @@ export interface FileContextStore {
   findOwnerPhaseId(ownerType: PhaseOwnedType, ownerId: number): Promise<number | null>;
   findCertificateRequest(certificateId: number): Promise<number | null>;
   findLegalDecisionRequest(taskId: number): Promise<number | null>;
+  findProposalRequest(proposalId:number):Promise<number|null>;
   findTemplate(templateId: number): Promise<{ active: boolean; fileUrl: string | null } | null>;
   reportExists(reportId: number): Promise<boolean>;
 }
@@ -44,6 +47,7 @@ const PHASE_OWNED = new Set<string>([
   'payment_proof',
   'meeting_report',
   'meeting_report_signed',
+  'orientation_report_final',
 ]);
 
 const UNRESOLVABLE: FileContext = { kind: 'unresolvable' };
@@ -78,7 +82,7 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
   if (ownerType === 'dg_circuit_document') {
     const circuit = await store.findDgCircuit(ownerId);
     // Both circuits share this owner type: the stage tells them apart (SESSION1-M1-1).
-    const stage = circuit?.entityType === 'dn_director_annotation' ? 'dn_annotation' : 'dg_circuit';
+    const stage = ['dn_director_annotation','pre_evaluation_dn_annotation'].includes(circuit?.entityType??'') ? 'dn_annotation' : circuit?.entityType==='pre_evaluation_proposal'?'preliminary_proposal_dg':'dg_circuit';
     return dossier(store, ownerType, circuit?.requestId ?? null, stage);
   }
   if (PHASE_OWNED.has(ownerType)) {
@@ -108,6 +112,7 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
   if (ownerType === 'legal_decision') {
     return dossier(store, ownerType, await store.findLegalDecisionRequest(ownerId), 'legal_decision');
   }
+  if(ownerType==='dossier_team_proposal')return dossier(store,ownerType,await store.findProposalRequest(ownerId),'team_proposal');
   return UNRESOLVABLE;
 }
 
@@ -159,6 +164,7 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         payment_proof: schema.payments,
         meeting_report: schema.meetings,
         meeting_report_signed: schema.meetings,
+        orientation_report_final: schema.meetings,
       }[ownerType];
       const row = await one(executor.select({ phaseId: table.phaseId }).from(table).where(eq(table.id, id)));
       return row?.phaseId ?? null;
@@ -184,5 +190,6 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
       const row = await one(executor.select({ requestId: schema.legalDecisionTasks.requestId }).from(schema.legalDecisionTasks).where(eq(schema.legalDecisionTasks.id, id)));
       return row?.requestId ?? null;
     },
+    async findProposalRequest(id){const row=await one(executor.select({requestId:schema.dossierTeamProposals.requestId}).from(schema.dossierTeamProposals).where(eq(schema.dossierTeamProposals.id,id)));return row?.requestId??null;},
   };
 }

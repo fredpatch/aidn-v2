@@ -1,31 +1,48 @@
-/** Runs migrations by calling drizzle-orm's migrate() directly instead of
- *  the `drizzle-kit migrate` CLI.
- *
- *  Why: drizzle-kit@0.31.10 (our pinned version) has a confirmed upstream
- *  bug where the CLI's migrate command swallows the real SQL/Postgres
- *  error on failure - it just shows a spinner and exits code 1 with no
- *  message at all (see drizzle-team/drizzle-orm#5601, #5816; fixed in the
- *  1.0 beta line but never backported to 0.x). Calling migrate()
- *  programmatically uses the same underlying migrator but actually
- *  surfaces the real error, which is how the enum/schema issues during
- *  Sprint 1 setup were diagnosed.
+/** Reads Drizzle's journal and applies each migration in its own transaction.
+ * New PostgreSQL enum values must commit before a later migration uses them.
+ * A session advisory lock serializes runners across those transaction commits.
+ * Existing journal hashes/timestamps and full SQL error reporting are retained.
  *
  *  Run: npx tsx src/scripts/migrate.ts  (or `npm run db:migrate`) */
 import 'dotenv/config';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { Pool } from 'pg';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { Client } from 'pg';
 import { pgConnectionConfig } from '../shared/db/connection.js';
 
 async function run(): Promise<void> {
-  const pool = new Pool(pgConnectionConfig());
-  const db = drizzle(pool);
+  const client = new Client(pgConnectionConfig());
+  await client.connect();
 
   try {
-    await migrate(db, { migrationsFolder: './drizzle' });
+    // PRELIM-V2A: commit enum additions before the next migration uses their
+    // values in data/checks. Keep Drizzle's journal format and serialize runners.
+    await client.query("SELECT pg_advisory_lock(hashtext('aidn:db-migrate'))");
+    await client.query('CREATE SCHEMA IF NOT EXISTS drizzle');
+    await client.query(
+      'CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)'
+    );
+    const result = await client.query(
+      'SELECT created_at FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 1'
+    );
+    const last = Number(result.rows[0]?.created_at ?? 0);
+    for (const migration of readMigrationFiles({ migrationsFolder: './drizzle' })) {
+      if (migration.folderMillis <= last) continue;
+      await client.query('BEGIN');
+      try {
+        for (const statement of migration.sql) await client.query(statement);
+        await client.query(
+          'INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES ($1,$2)',
+          [migration.hash, migration.folderMillis]
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      }
+    }
     console.log('Migrations applied successfully.');
   } finally {
-    await pool.end();
+    await client.end();
   }
 }
 

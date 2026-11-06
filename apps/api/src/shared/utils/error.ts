@@ -10,6 +10,20 @@ type PrefixHandler = { prefix: string; status: number; message: (id: string) => 
 
 /** K7 - refusals any workflow module can raise, mapped once for all of them. */
 const COMMON_ERRORS: ErrorMap = {
+  ORIENTATION_NOT_HELD: {status:409,message:'La réunion d’orientation doit être tenue.'},
+  ORIENTATION_FINAL_REPORT_REQUIRED: {status:409,message:'Le CR final d’orientation signé par les deux parties est requis.'},
+  ORIENTATION_REPORT_ALREADY_FINALIZED: {status:409,message:'Le CR final d’orientation est déjà enregistré et ne peut plus être remplacé.'},
+  PRE_EVALUATION_DN_RETURN_REQUIRED: {status:409,message:'Le retour DG puis l’annotation du Directeur DN sur la pré-évaluation sont requis.'},
+  TEAM_PROPOSAL_REQUIRED: {status:409,message:'Une proposition d’équipe et de numéro complète est requise.'},
+  PROPOSAL_DOCUMENT_REQUIRED: {status:409,message:'Le formulaire de pré-évaluation complété par la DN est requis.'},
+  CI_VALIDATION_REQUIRED: {status:409,message:'La validation après consultation CI est requise.'},
+  CI_ALREADY_VALIDATED: {status:409,message:'La validation après consultation CI est déjà enregistrée.'},
+  SECOND_DG_ALREADY_EXISTS: {status:409,message:'Le second circuit DG existe déjà.'},
+  SECOND_DG_RETURN_REQUIRED: {status:409,message:'Le retour du second circuit DG est requis.'},
+  FINAL_TEAM_REQUIRED: {status:409,message:'La Decision juridique et l’équipe définitive sont requises avant la réunion préliminaire.'},
+  PRELIMINARY_MEETING_NOT_HELD: {status:409,message:'La réunion préliminaire doit avoir été tenue.'},
+  WRONG_MEETING_PHASE: {status:400,message:'Ce type de réunion ne correspond pas à la phase.'},
+  M3_MEETING_ALREADY_EXISTS: {status:409,message:'Une réunion de ce type existe déjà. Reprogrammez la réunion en cours si nécessaire.'},
   DOSSIER_CLOSED: {
     status: 409,
     message: 'Ce dossier est clos (rejeté, annulé ou terminé) : il reste consultable, mais aucune action n\'est possible.',
@@ -104,6 +118,9 @@ const UPLOAD_ATTACH_ERRORS: ErrorMap = {
 };
 
 export const handleLegalDecisionError = createErrorHandler({ ...LEGAL_DECISION_ERRORS, ...UPLOAD_ATTACH_ERRORS }, '[legal-decisions]');
+export const handlePreliminaryWorkflowError = createErrorHandler({ ...LEGAL_DECISION_ERRORS, ...UPLOAD_ATTACH_ERRORS,
+  MEETING_NOT_FOUND:{status:404,message:'Réunion introuvable.'}, TEAM_PROPOSAL_FROZEN:{status:409,message:'La proposition validée/transmise est figée.'},
+}, '[preliminary-workflow]');
 
 const AUTH_ERRORS: ErrorMap = {
   ACCOUNT_NOT_FOUND: { status: 401, message: 'Compte introuvable ou inactif.' },

@@ -35,6 +35,9 @@ import type {
   CourrierTaskView,
 } from './courrier-tasks.types.js';
 import { returnIntakeDgAnnotation } from '../dn-annotation/intake-dg-return.js';
+import { returnPreliminaryDgCircuit } from '../preliminary-workflow/preliminary-circuits.js';
+import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
+import { assertOrientationFinal } from '../preliminary-workflow/preliminary-workflow.guards.js';
 import { assertDossierOpen, dossierFlags } from '../requests/dossier-open.js';
 import { getPublicHolidays } from '../system-parameters/system-parameters.service.js';
 import { loadThresholds } from '../operational/thresholds.js';
@@ -49,6 +52,7 @@ export const MANAGED_ENTITY_TYPES: readonly DgCourrierSource[] = [
   'intake_request',
   'formal_request_letter',
   'pre_evaluation',
+  'pre_evaluation_proposal',
 ];
 
 /** WORKFLOW-FOUNDATION-1B - closure courriers are `phase_closure:<closure id>`. */
@@ -78,7 +82,7 @@ function parseTaskId(taskId: string): { source: DgCourrierSource; requestId: num
 
 function moduleForEntityType(entityType: string): string {
   if (entityType === 'formal_request_letter') return 'M4';
-  if (entityType === 'pre_evaluation') return 'M3';
+  if (entityType === 'pre_evaluation' || entityType === 'pre_evaluation_proposal') return 'M3';
   return 'M1';
 }
 
@@ -86,7 +90,7 @@ function moduleForEntityType(entityType: string): string {
  *  intake requests (M1) have none. */
 function phaseCodeFor(entityType: string): 'M3' | 'M4' | null {
   if (entityType === 'formal_request_letter') return 'M4';
-  if (entityType === 'pre_evaluation') return 'M3';
+  if (entityType === 'pre_evaluation' || entityType === 'pre_evaluation_proposal') return 'M3';
   return null;
 }
 
@@ -428,6 +432,23 @@ export async function confirmPrintedForSignature(
     return closureTaskView(closureId);
   }
   const circuit = await getCircuitForTask(taskId);
+  if (['pre_evaluation', 'pre_evaluation_proposal'].includes(circuit.entityType)) {
+    const updated = await db.transaction(async (tx) => {
+      const phase = await lockOpenPreliminary(tx, circuit.requestId);
+      await assertOrientationFinal(tx, phase.id);
+      const [locked] = await tx.select().from(dgCircuitDocuments).where(eq(dgCircuitDocuments.id, circuit.id)).for('update');
+      if (locked.status !== 'submitted') throw new Error('INVALID_CIRCUIT_TRANSITION');
+      const [saved] = await tx.update(dgCircuitDocuments)
+        .set({ status: 'in_signature_circuit', signatureSentAt: new Date() })
+        .where(eq(dgCircuitDocuments.id, locked.id)).returning();
+      await logAudit({ userId: actorUserId, requestId: circuit.requestId, action: 'COURRIER_SENT_TO_SIGNATURE',
+        module: 'M3', entityId: saved.id, details: { requestId: saved.requestId, entityType: saved.entityType } }, tx);
+      return saved;
+    });
+    const task = await buildTaskView(updated, await loadTaskContext([updated]));
+    if (!task) throw new Error('COURRIER_TASK_NOT_FOUND');
+    return task;
+  }
   await ensureTaskCanMutate(circuit);
   if (circuit.status !== 'submitted') throw new Error('INVALID_CIRCUIT_TRANSITION');
 
@@ -479,6 +500,10 @@ export async function returnSigned(
   }
 
   const target: RelocationTarget = { ownerType: 'dg_circuit_document', ownerId: found.id };
+  if(found.entityType==='pre_evaluation'||found.entityType==='pre_evaluation_proposal'){
+    const updated=await returnPreliminaryDgCircuit(found.requestId,found.entityType,actorUserId,attachment);
+    const task=await buildTaskView(updated,await loadTaskContext([updated]));if(!task)throw new Error('COURRIER_TASK_NOT_FOUND');return task;
+  }
   const updated = await db.transaction(async (tx) => {
     // STORAGE-0B - target row locked first, then the upload asset.
     const [circuit] = await tx

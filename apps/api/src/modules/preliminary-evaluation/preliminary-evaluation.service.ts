@@ -29,6 +29,9 @@ import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { assertPhaseDossierOpen } from '../requests/dossier-open.js';
 import { toBundleMeeting, type BundleAudience, type BundleMeeting } from '../meetings/bundle-meeting.js';
 import { closureInProgress } from '../phase-closure/phase-closure.service.js';
+import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
+import { assertOrientationFinal } from '../preliminary-workflow/preliminary-workflow.guards.js';
+import { getPreliminaryWorkflow } from '../preliminary-workflow/preliminary-workflow.view.js';
 
 export interface PreliminaryEvaluationView {
   id: number;
@@ -169,8 +172,8 @@ export async function getForPhase(phaseId: number): Promise<PreliminaryEvaluatio
   return row ? toView(row) : null;
 }
 
-/** M3 - DN makes the blank declaration available to the applicant, after
- *  the preliminary meeting. Uses whatever template is currently active for
+/** M3 - the supervisor makes the declaration available after the orientation
+ *  and its final countersigned report. Uses the currently active template for
  *  the 'preliminary_evaluation_declaration' key (see document-templates
  *  module) - must be configured first. */
 export async function makeAvailable(
@@ -178,64 +181,34 @@ export async function makeAvailable(
   actorUserId: number,
   returnDays?: number
 ): Promise<PreliminaryEvaluationView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertPhaseDossierOpen(db, phaseId);
-  const [phase] = await db.select().from(phases).where(eq(phases.id, phaseId));
-  if (!phase) throw new Error('PHASE_NOT_FOUND');
-  if (phase.phaseCode !== 'M3') throw new Error('WRONG_PHASE');
-  if (phase.status !== 'open') throw new Error('PHASE_NOT_OPEN');
-
-  const [heldMeeting] = await db
-    .select()
-    .from(meetings)
-    .where(and(eq(meetings.phaseId, phaseId), eq(meetings.status, 'held')));
-  if (!heldMeeting) throw new Error('MEETING_NOT_HELD_YET');
-
-  const [template] = await db
-    .select()
-    .from(documentTemplates)
-    .where(eq(documentTemplates.key, 'preliminary_evaluation_declaration'));
-  if (!template || !template.active || !template.fileUrl) {
-    throw new Error('TEMPLATE_NOT_CONFIGURED');
-  }
-
   const days = returnDays ?? (await getIntegerValue('preliminary_evaluation_return_days', 15));
-  const deadline = new Date();
-  deadline.setDate(deadline.getDate() + days);
-
-  const [existing] = await db
-    .select()
-    .from(preliminaryEvaluationForms)
-    .where(eq(preliminaryEvaluationForms.phaseId, phaseId));
-
-  let row: typeof preliminaryEvaluationForms.$inferSelect;
-  if (existing) {
-    [row] = await db
-      .update(preliminaryEvaluationForms)
-      .set({ templateId: template.id, madeAvailableAt: new Date(), returnDeadline: deadline })
-      .where(eq(preliminaryEvaluationForms.id, existing.id))
-      .returning();
-  } else {
-    [row] = await db
-      .insert(preliminaryEvaluationForms)
-      .values({
-        phaseId,
-        templateId: template.id,
-        madeAvailableAt: new Date(),
-        returnDeadline: deadline,
-      })
-      .returning();
-  }
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'PRELIMINARY_EVALUATION_MADE_AVAILABLE',
-    module: 'M3',
-    entityId: row.id,
-    details: { returnDays: days },
+  const saved = await db.transaction(async (tx) => {
+    const [found] = await tx.select().from(phases).where(eq(phases.id, phaseId));
+    if (!found) throw new Error('PHASE_NOT_FOUND');
+    if (found.phaseCode !== 'M3') throw new Error('WRONG_PHASE');
+    await lockOpenPreliminary(tx, found.requestId);
+    await assertOrientationFinal(tx, phaseId);
+    const [template] = await tx.select().from(documentTemplates)
+      .where(eq(documentTemplates.key, 'preliminary_evaluation_declaration'));
+    if (!template?.active || !template.fileUrl) throw new Error('TEMPLATE_NOT_CONFIGURED');
+    const [existing] = await tx.select().from(preliminaryEvaluationForms)
+      .where(eq(preliminaryEvaluationForms.phaseId, phaseId)).for('update');
+    if (existing?.submittedFileUrl) return existing;
+    const deadline = new Date();
+    deadline.setDate(deadline.getDate() + days);
+    const values = { templateId: template.id, madeAvailableAt: new Date(), returnDeadline: deadline };
+    const [row] = existing
+      ? await tx.update(preliminaryEvaluationForms).set(values)
+        .where(eq(preliminaryEvaluationForms.id, existing.id)).returning()
+      : await tx.insert(preliminaryEvaluationForms).values({ phaseId, ...values }).returning();
+    await logAudit({
+      userId: actorUserId, requestId: found.requestId,
+      action: 'PRELIMINARY_EVALUATION_MADE_AVAILABLE', module: 'M3',
+      entityId: row.id, details: { returnDays: days },
+    }, tx);
+    return row;
   });
-
-  return toView(row);
+  return toView(saved);
 }
 
 /** Applicant only (route: requireApplicant); ownership is enforced by the
@@ -270,7 +243,9 @@ export async function submit(
   try {
     const updated = await db.transaction(async (tx) => {
       // K7 - closed dossier: read-only (requests/dossier-open.ts).
-      await assertPhaseDossierOpen(tx, phaseId);
+      const [m3]=await tx.select().from(phases).where(eq(phases.id,phaseId));
+      if(!m3)throw new Error('PHASE_NOT_FOUND');
+      await lockOpenPreliminary(tx,m3.requestId);
       // Target first: the evaluation form row, then the upload asset.
       const [row] = await tx
         .select()
@@ -278,6 +253,7 @@ export async function submit(
         .where(eq(preliminaryEvaluationForms.phaseId, phaseId))
         .for('update');
       if (!row || !row.madeAvailableAt) throw new Error('NOT_YET_AVAILABLE');
+      await assertOrientationFinal(tx,phaseId);
 
       target = { ownerType: 'preliminary_evaluation_form', ownerId: row.id };
       if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') return row;
@@ -356,6 +332,10 @@ export interface PreliminaryPhaseBundle {
   phase: { id: number; status: string; openedAt: Date; closedAt: Date | null; closureInProgress: boolean } | null;
   /** SESSION1-MEET-1 - applicant block or staff negotiation view, by audience. */
   meeting: BundleMeeting | null;
+  orientation: BundleMeeting | null;
+  preliminaryMeeting: BundleMeeting | null;
+  /** Staff-only orchestration; omitted entirely from applicant responses. */
+  workflow?: Awaited<ReturnType<typeof getPreliminaryWorkflow>>;
   evaluation: PreliminaryEvaluationView | null;
   circuit: PreliminaryCircuitView | null;
 }
@@ -374,7 +354,7 @@ export async function getBundleForRequest(
     .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M3')));
 
   if (!phase) {
-    return { phase: null, meeting: null, evaluation: null, circuit: null };
+    return { phase: null, meeting: null, orientation: null, preliminaryMeeting: null, evaluation: null, circuit: null };
   }
 
   // "Current" meeting = most recent non-superseded row - covers scheduled
@@ -383,11 +363,15 @@ export async function getBundleForRequest(
   const [meetingRow] = await db
     .select()
     .from(meetings)
-    .where(and(eq(meetings.phaseId, phase.id), ne(meetings.status, 'rescheduled')))
-    .orderBy(desc(meetings.scheduledAt));
+    .where(and(eq(meetings.phaseId, phase.id), eq(meetings.meetingType,'orientation'), ne(meetings.status, 'rescheduled')))
+    .orderBy(desc(meetings.id));
 
   const evaluation = await getForPhase(phase.id);
   const circuit = await getCircuitForRequest(requestId);
+  const [preliminaryRow] = await db.select().from(meetings)
+    .where(and(eq(meetings.phaseId, phase.id), eq(meetings.meetingType, 'preliminary'), ne(meetings.status, 'rescheduled')))
+    .orderBy(desc(meetings.id));
+  const orientation = meetingRow ? await toBundleMeeting(meetingRow, requestId, audience) : null;
 
   return {
     phase: {
@@ -399,7 +383,10 @@ export async function getBundleForRequest(
       closureInProgress: await closureInProgress(phase.id),
     },
     // SESSION1-MEET-1 - negotiation part depends on who reads the bundle.
-    meeting: meetingRow ? await toBundleMeeting(meetingRow, requestId, audience) : null,
+    meeting: orientation,
+    orientation,
+    preliminaryMeeting: preliminaryRow ? await toBundleMeeting(preliminaryRow, requestId, audience) : null,
+    ...(audience === 'staff' ? { workflow: await getPreliminaryWorkflow(requestId) } : {}),
     evaluation,
     circuit,
   };

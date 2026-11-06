@@ -17,6 +17,8 @@ export interface ApplicantMeetingView extends ApplicantNegotiationBlock {
   signedCrDocumentUrl: string | null;
   signedCrUploadedAt: Date | null;
   canSubmitSignedReport: boolean;
+  finalCrDocumentUrl: string | null;
+  finalCrUploadedAt: Date | null;
   createdAt: Date;
 }
 
@@ -34,6 +36,8 @@ export function toApplicantMeetingView(view: MeetingView, block: ApplicantNegoti
     crUploadedAt: view.crUploadedAt,
     signedCrDocumentUrl: view.signedCrDocumentUrl,
     signedCrUploadedAt: view.signedCrUploadedAt,
+    finalCrDocumentUrl: view.finalCrDocumentUrl,
+    finalCrUploadedAt: view.finalCrUploadedAt,
     canSubmitSignedReport,
     createdAt: view.createdAt,
     confirmationStatus: block.confirmationStatus,

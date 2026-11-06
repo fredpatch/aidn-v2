@@ -11,7 +11,7 @@ import type { PreparedAttachment } from '../uploads/upload-attachment.js';
 const DATABASE_URL = process.env.DATABASE_URL;
 const skip = DATABASE_URL ? false : 'DATABASE_URL not set (needs a migrated, disposable database)';
 const DAY = 86_400_000;
-type MeetingType = 'preliminary' | 'formal' | 'site_visit';
+type MeetingType = 'orientation' | 'formal' | 'site_visit';
 
 describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, () => {
   let pool: pg.Pool;
@@ -84,7 +84,7 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
   }
 
   /** A meeting row in the given state (no negotiation history needed here). */
-  async function meeting(phaseId: number, agent: number, meetingType: MeetingType = 'preliminary', status = 'held') {
+  async function meeting(phaseId: number, agent: number, meetingType: MeetingType = 'orientation', status = 'held') {
     const siteVisit = meetingType === 'site_visit';
     return (await one(
       `INSERT INTO meetings (phase_id, meeting_type, dn_agent_id, scheduled_at, status, confirmation_status, confirmed_at)
@@ -205,7 +205,7 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
   });
 
   describe('applicant signed copy (meeting_report_signed)', () => {
-    async function heldWithReport(meetingType: MeetingType = 'preliminary', status = 'pending_review') {
+    async function heldWithReport(meetingType: MeetingType = 'orientation', status = 'pending_review') {
       const d = await dossier();
       const agent = await user();
       const phaseId = meetingType === 'formal' ? d.phase.M4 : d.phase.M3;
@@ -215,7 +215,7 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
       return { d, agent, id, dn };
     }
 
-    for (const meetingType of ['preliminary', 'formal'] as const) {
+    for (const meetingType of ['orientation', 'formal'] as const) {
       it(`${meetingType}: stored on its own chain, audited as the applicant, DN chain untouched`, async () => {
         const { d, id, dn } = await heldWithReport(meetingType);
         const copy = await asset({ applicantId: d.applicant });
@@ -290,7 +290,7 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
     it('refused on a meeting that is not held', async () => {
       const d = await dossier();
       for (const status of ['scheduled', 'no_show']) {
-        const id = await meeting(d.phase.M3, await user(), 'preliminary', status);
+        const id = await meeting(d.phase.M3, await user(), 'orientation', status);
         await assert.rejects(
           signed.submitSignedMeetingReport(id, d.applicant, await asset({ applicantId: d.applicant })),
           /MEETING_NOT_HELD/,
@@ -309,7 +309,7 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
     });
 
     it('another applicant gets MEETING_NOT_FOUND, even on a closed dossier', async () => {
-      const { id } = await heldWithReport('preliminary', 'cancelled');
+      const { id } = await heldWithReport('orientation', 'cancelled');
       const other = await dossier();
       await assert.rejects(
         signed.submitSignedMeetingReport(id, other.applicant, await asset({ applicantId: other.applicant })),
@@ -318,7 +318,7 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
     });
 
     it('closed dossier: DOSSIER_CLOSED, nothing written', async () => {
-      const { d, id } = await heldWithReport('preliminary', 'completed');
+      const { d, id } = await heldWithReport('orientation', 'completed');
       await assert.rejects(
         signed.submitSignedMeetingReport(id, d.applicant, await asset({ applicantId: d.applicant })),
         /DOSSIER_CLOSED/

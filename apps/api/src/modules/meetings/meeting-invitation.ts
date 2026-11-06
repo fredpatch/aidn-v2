@@ -21,6 +21,7 @@ export interface MeetingInvitationData {
 }
 
 const MEETING_TYPE_LABELS: Record<string, string> = {
+  orientation: 'Réunion d’orientation',
   preliminary: 'Réunion préliminaire',
   formal: 'Réunion formelle',
   site_visit: 'Visite sur site',

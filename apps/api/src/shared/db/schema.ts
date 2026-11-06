@@ -51,6 +51,8 @@ export const dgCircuitEntityTypeEnum = pgEnum('dg_circuit_entity_type', [
   'formal_request_letter',
   'pre_evaluation', // M3 - PRELIM-DG-CIRCUIT-1
   'dn_director_annotation', // M1 - SESSION1-M1-1: 2nd physical circuit, Assistante DN <-> Directeur DN
+  'pre_evaluation_dn_annotation',
+  'pre_evaluation_proposal',
 ]);
 
 /** Overall dossier status - includes terminal states not part of the DG circuit.
@@ -84,7 +86,7 @@ export const phaseClosureStatusEnum = pgEnum('phase_closure_status', [
 ]);
 
 /** Pattern "Reunion / Visite" - shared by M3, M4, M6 */
-export const meetingTypeEnum = pgEnum('meeting_type', ['preliminary', 'formal', 'site_visit']);
+export const meetingTypeEnum = pgEnum('meeting_type', ['preliminary', 'formal', 'site_visit', 'orientation']);
 export const meetingStatusEnum = pgEnum('meeting_status', [
   'scheduled',
   'held',
@@ -185,6 +187,8 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'report', // M12 - generated analytics report (STORAGE-0A asset registration)
   'meeting_report_signed', // SESSION1-MEET-2 - applicant's signed return of a meeting CR
   'legal_decision', // LEGAL-DECISION-1 - staff-only official Decision
+  'orientation_report_final',
+  'dossier_team_proposal',
 ]);
 
 /** M3/M4 - blank template forms DN makes available for applicants to download
@@ -427,6 +431,9 @@ export const dossierTeamProposals = pgTable('dossier_team_proposals', {
   id: serial('id').primaryKey(),
   requestId: integer('request_id').notNull().references(() => requests.id, { onDelete: 'cascade' }),
   proposedApprovalNumber: varchar('proposed_approval_number', { length: 100 }).notNull(),
+  proposalDocumentUrl: text('proposal_document_url'),
+  ciValidatedAt: timestamp('ci_validated_at'),
+  ciValidatedBy: integer('ci_validated_by').references(() => users.id),
   proposedBy: integer('proposed_by').notNull().references(() => users.id),
   proposedAt: timestamp('proposed_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
@@ -434,6 +441,7 @@ export const dossierTeamProposals = pgTable('dossier_team_proposals', {
   uniqueIndex('dossier_team_proposals_request_idx').on(t.requestId),
   uniqueIndex('dossier_team_proposals_id_request_idx').on(t.id, t.requestId),
   check('dossier_team_proposals_number_nonempty', sql`length(btrim(${t.proposedApprovalNumber})) > 0`),
+  check('dossier_team_proposals_ci_coherent', sql`(${t.ciValidatedAt} IS NULL) = (${t.ciValidatedBy} IS NULL)`),
 ]);
 
 export const dossierTeamProposalMembers = pgTable('dossier_team_proposal_members', {
@@ -476,6 +484,7 @@ export const legalDecisionTasks = pgTable('legal_decision_tasks', {
   id: serial('id').primaryKey(),
   requestId: integer('request_id').notNull().references(() => requests.id, { onDelete: 'cascade' }),
   proposalId: integer('proposal_id').notNull(),
+  sourceDgCircuitId: integer('source_dg_circuit_id').references(() => dgCircuitDocuments.id, { onDelete: 'set null' }),
   status: legalDecisionStatusEnum('status').notNull().default('awaiting_decision'),
   openedAt: timestamp('opened_at').notNull().defaultNow(),
   openedBy: integer('opened_by').notNull().references(() => users.id),
@@ -594,6 +603,9 @@ export const meetings = pgTable(
     // CR above can no longer be replaced once this is set.
     signedCrDocumentUrl: text('signed_cr_document_url'),
     signedCrUploadedAt: timestamp('signed_cr_uploaded_at'),
+    finalCrDocumentUrl: text('final_cr_document_url'),
+    finalCrUploadedAt: timestamp('final_cr_uploaded_at'),
+    finalCrUploadedBy: integer('final_cr_uploaded_by').references(() => users.id),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     // SESSION1-MEET-1 - no DB default on purpose: every insert states it
     // (initialConfirmationStatus / accepted alternate), see migration 0009.
@@ -623,8 +635,9 @@ export const meetings = pgTable(
     // and only exists on M3/M4. The "held" rule stays in the service.
     check(
       'meetings_signed_cr_coherent_chk',
-      sql`(${t.signedCrDocumentUrl} IS NULL) = (${t.signedCrUploadedAt} IS NULL) AND (${t.signedCrDocumentUrl} IS NULL OR ${t.crDocumentUrl} IS NOT NULL) AND (${t.signedCrDocumentUrl} IS NULL OR ${t.meetingType} IN ('preliminary', 'formal'))`
+      sql`(${t.signedCrDocumentUrl} IS NULL) = (${t.signedCrUploadedAt} IS NULL) AND (${t.signedCrDocumentUrl} IS NULL OR ${t.crDocumentUrl} IS NOT NULL) AND (${t.signedCrDocumentUrl} IS NULL OR ${t.meetingType} IN ('orientation', 'formal'))`
     ),
+    check('meetings_final_cr_coherent', sql`(${t.finalCrDocumentUrl} IS NULL AND ${t.finalCrUploadedAt} IS NULL AND ${t.finalCrUploadedBy} IS NULL) OR (${t.meetingType} = 'orientation' AND ${t.status} = 'held' AND ${t.finalCrDocumentUrl} IS NOT NULL AND ${t.finalCrUploadedAt} IS NOT NULL AND ${t.finalCrUploadedBy} IS NOT NULL)`),
   ]
 );
 

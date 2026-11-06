@@ -12,12 +12,13 @@
 
 import { isDossierClosed } from '../requests/dossier-open.js';
 
-type MeetingType = 'preliminary' | 'formal' | 'site_visit';
+type MeetingType = 'orientation' | 'preliminary' | 'formal' | 'site_visit';
 
 export interface FollowUpMeeting {
   meetingType: MeetingType;
   status: string;
   crDocumentUrl: string | null;
+  finalCrDocumentUrl?: string | null;
 }
 
 /** Same definition as the K7 write guard: one list of closed statuses. */
@@ -31,6 +32,7 @@ export function lacksMeetingReport(meeting: FollowUpMeeting, requestStatus: stri
     meeting.meetingType !== 'site_visit' &&
     meeting.status === 'held' &&
     !meeting.crDocumentUrl &&
+    !(meeting.meetingType === 'orientation' && meeting.finalCrDocumentUrl) &&
     isActiveDossier(requestStatus)
   );
 }

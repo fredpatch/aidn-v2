@@ -76,7 +76,7 @@ export interface AnalyticsMeetingFollowUp {
   requestId: number;
   reference: string;
   organisationName: string;
-  meetingType: 'preliminary' | 'formal' | 'site_visit';
+  meetingType: 'orientation' | 'preliminary' | 'formal' | 'site_visit';
   phaseCode: AnalyticsPhaseCode;
   scheduledAt: string;
   agentName: string | null;

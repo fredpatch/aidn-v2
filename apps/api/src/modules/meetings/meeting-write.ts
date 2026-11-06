@@ -1,8 +1,9 @@
 /** SESSION1-MEET-1 - transactional building blocks shared by every meeting
  *  write (schedule, reschedule, status, report, negotiation).
  *
- *  Lock order, the same everywhere: the dossier row FOR SHARE (K7 guard,
- *  serialises against a concurrent closing), then the meeting row FOR UPDATE.
+ *  M3 locks the dossier and open phase FOR UPDATE, then the meeting, sharing
+ *  the order of the proposal/circuit commands. Other phases retain the K7
+ *  dossier FOR SHARE guard followed by the meeting FOR UPDATE.
  *  A replacement row is always inserted BEFORE the old one is released, so a
  *  slot conflict rolls the whole transaction back and the original meeting
  *  keeps its slot. */
@@ -10,6 +11,7 @@ import { and, eq, gte, lt, ne } from 'drizzle-orm';
 import type { DbTx } from '../../shared/db/index.js';
 import { meetings, phases, requests } from '../../shared/db/schema.js';
 import { assertMeetingDossierOpen } from '../requests/dossier-open.js';
+import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
 
 export type MeetingRow = typeof meetings.$inferSelect;
 export type NewMeetingRow = typeof meetings.$inferInsert;
@@ -28,7 +30,9 @@ export function parseSlot(value: string): Date {
 
 /** K7 guard + row lock. MEETING_NOT_FOUND when the id does not exist. */
 export async function lockMeeting(tx: DbTx, meetingId: number): Promise<MeetingRow> {
-  await assertMeetingDossierOpen(tx, meetingId);
+  const [context]=await tx.select({requestId:phases.requestId,phaseCode:phases.phaseCode}).from(meetings).innerJoin(phases,eq(phases.id,meetings.phaseId)).where(eq(meetings.id,meetingId));
+  if(!context)throw new Error('MEETING_NOT_FOUND');
+  if(context.phaseCode==='M3')await lockOpenPreliminary(tx,context.requestId);else await assertMeetingDossierOpen(tx, meetingId);
   const [meeting] = await tx.select().from(meetings).where(eq(meetings.id, meetingId)).for('update');
   if (!meeting) throw new Error('MEETING_NOT_FOUND');
   return meeting;

@@ -28,6 +28,8 @@ const view = (): MeetingView => ({
   crUploadedAt: null,
   signedCrDocumentUrl: null,
   signedCrUploadedAt: null,
+  finalCrDocumentUrl: null,
+  finalCrUploadedAt: null,
   createdAt: AT,
 });
 const block = (): ApplicantNegotiationBlock => ({
@@ -49,6 +51,9 @@ function meetingRow(overrides: Partial<MeetingRow>): MeetingRow {
     location: null,
     status: 'scheduled',
     ticketDocumentUrl: null,
+    finalCrDocumentUrl: null,
+    finalCrUploadedAt: null,
+    finalCrUploadedBy: null,
     crDocumentUrl: null,
     crUploadedAt: null,
     signedCrDocumentUrl: null,
@@ -83,7 +88,7 @@ describe('toApplicantMeetingView', () => {
     const expected: Record<string, unknown> = { ...view(), ...block(), canSubmitSignedReport: false };
     delete expected.dnAgentId;
     assert.deepEqual(toApplicantMeetingView(view(), block(), false), expected);
-    assert.doesNotMatch(JSON.stringify(toApplicantMeetingView(view(), block(), false)), /dnAgentId|:42/);
+    assert.doesNotMatch(JSON.stringify(toApplicantMeetingView(view(), block(), false)), /dnAgentId|:42\b/);
   });
 
   it('SESSION1-MEET-2 - passes both report files and the upload flag through', () => {

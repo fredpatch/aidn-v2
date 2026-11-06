@@ -1,3 +1,4 @@
+import { seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
 /** SESSION1-UX-1 - characterization of the applicant write guards against a
  *  real PostgreSQL (skipped without DATABASE_URL; needs a migrated, disposable
  *  database). Pins the error codes and their order so the services can reuse
@@ -137,6 +138,7 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
 
   it('M3: not yet available → NOT_YET_AVAILABLE; submitted twice → DECLARATION_ALREADY_SUBMITTED', async () => {
     const d = await dossier();
+    await seedOrientationFinal(pool,d.phase.M3,1);
     const form = (await one(`INSERT INTO preliminary_evaluation_forms (phase_id) VALUES ($1) RETURNING id`, [d.phase.M3])).id as number;
 
     await assert.rejects(prelim.submit(d.phase.M3, await asset(d.applicant, true)), { message: 'NOT_YET_AVAILABLE' });

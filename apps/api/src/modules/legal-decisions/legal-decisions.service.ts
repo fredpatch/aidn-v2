@@ -47,15 +47,15 @@ async function assertNoTeam(tx: DbTx, requestId: number) {
   if (team) throw new Error('DOSSIER_TEAM_ALREADY_FINALIZED');
 }
 
-/** INTERNAL ONLY. The future Preliminary V2 caller MUST first establish CI
- * validation and the second DG return. This foundation cannot validate those
- * missing objects and intentionally exposes no HTTP command to open a task. */
+/** Internal transition, called in the second DG return transaction after CI
+ * validation. No HTTP command can create a legal task directly. */
 export async function openLegalDecisionTask(input: {
   requestId: number;
   proposalId: number;
   actorUserId: number;
-}) {
-  return db.transaction(async (tx) => {
+  sourceDgCircuitId?:number;
+}, transaction?:DbTx) {
+  const execute=async (tx:DbTx) => {
     await lockOpenPreliminary(tx, input.requestId);
     const proposal = await lockProposal(tx, input.requestId, input.proposalId);
     await assertNoTeam(tx, input.requestId);
@@ -66,7 +66,7 @@ export async function openLegalDecisionTask(input: {
     if (existing) throw new Error('LEGAL_TASK_ALREADY_EXISTS');
     const [task] = await tx
       .insert(legalDecisionTasks)
-      .values({ requestId: input.requestId, proposalId: proposal.id, openedBy: input.actorUserId })
+      .values({ requestId: input.requestId, proposalId: proposal.id, openedBy: input.actorUserId,sourceDgCircuitId:input.sourceDgCircuitId })
       .returning();
     await logAudit(
       {
@@ -84,7 +84,8 @@ export async function openLegalDecisionTask(input: {
       tx
     );
     return task;
-  });
+  };
+  return transaction?execute(transaction):db.transaction(execute);
 }
 
 export async function getLegalDecisionTask(requestId: number) {
@@ -92,7 +93,14 @@ export async function getLegalDecisionTask(requestId: number) {
     .select()
     .from(legalDecisionTasks)
     .where(eq(legalDecisionTasks.requestId, requestId));
-  return task ?? null;
+  return task ? { ...task, sourceDocumentUrl: await legalSourceDocument(db, task.sourceDgCircuitId) } : null;
+}
+
+async function legalSourceDocument(executor: typeof db | DbTx, circuitId: number | null) {
+  if (!circuitId) return null;
+  const [version] = await executor.select({ fileUrl: documentVersions.fileUrl }).from(documentVersions)
+    .where(and(eq(documentVersions.ownerType, 'dg_circuit_document'), eq(documentVersions.ownerId, circuitId), eq(documentVersions.isCurrent, true)));
+  return version?.fileUrl ?? null;
 }
 
 export async function listLegalDecisionTasks() {
@@ -114,6 +122,7 @@ export async function listLegalDecisionTasks() {
           const teamState = await getDossierTeam(row.task.requestId, tx);
           return {
             ...row.task,
+            sourceDocumentUrl: await legalSourceDocument(tx, row.task.sourceDgCircuitId),
             requestReference: row.requestReference,
             organisationName: row.organisationName,
             ...dossierFlags(row.dossierStatus),

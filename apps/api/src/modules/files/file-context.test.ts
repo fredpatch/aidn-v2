@@ -13,11 +13,14 @@ const phases: Record<number, { requestId: number; phaseCode: string }> = {
 };
 
 const store: FileContextStore = {
+  async findProposalRequest(id){return id===96?1:null;},
   async findLegalDecisionRequest(id) { return id === 95 ? 1 : null; },
   async findRequestApplicant(requestId) {
     return requestId === REQUEST.id ? REQUEST.applicantId : null;
   },
   async findDgCircuit(id) {
+    if (id === 8) return { requestId: 1, entityType: 'pre_evaluation_dn_annotation' };
+    if (id === 9) return { requestId: 1, entityType: 'pre_evaluation_proposal' };
     if (id === 7) return { requestId: 1, entityType: 'dn_director_annotation' };
     return id === 5 ? { requestId: 1, entityType: 'intake_request' } : null;
   },
@@ -36,6 +39,7 @@ const store: FileContextStore = {
       payment_proof: { 14: 60, 15: 61 },
       meeting_report: { 16: 40 },
       meeting_report_signed: { 17: 30 },
+      orientation_report_final: {18:30},
     };
     return table[ownerType]?.[id] ?? null;
   },
@@ -63,6 +67,20 @@ function asset(overrides: Partial<AssetForContext>): AssetForContext {
 }
 
 describe('resolveAssetContext', () => {
+  it('PRELIM-V2A internal documents stay staff-only; DJ can read the returned second DG source',async()=>{
+    const applicant={kind:'applicant' as const,applicantId:7};
+    for(const [ownerType,ownerId] of [['dossier_team_proposal',96],['dg_circuit_document',8],['dg_circuit_document',9]] as const){
+      const context=await resolveAssetContext(asset({linkedOwnerType:ownerType,linkedOwnerId:ownerId}),store);
+      assert.equal(canAccessFile(applicant,context),false);
+      assert.equal(canAccessFile({kind:'staff',userId:1,roles:['assistant_dn']},context),true);
+      assert.equal(canAccessFile({kind:'staff',userId:1,roles:['s5_agent']},context),false);
+      assert.equal(canAccessFile({kind:'staff',userId:1,roles:['assistant_dj']},context),ownerId===9);
+    }
+    const final=await resolveAssetContext(asset({linkedOwnerType:'orientation_report_final',linkedOwnerId:18}),store);
+    assert.equal(final.kind==='dossier'&&final.stage,'M3');
+    assert.equal(canAccessFile(applicant,final),true);
+    assert.equal(canAccessFile({kind:'applicant',applicantId:8},final),false);
+  });
   it('resolves a legal Decision through its task and keeps it internal', async () => {
     const context = await resolveAssetContext(asset({ linkedOwnerType: 'legal_decision', linkedOwnerId: 95 }), store);
     assert.deepEqual(context, { kind: 'dossier', ownerType: 'legal_decision', requestId: 1, applicantId: 7, stage: 'legal_decision' });

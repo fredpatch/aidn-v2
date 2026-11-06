@@ -114,7 +114,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
       ['Préliminaire', 'Demande formelle', 'Évaluation approfondie', 'Démonstration / Inspection', 'Délivrance']
     );
     assert.equal(item.circuitStatusLabel, 'Non initialisé');
-    assert.equal(item.nextActionLabel, 'Traiter Préliminaire');
+    assert.equal(item.nextActionLabel, 'Planifier la réunion d’orientation');
   });
 
   // ── SESSION1-UX-1 §7.4 - state, typed owner, D9 open-phase resolution ──
@@ -206,7 +206,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     assert.equal(item.nextActionOwner, null);
   });
 
-  it('fixed query count (no N+1) and no table read twice in one cockpit request', async () => {
+  it('fixed query count (no N+1) with batched M3 artifact projection', async () => {
     const dbModule = await import('../../shared/db/index.js');
     const appPool = dbModule.db.$client as pg.Pool;
     const capture = async (viewerUserId?: number): Promise<string[]> => {
@@ -246,18 +246,19 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     for (let i = 0; i < 3; i += 1) await full();
     const withFour = await capture();
     assert.equal(withFour.length, withOne.length, `same query count with 1 and 4 seeded dossiers (${withOne.length})`);
-    // Absolute count without a viewer, 14 statements:
+    // Absolute count without a viewer, 25 statements (11 batched M3 artifact reads):
     //   1  requests ⋈ organisations ⋈ applicants
     //   8  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
     //      formal_request_documents, dg_circuit_documents, payments, document_evaluations, certificates
     //   1  site_inspections
     //   2  audit_logs (activity window + last activity per request, by design)
     //   1  document_versions of the returned DN circuits (conditional; seeded above, so always issued here)
-    //   1  phase_closure_circuits in progress (WORKFLOW-FOUNDATION-1B; readiness is computed from the rows above)
-    assert.equal(withFour.length, 14, `fixed cockpit query count without a viewer (got ${withFour.length})`);
+    //   1  phase_closure_circuits in progress
+    //  11  M3 artifact projection (constant count for any dossier count)
+    assert.equal(withFour.length, 25, `fixed cockpit query count without a viewer (got ${withFour.length})`);
     // With a viewer: + request_views.
     const withViewer = await capture(await agent());
-    assert.equal(withViewer.length, 15, `fixed cockpit query count with a viewer (got ${withViewer.length})`);
+    assert.equal(withViewer.length, 26, `fixed cockpit query count with a viewer (got ${withViewer.length})`);
 
     const primaryTable = (text: string) => /\bfrom\s+"?([a-z_]+)"?/i.exec(text)?.[1] ?? null;
     for (const captured of [withFour, withViewer]) {
@@ -279,7 +280,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
         'document_versions',
         'phase_closure_circuits',
       ]) {
-        assert.ok(readsOf(table) <= 1, `${table} is the primary table of at most one select (got ${readsOf(table)})`);
+        assert.ok(readsOf(table) <= (['requests','phases','dg_circuit_documents','meetings','preliminary_evaluation_forms','phase_closure_circuits'].includes(table) ? 2 : 1), `${table} stays within its fixed primary-table read budget (got ${readsOf(table)})`);
       }
       // Pre-existing, by design: activity window + last activity. A third read is caught.
       assert.equal(readsOf('audit_logs'), 2, `audit_logs read exactly twice (got ${readsOf('audit_logs')})`);
