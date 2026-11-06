@@ -7,6 +7,7 @@ describe('role assignment validation', () => {
   it('accepts every internal role, including assistant_dn', () => {
     for (const role of INTERNAL_ROLES) assert.doesNotThrow(() => assertValidRoles([role]));
     assert.doesNotThrow(() => assertValidRoles(['assistant_dn', 'dn_agent']));
+    assert.doesNotThrow(() => assertValidRoles(['assistant_dj']));
   });
 
   it('rejects empty, duplicate and unknown roles', () => {
@@ -30,6 +31,7 @@ describe('métier role labels', () => {
     assert.equal(INTERNAL_ROLE_GROUP_LABELS.r3_agent, 'Cellule Inspection');
     assert.equal(INTERNAL_ROLE_GROUP_LABELS.s5_agent, 'Finance');
     assert.equal(internalRoleLabel('assistant_dn'), 'Assistante DN');
+    assert.equal(internalRoleLabel('assistant_dj'), 'Assistante DJ');
     assert.notEqual(internalRoleLabel('dn_agent'), internalRoleLabel('dn_supervisor'));
     assert.equal(internalRoleLabel('unknown_role'), 'unknown_role');
   });

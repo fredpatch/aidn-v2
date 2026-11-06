@@ -32,6 +32,7 @@ export interface FileContextStore {
   hasPhaseClosureCircuit(phaseId: number): Promise<boolean>;
   findOwnerPhaseId(ownerType: PhaseOwnedType, ownerId: number): Promise<number | null>;
   findCertificateRequest(certificateId: number): Promise<number | null>;
+  findLegalDecisionRequest(taskId: number): Promise<number | null>;
   findTemplate(templateId: number): Promise<{ active: boolean; fileUrl: string | null } | null>;
   reportExists(reportId: number): Promise<boolean>;
 }
@@ -104,6 +105,9 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
   if (ownerType === 'report') {
     return (await store.reportExists(ownerId)) ? { kind: 'report' } : UNRESOLVABLE;
   }
+  if (ownerType === 'legal_decision') {
+    return dossier(store, ownerType, await store.findLegalDecisionRequest(ownerId), 'legal_decision');
+  }
   return UNRESOLVABLE;
 }
 
@@ -175,6 +179,10 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
     },
     async reportExists(id) {
       return (await one(executor.select({ id: schema.reports.id }).from(schema.reports).where(eq(schema.reports.id, id)))) !== null;
+    },
+    async findLegalDecisionRequest(id) {
+      const row = await one(executor.select({ requestId: schema.legalDecisionTasks.requestId }).from(schema.legalDecisionTasks).where(eq(schema.legalDecisionTasks.id, id)));
+      return row?.requestId ?? null;
     },
   };
 }

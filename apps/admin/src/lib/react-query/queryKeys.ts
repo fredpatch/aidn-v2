@@ -1,4 +1,8 @@
 export const queryKeys = {
+  legalDecisions: {
+    queue: () => ['legalDecisions', 'queue'] as const,
+    byRequest: (requestId: string) => ['legalDecisions', 'request', requestId] as const,
+  },
   dossierTeams: {
     byRequest: (requestId: string) => ['dossierTeams', requestId] as const,
     eligibleMembers: () => ['dossierTeams', 'eligible-members'] as const,

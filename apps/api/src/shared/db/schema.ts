@@ -23,6 +23,7 @@ export const internalRoleEnum = pgEnum('internal_role', [
   'reception',
   'assistant_dg',
   'assistant_dn',
+  'assistant_dj',
   'dn_agent',
   'dn_supervisor',
   'r3_agent',
@@ -74,6 +75,7 @@ export const phaseCodeEnum = pgEnum('phase_code', [
 ]);
 
 export const phaseStatusEnum = pgEnum('phase_status', ['open', 'closed']);
+export const legalDecisionStatusEnum = pgEnum('legal_decision_status', ['awaiting_decision', 'decision_uploaded']);
 /** WORKFLOW-FOUNDATION-1A - the closure courrier of a phase (phase_closure_circuits). */
 export const phaseClosureStatusEnum = pgEnum('phase_closure_status', [
   'submitted',
@@ -182,6 +184,7 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'certificate_document', // M7 - generated filled certificate (HTML-rendered PDF)
   'report', // M12 - generated analytics report (STORAGE-0A asset registration)
   'meeting_report_signed', // SESSION1-MEET-2 - applicant's signed return of a meeting CR
+  'legal_decision', // LEGAL-DECISION-1 - staff-only official Decision
 ]);
 
 /** M3/M4 - blank template forms DN makes available for applicants to download
@@ -429,6 +432,7 @@ export const dossierTeamProposals = pgTable('dossier_team_proposals', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (t) => [
   uniqueIndex('dossier_team_proposals_request_idx').on(t.requestId),
+  uniqueIndex('dossier_team_proposals_id_request_idx').on(t.id, t.requestId),
   check('dossier_team_proposals_number_nonempty', sql`length(btrim(${t.proposedApprovalNumber})) > 0`),
 ]);
 
@@ -464,6 +468,33 @@ export const dossierTeamMembers = pgTable('dossier_team_members', {
 }, (t) => [
   uniqueIndex('dossier_team_members_team_user_idx').on(t.teamId, t.userId),
   index('dossier_team_members_user_idx').on(t.userId),
+]);
+
+/** Internal opening only; Preliminary V2 must first check CI and DG return.
+ * The composite FK prevents attaching a Decision to another dossier's proposal. */
+export const legalDecisionTasks = pgTable('legal_decision_tasks', {
+  id: serial('id').primaryKey(),
+  requestId: integer('request_id').notNull().references(() => requests.id, { onDelete: 'cascade' }),
+  proposalId: integer('proposal_id').notNull(),
+  status: legalDecisionStatusEnum('status').notNull().default('awaiting_decision'),
+  openedAt: timestamp('opened_at').notNull().defaultNow(),
+  openedBy: integer('opened_by').notNull().references(() => users.id),
+  decisionDocumentUrl: text('decision_document_url'),
+  decisionUploadedAt: timestamp('decision_uploaded_at'),
+  decisionUploadedBy: integer('decision_uploaded_by').references(() => users.id),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('legal_decision_tasks_request_idx').on(t.requestId),
+  index('legal_decision_tasks_proposal_idx').on(t.proposalId),
+  index('legal_decision_tasks_status_opened_idx').on(t.status, t.openedAt),
+  foreignKey({ columns: [t.proposalId, t.requestId], foreignColumns: [dossierTeamProposals.id, dossierTeamProposals.requestId], name: 'legal_decision_tasks_proposal_request_fk' }).onDelete('cascade'),
+  check('legal_decision_tasks_upload_consistent', sql`(
+    ${t.status} = 'awaiting_decision' AND ${t.decisionDocumentUrl} IS NULL AND ${t.decisionUploadedAt} IS NULL AND ${t.decisionUploadedBy} IS NULL
+  ) OR (
+    ${t.status} = 'decision_uploaded' AND ${t.decisionDocumentUrl} IS NOT NULL AND length(btrim(${t.decisionDocumentUrl})) > 0
+    AND ${t.decisionUploadedAt} IS NOT NULL AND ${t.decisionUploadedBy} IS NOT NULL
+  )`),
 ]);
 
 export const phases = pgTable(

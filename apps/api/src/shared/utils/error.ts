@@ -58,11 +58,25 @@ function createErrorHandler(
 }
 
 export const handleDossierTeamError = createErrorHandler({
+  TEAM_PROPOSAL_FROZEN: { status: 409, message: 'La proposition transmise à la Direction Juridique ne peut plus être modifiée.' },
   REQUEST_NOT_FOUND: { status: 404, message: 'Dossier introuvable.' },
   PRELIMINARY_NOT_OPEN: { status: 409, message: 'La phase préliminaire doit être ouverte pour modifier la proposition.' },
   INVALID_TEAM_PROPOSAL: { status: 400, message: 'Sélectionnez au moins un membre distinct et renseignez un numéro d’agrément proposé de 1 à 100 caractères.' },
   TEAM_MEMBER_INELIGIBLE: { status: 400, message: 'Chaque membre doit être un utilisateur DN actif (agent ou superviseur).' },
 }, '[dossier-teams]');
+
+const LEGAL_DECISION_ERRORS: ErrorMap = {
+  REQUEST_NOT_FOUND: { status: 404, message: 'Dossier introuvable.' },
+  TEAM_PROPOSAL_NOT_FOUND: { status: 404, message: 'Proposition d’équipe introuvable pour ce dossier.' },
+  LEGAL_TASK_NOT_FOUND: { status: 404, message: 'Tâche juridique introuvable.' },
+  LEGAL_TASK_ALREADY_EXISTS: { status: 409, message: 'Une tâche juridique existe déjà pour ce dossier.' },
+  PRELIMINARY_NOT_OPEN: { status: 409, message: 'La phase préliminaire doit être ouverte.' },
+  DOSSIER_TEAM_ALREADY_FINALIZED: { status: 409, message: 'L’équipe du dossier est déjà finalisée.' },
+  LEGAL_DECISION_ALREADY_UPLOADED: { status: 409, message: 'La Decision officielle a déjà été téléversée.' },
+  LEGAL_DECISION_REQUIRED: { status: 409, message: 'Une Decision juridique disponible est requise pour finaliser l’équipe.' },
+  INVALID_TEAM_PROPOSAL: { status: 400, message: 'Sélectionnez des membres distincts et renseignez un numéro d’agrément validé de 1 à 100 caractères.' },
+  TEAM_MEMBER_INELIGIBLE: { status: 400, message: 'Chaque membre doit être un utilisateur DN actif (agent ou superviseur).' },
+};
 
 /** STORAGE-0B - attachment refusals, shared by every workflow handler.
  *  Not found / not owned / invalid source are one public response, so an
@@ -88,6 +102,8 @@ const UPLOAD_ATTACH_ERRORS: ErrorMap = {
   UPLOAD_ASSET_ORPHANED: { status: 409, message: EXPIRED_UPLOAD_MESSAGE },
   UPLOAD_FILE_MISSING: { status: 409, message: EXPIRED_UPLOAD_MESSAGE },
 };
+
+export const handleLegalDecisionError = createErrorHandler({ ...LEGAL_DECISION_ERRORS, ...UPLOAD_ATTACH_ERRORS }, '[legal-decisions]');
 
 const AUTH_ERRORS: ErrorMap = {
   ACCOUNT_NOT_FOUND: { status: 401, message: 'Compte introuvable ou inactif.' },

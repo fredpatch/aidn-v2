@@ -10,7 +10,7 @@
  */
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
-import { inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../shared/db/index.js';
 import {
   applicants,
@@ -19,6 +19,9 @@ import {
   dgCircuitDocuments,
   documentEvaluations,
   formalRequestDocuments,
+  legalDecisionTasks,
+  documentVersions,
+  uploadAssets,
   meetings,
   notifications,
   organisations,
@@ -194,9 +197,17 @@ async function clearPreviousSeedData(): Promise<void> {
   }
 
   if (requestIds.length > 0) {
+    // Legal task rows cascade with the dossier; polymorphic file owners need
+    // explicit cleanup before those task IDs disappear.
+    const legalTasks = await db.select({ id: legalDecisionTasks.id }).from(legalDecisionTasks).where(inArray(legalDecisionTasks.requestId, requestIds));
+    const legalIds = legalTasks.map((task) => task.id);
+    if (legalIds.length) {
+      await db.delete(documentVersions).where(and(eq(documentVersions.ownerType, 'legal_decision'), inArray(documentVersions.ownerId, legalIds)));
+      await db.delete(uploadAssets).where(and(eq(uploadAssets.linkedOwnerType, 'legal_decision'), inArray(uploadAssets.linkedOwnerId, legalIds)));
+    }
     await db.delete(notifications).where(inArray(notifications.requestId, requestIds));
     await db.delete(certificates).where(inArray(certificates.requestId, requestIds));
-    await db.delete(auditLogs).where(inArray(auditLogs.entityId, requestIds));
+    await db.delete(auditLogs).where(or(inArray(auditLogs.requestId, requestIds), inArray(auditLogs.entityId, requestIds)));
     await db.delete(dgCircuitDocuments).where(inArray(dgCircuitDocuments.requestId, requestIds));
     await db.delete(requests).where(inArray(requests.id, requestIds));
   }

@@ -15,3 +15,12 @@ export function parseTeamProposal(input: unknown): TeamProposalInput {
   if (!parsed.success) throw new Error('INVALID_TEAM_PROPOSAL');
   return parsed.data;
 }
+
+const finalInput = proposalInput
+  .omit({ proposedApprovalNumber: true })
+  .extend({ approvalNumber: z.string().trim().min(1).max(100) });
+export function parseFinalTeam(input: unknown) {
+  const parsed = finalInput.safeParse(input);
+  if (!parsed.success) throw new Error('INVALID_TEAM_PROPOSAL');
+  return parsed.data;
+}

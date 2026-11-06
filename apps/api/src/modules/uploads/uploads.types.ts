@@ -10,6 +10,7 @@ export const UPLOAD_OWNER_TYPES = [
   'phase_closure_document',
   'certificate_document',
   'report',
+  'legal_decision',
 ] as const;
 
 export type UploadOwnerType = (typeof UPLOAD_OWNER_TYPES)[number];

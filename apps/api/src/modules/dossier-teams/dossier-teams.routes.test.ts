@@ -64,10 +64,9 @@ describe('dossier team HTTP boundary', () => {
       assert.equal(((await response.json()) as { code: string }).code, 'INVALID_TEAM_PROPOSAL');
     }
   });
-  it('has no production finalization command', async () => {
+  it('keeps unsupported finalization paths absent', async () => {
     for (const path of [
       '/requests/1/team',
-      '/requests/1/team/finalize',
       '/dossier-teams/1/finalize',
     ]) {
       assert.equal((await call(path, ['SU'], 'POST', {})).status, 404);

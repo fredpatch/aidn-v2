@@ -119,6 +119,7 @@ function renderPage(path: string, Page: ComponentType, closure: PhaseClosureStat
         [queryKeys.phases.summary('42'), []],
         [queryKeys.phaseClosure.byPhase(PHASE_ID), closure],
         [queryKeys.dossierTeams.byRequest('42'), { proposal: null, team: null }],
+        [queryKeys.legalDecisions.byRequest('42'), { task: null }],
       ],
     }
   );

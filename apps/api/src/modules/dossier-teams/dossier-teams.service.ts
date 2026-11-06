@@ -5,13 +5,13 @@ import {
   dossierTeamProposalMembers,
   dossierTeamProposals,
   dossierTeams,
-  phases,
+  legalDecisionTasks,
   requests,
   userRoles,
   users,
 } from '../../shared/db/schema.js';
 import { logAudit } from '../auth/auth.service.js';
-import { assertDossierOpen } from '../requests/dossier-open.js';
+import { assertEligibleTeamMembers, lockOpenPreliminary } from './team-validation.js';
 import { parseTeamProposal } from './dossier-teams.input.js';
 
 const memberView = { id: users.id, fullName: users.fullName, employeeCode: users.employeeCode };
@@ -92,52 +92,15 @@ async function readDossierTeam(requestId: number, executor: DbExecutor) {
   };
 }
 
-/** The HTTP boundary enforces supervisor/SU authority. No finalization operation
- * exists here: LEGAL-DECISION-1 must supply its Decision and authorization first. */
+/** The HTTP boundary enforces supervisor/SU authority. Legal transmission
+ * freezes this proposal; finalization is a separate evidence-gated command. */
 export async function saveTeamProposal(requestId: number, actorId: number, input: unknown) {
   const { memberIds, proposedApprovalNumber } = parseTeamProposal(input);
   return db.transaction(async (tx) => {
-    // Serializes first saves as well as edits, and concurrent dossier closure.
-    const [request] = await tx
-      .select({ id: requests.id })
-      .from(requests)
-      .where(eq(requests.id, requestId))
-      .for('update');
-    if (!request) throw new Error('REQUEST_NOT_FOUND');
-    await assertDossierOpen(tx, requestId);
-    const [phase] = await tx
-      .select()
-      .from(phases)
-      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M3')))
-      .for('update');
-    if (!phase || phase.status !== 'open') throw new Error('PRELIMINARY_NOT_OPEN');
-
-    // Protect active identities through commit. Read roles without locking:
-    // updateUserRoles locks roles before users; taking both in the opposite
-    // order would deadlock. Eligibility is checked against committed roles.
-    const candidates = await tx
-      .select({ id: users.id, active: users.active })
-      .from(users)
-      .where(inArray(users.id, memberIds))
-      .orderBy(asc(users.id))
-      .for('share');
-    const roles = await tx
-      .select({ userId: userRoles.userId })
-      .from(userRoles)
-      .where(
-        and(
-          inArray(userRoles.userId, memberIds),
-          inArray(userRoles.role, ['dn_agent', 'dn_supervisor'])
-        )
-      )
-      .orderBy(asc(userRoles.userId), asc(userRoles.id));
-    const eligible = new Set(roles.map((r) => r.userId));
-    if (
-      candidates.length !== memberIds.length ||
-      candidates.some((u) => !u.active || !eligible.has(u.id))
-    ) {
-      throw new Error('TEAM_MEMBER_INELIGIBLE');
-    }
+    await lockOpenPreliminary(tx, requestId);
+    const [legalTask] = await tx.select({ id: legalDecisionTasks.id }).from(legalDecisionTasks).where(eq(legalDecisionTasks.requestId, requestId));
+    if (legalTask) throw new Error('TEAM_PROPOSAL_FROZEN');
+    await assertEligibleTeamMembers(tx, memberIds);
 
     const [existing] = await tx
       .select()

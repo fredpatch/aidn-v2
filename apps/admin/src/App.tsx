@@ -18,6 +18,7 @@ import CertificatesPhasePage from './pages/phases/certificates/CertificatesPhase
 import MyInspectionsPage from './pages/inspections/MyInspectionsPage';
 import CourrierTasksPage from './pages/courrier-tasks/CourrierTasksPage';
 import CircuitDirecteurDnPage from './pages/dn-annotation/CircuitDirecteurDnPage';
+import LegalDecisionsPage from './pages/legal-decisions/LegalDecisionsPage';
 import S5PaymentsPage from './pages/payments/S5PaymentsPage';
 import DashboardPage from './pages/dashboard/DashboardPage';
 import MeetingsPage from './pages/meetings/MeetingsPage';
@@ -97,6 +98,7 @@ function Gate() {
   return (
     <Routes>
       <Route element={<AppShell />}>
+        <Route path="circuit-direction-juridique" element={<RoleRoute roles={['assistant_dj', 'SU']}><LegalDecisionsPage /></RoleRoute>} />
         <Route index element={<HomeRoute />} />
         <Route
           path="demandes"

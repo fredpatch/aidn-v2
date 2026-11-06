@@ -60,6 +60,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: RouteIcon,
     roles: ['assistant_dn', 'SU'],
   },
+  { to: '/circuit-direction-juridique', label: 'Direction Juridique', icon: RouteIcon, roles: ['assistant_dj', 'SU'] },
   {
     to: '/mes-inspections',
     label: 'Mes inspections',

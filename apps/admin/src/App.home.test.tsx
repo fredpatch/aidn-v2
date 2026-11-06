@@ -17,6 +17,7 @@ function renderHome() {
         <Route path="/mes-inspections" element={<p>CI queue</p>} />
         <Route path="/courriers" element={<p>Courriers queue</p>} />
         <Route path="/circuit-directeur-dn" element={<p>DN circuit queue</p>} />
+        <Route path="/circuit-direction-juridique" element={<p>DJ queue</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -30,6 +31,7 @@ describe('HomeRoute', () => {
     [['r3_agent'], 'CI queue'],
     [['assistant_dg'], 'Courriers queue'],
     [['assistant_dn'], 'DN circuit queue'],
+    [['assistant_dj'], 'DJ queue'],
   ])('%j lands on %s', (r, expected) => {
     roles = r;
     renderHome();

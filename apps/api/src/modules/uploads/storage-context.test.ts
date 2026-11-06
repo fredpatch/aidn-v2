@@ -12,6 +12,7 @@ import { UPLOAD_OWNER_TYPES } from './uploads.types.js';
 
 function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
   return {
+    legalDecision: async () => undefined,
     dgCircuitDocument: async () => undefined,
     formalRequestDocument: async () => undefined,
     preliminaryEvaluationForm: async () => undefined,
@@ -24,6 +25,9 @@ function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
 }
 
 describe('resolveStorageContext', () => {
+  it('places the official legal Decision under M3 legal-decisions', async () => {
+    assert.deepEqual(await resolveStorageContext('legal_decision', 1, deps({ legalDecision: async () => ({ reference: 'DEM-LEGAL' }) })), { requestReference: 'DEM-LEGAL', phaseFolder: PHASE_FOLDERS.M3, categorySlug: 'legal-decisions' });
+  });
   it('excludes document_template and report', async () => {
     assert.equal(await resolveStorageContext('document_template', 1, deps()), null);
     assert.equal(await resolveStorageContext('report', 1, deps()), null);

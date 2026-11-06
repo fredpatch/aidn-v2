@@ -57,4 +57,11 @@ describe('user role writes are atomic (real PostgreSQL)', { skip }, () => {
     await assert.rejects(users.updateUser(user.id, { roles: ['dn_agent', 'not_a_role'], updatedByUserId: 1 }));
     assert.deepEqual(await rolesOf(user.id), ['reception']);
   });
+  it('user management creates and updates the Assistante DJ role', async () => {
+    const code = codeOf(4);
+    const { user } = await users.createUser({ employeeCode: code, fullName: 'Assistante DJ Test', email: `${code}@t.local`, roles: ['assistant_dj'], createdByUserId: 1 });
+    assert.deepEqual(await rolesOf(user.id), ['assistant_dj']);
+    await users.updateUserRoles(user.id, { roles: ['assistant_dj', 'assistant_dn'], actorRoles: ['SU'], updatedByUserId: 1 });
+    assert.deepEqual(await rolesOf(user.id), ['assistant_dj', 'assistant_dn']);
+  });
 });

@@ -28,6 +28,7 @@ const DN = ['dn_agent', 'dn_supervisor'];
 /** Staff roles per dossier stage = the roles allowed on that stage's
  *  existing bundle endpoints. */
 const STAFF_ROLES_BY_STAGE: Record<string, readonly string[]> = {
+  legal_decision: ['assistant_dj', 'assistant_dn', ...DN],
   dg_circuit: ['reception', 'assistant_dg', ...DN],
   // SESSION1-M1-1 - Directeur DN annotation: internal ANAC working document.
   // Not reception / assistant_dg, and never the applicant (see STAFF_ONLY_STAGES).
@@ -46,12 +47,12 @@ const STAFF_ROLES_BY_STAGE: Record<string, readonly string[]> = {
 const CLOSURE_COURRIER_ROLES = ['reception', 'assistant_dg'];
 
 /** Never shown in the portal today, so applicants cannot open them either. */
-const STAFF_ONLY_OWNER_TYPES = new Set(['phase_closure_document', 'certificate_document']);
+const STAFF_ONLY_OWNER_TYPES = new Set(['phase_closure_document', 'certificate_document', 'legal_decision']);
 
 /** Stages whose files an applicant can never open, whatever the owner type
  *  (the Directeur DN circuit shares owner type dg_circuit_document with the
  *  applicant-visible DG circuit). */
-const STAFF_ONLY_STAGES = new Set(['dn_annotation']);
+const STAFF_ONLY_STAGES = new Set(['dn_annotation', 'legal_decision']);
 
 function hasRole(actor: FileActor, roles: readonly string[]): boolean {
   return actor.kind === 'staff' && actor.roles.some((role) => roles.includes(role));

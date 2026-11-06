@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { db, type DbExecutor } from '../../shared/db/index.js';
 import {
   certificates,
+  legalDecisionTasks,
   dgCircuitDocuments,
   formalRequestDocuments,
   meetings,
@@ -49,6 +50,7 @@ export interface StorageContext {
  *  diagnostics query in uploads.service.ts - can filter SQL with it instead
  *  of duplicating the owner-type list. */
 export const RELOCATABLE_OWNER_TYPES_LIST: readonly UploadOwnerType[] = [
+  'legal_decision',
   'dg_circuit_document',
   'formal_request_document',
   'preliminary_evaluation_form',
@@ -69,6 +71,7 @@ export function isRelocatableOwnerType(ownerType: string): ownerType is UploadOw
 /** Injectable lookups, one per owner type that needs a join - kept as plain
  *  functions so tests can supply fixtures without a database. */
 export interface StorageContextDeps {
+  legalDecision: (id: number) => Promise<{ reference: string } | undefined>;
   dgCircuitDocument: (
     id: number
   ) => Promise<{ entityType: DgCircuitEntityType; reference: string } | undefined>;
@@ -82,6 +85,11 @@ export interface StorageContextDeps {
 
 export function defaultStorageContextDeps(executor: DbExecutor = db): StorageContextDeps {
   return {
+    legalDecision: async (id) => {
+      const [row] = await executor.select({ reference: requests.reference }).from(legalDecisionTasks)
+        .innerJoin(requests, eq(requests.id, legalDecisionTasks.requestId)).where(eq(legalDecisionTasks.id, id));
+      return row;
+    },
     dgCircuitDocument: async (id) => {
       const [row] = await executor
         .select({ entityType: dgCircuitDocuments.entityType, reference: requests.reference })
@@ -155,6 +163,10 @@ export async function resolveStorageContext(
   deps: StorageContextDeps = defaultStorageContextDeps()
 ): Promise<StorageContext | null> {
   switch (ownerType) {
+    case 'legal_decision': {
+      const row = await deps.legalDecision(ownerId);
+      return row ? { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M3, categorySlug: 'legal-decisions' } : null;
+    }
     case 'document_template':
     case 'report':
       return null;

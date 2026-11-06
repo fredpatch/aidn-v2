@@ -10,6 +10,10 @@ import {
 
 describe('resolveRequestActivityPresentation', () => {
   const known: Array<[string, string, string]> = [
+    ['LEGAL_DECISION_TASK_OPENED', 'Dossier transmis pour Decision juridique', 'info'],
+    ['LEGAL_DECISION_UPLOADED', 'Decision juridique téléversée', 'info'],
+    ['DOSSIER_TEAM_FINALIZED', 'Équipe du dossier officialisée', 'success'],
+    ['APPROVAL_NUMBER_VALIDATED', 'Numéro d’agrément validé', 'success'],
     ['DOSSIER_TEAM_PROPOSAL_CREATED', 'Équipe du dossier proposée', 'info'],
     ['DOSSIER_TEAM_PROPOSAL_UPDATED', 'Proposition d’équipe mise à jour', 'info'],
     ['PAYMENT_VALIDATED', 'Paiement validé', 'success'],

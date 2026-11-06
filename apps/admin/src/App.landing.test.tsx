@@ -67,6 +67,29 @@ describe('assistant_dn-only account', () => {
   });
 });
 
+describe('assistant_dj-only account', () => {
+  it('lands directly on the legal workspace with only its navigation entry', async () => {
+    mockRoles = ['assistant_dj'];
+    renderWithProviders(<App />, { route: '/' });
+    expect(await screen.findByRole('heading', { name: 'Direction Juridique' })).toBeInTheDocument();
+    expect(sidebarLabels()).toEqual(['Direction Juridique']);
+    expect(screen.queryByText('Accès refusé')).not.toBeInTheDocument();
+  });
+  it('cannot open unrelated workflows by URL', async () => {
+    mockRoles = ['assistant_dj'];
+    for (const route of ['/courriers', '/circuit-directeur-dn', '/demandes', '/paiements-s5', '/mes-inspections', '/pilotage', '/utilisateurs', '/demandes/42/phase-preliminaire']) {
+      const { unmount } = renderWithProviders(<App />, { route });
+      expect(await screen.findByText('Accès refusé'), route).toBeInTheDocument(); unmount();
+    }
+  });
+  it('DN agents and assistant DN cannot open the legal queue', async () => {
+    for (const role of ['dn_agent', 'dn_supervisor', 'assistant_dn']) {
+      mockRoles = [role]; const { unmount } = renderWithProviders(<App />, { route: '/circuit-direction-juridique' });
+      expect(await screen.findByText('Accès refusé'), role).toBeInTheDocument(); unmount();
+    }
+  });
+});
+
 describe('account with no role at all', () => {
   it('gets « Accès refusé » (what a failed role assignment used to leave behind)', async () => {
     mockRoles = [];

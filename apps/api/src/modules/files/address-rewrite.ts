@@ -21,6 +21,7 @@ import { resolveStoragePath } from './file-delivery.js';
  *  Not listed on purpose: meetings.ticket_document_url (unused by the app,
  *  to be dropped) and audit_logs.details (history is never rewritten). */
 export const ADDRESS_COLUMNS = [
+  { table: 'legal_decision_tasks', column: 'decision_document_url', ownerTypeSql: "'legal_decision'", ownerIdSql: 'id', mimeSql: null },
   { table: 'document_versions', column: 'file_url', ownerTypeSql: 'owner_type::text', ownerIdSql: 'owner_id', mimeSql: 'mime_type' },
   { table: 'upload_assets', column: 'file_url', ownerTypeSql: null, ownerIdSql: null, mimeSql: 'mime_type' },
   { table: 'document_templates', column: 'file_url', ownerTypeSql: "'document_template'", ownerIdSql: 'id', mimeSql: 'mime_type' },

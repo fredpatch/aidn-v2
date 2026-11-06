@@ -13,6 +13,7 @@ const phases: Record<number, { requestId: number; phaseCode: string }> = {
 };
 
 const store: FileContextStore = {
+  async findLegalDecisionRequest(id) { return id === 95 ? 1 : null; },
   async findRequestApplicant(requestId) {
     return requestId === REQUEST.id ? REQUEST.applicantId : null;
   },
@@ -62,6 +63,12 @@ function asset(overrides: Partial<AssetForContext>): AssetForContext {
 }
 
 describe('resolveAssetContext', () => {
+  it('resolves a legal Decision through its task and keeps it internal', async () => {
+    const context = await resolveAssetContext(asset({ linkedOwnerType: 'legal_decision', linkedOwnerId: 95 }), store);
+    assert.deepEqual(context, { kind: 'dossier', ownerType: 'legal_decision', requestId: 1, applicantId: 7, stage: 'legal_decision' });
+    assert.equal(canAccessFile({ kind: 'applicant', applicantId: 7 }, context), false);
+    assert.equal(await resolveAssetContext(asset({ linkedOwnerType: 'legal_decision', linkedOwnerId: 999 }), store).then((c) => c.kind), 'unresolvable');
+  });
   it('describes an unlinked upload by its uploader', async () => {
     assert.deepEqual(await resolveAssetContext(asset({}), store), {
       kind: 'unlinked',

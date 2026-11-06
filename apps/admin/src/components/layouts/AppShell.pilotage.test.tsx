@@ -22,6 +22,10 @@ function navLinks() {
 }
 
 describe('AppShell navigation: Pilotage', () => {
+  it('pure Assistante DJ sees only the legal workspace', () => {
+    roles = ['assistant_dj'];
+    expect(navLinks()).toEqual(['/circuit-direction-juridique']);
+  });
   it.each([['reception'], ['assistant_dg'], ['assistant_dn'], ['s5_agent'], ['r3_agent'], ['SU']])('%s sees Pilotage', (role) => {
     roles = [role];
     expect(navLinks()).toContain('/pilotage');

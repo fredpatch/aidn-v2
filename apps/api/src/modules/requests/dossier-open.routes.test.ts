@@ -22,10 +22,15 @@ const WORKFLOW_MODULES = [
   'dn-annotation',
   'requests',
   'phase-closure',
+  'dossier-teams',
+  'legal-decisions',
 ];
 
 /** Route -> why a closed dossier cannot reach it (guard or own rule). */
 const KNOWN_WRITE_ROUTES: Record<string, string> = {
+  'dossier-teams PUT /requests/:requestId/team-proposal': 'guarded by lockOpenPreliminary',
+  'dossier-teams POST /requests/:requestId/team/finalize': 'guarded by lockOpenPreliminary; legal-decisions.db.test.ts',
+  'legal-decisions POST /:taskId/decision': 'guarded by lockOpenPreliminary; legal-decisions.db.test.ts',
   'phases POST /requests/:requestId/start-preliminary-phase': 'requires pending_review',
   'phases POST /:id/close': 'WORKFLOW-FOUNDATION-1B retired: always 409, reads and writes nothing',
   'preliminary-evaluation POST /:phaseId/make-available': 'guarded',

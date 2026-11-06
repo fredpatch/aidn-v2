@@ -27,6 +27,12 @@ describe('stable file address', () => {
 });
 
 describe('canAccessFile', () => {
+  it('legal Decision permits DJ and DN readers only; DJ gains no unrelated dossier access', () => {
+    for (const role of ['assistant_dj', 'assistant_dn', 'dn_agent', 'dn_supervisor', 'SU']) assert.equal(canAccessFile(staff(role), dossier('legal_decision', 'legal_decision')), true, role);
+    for (const role of ['reception', 'assistant_dg', 's5_agent', 'r3_agent']) assert.equal(canAccessFile(staff(role), dossier('legal_decision', 'legal_decision')), false, role);
+    assert.equal(canAccessFile(applicant(7), dossier('legal_decision', 'legal_decision')), false);
+    for (const stage of ['M3', 'M4', 'M5', 'M6', 'M7', 'dg_circuit', 'dn_annotation']) assert.equal(canAccessFile(staff('assistant_dj'), dossier(stage)), false, stage);
+  });
   it('lets SU open everything, including unresolvable files', () => {
     for (const context of [dossier('M3'), { kind: 'report' } as FileContext, { kind: 'unresolvable' } as FileContext]) {
       assert.equal(canAccessFile(staff('SU'), context), true);
