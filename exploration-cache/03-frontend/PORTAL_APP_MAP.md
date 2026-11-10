@@ -1,0 +1,75 @@
+# Portal app map
+
+Source audit: 2026-11-10, PRELIM-V2C. Active source is `apps/portal/src`,
+not the reference submodule. See `docs/technical/prelim-v2c.md` for delivery
+verification and any remaining limits.
+
+## Routes and dossier composition
+
+`App.tsx` defines routes directly; there is no `lib/routes.ts` in this app.
+The authenticated applicant gate also enforces temporary-password replacement.
+
+| Route | Source | Purpose |
+| --- | --- | --- |
+| `/` | `pages/dashboard/DashboardPage.tsx` | Required actions, next meeting, dossier shortcuts |
+| `/dossiers` | `pages/dossiers/DossiersPage.tsx` | Applicant dossier list |
+| `/dossiers/:id` | `pages/dossiers/DossierPage.tsx` | Existing dossier detail, including M3 |
+| `/demande` | `pages/requests/NewRequestPage.tsx` | Request submission |
+| `/reunions` | `pages/meetings/MeetingsPage.tsx` | Applicant meetings registry |
+| `/compte` | `pages/account/AccountPage.tsx` | Applicant account |
+
+`DossierPage` finds the dossier in `/api/requests/mine`. Backend phase endpoints
+independently enforce applicant ownership. `pages/requests/components/DossierView.tsx`
+composes the header, action banner, phase progress, current sections and expandable
+closed/interrupted sections. `hooks/useDossierProgress.ts` loads phase bundles.
+M3 uses `PreliminaryPhaseSection.tsx`; M4 retains `FormalPhaseSection.tsx`.
+`ReadOnlyProvider` carries terminal-dossier and historical-phase restrictions.
+
+## M3 source and reusable UI
+
+- `lib/api/requests.api.ts` and `requests.types.ts`: typed preliminary bundle
+  and existing declaration upload command.
+- `pages/requests/hooks/usePhaseBundle.ts`: query loading, retry and invalidation.
+- `components/request/PhaseSummaryCard.tsx`, `SectionCard.tsx`,
+  `MeetingDetails.tsx`, `PhaseLoadError.tsx`: external status and compact cards.
+- `components/meetings/MeetingConfirmationPanel.tsx`: existing confirmation and
+  alternate-date commands, with backend action permissions.
+- `components/meetings/MeetingReportPanel.tsx`: permitted CR documents and signed
+  return; final CR and the signed-return boundary are distinct concerns.
+- `components/files/FileLink.tsx`, `FileDropzone.tsx`, `lib/uploads.ts`: current
+  protected document links and prepared upload assets.
+- `components/request/ReadOnlyContext.tsx`: closed dossier/phase context.
+
+M3 stays in the existing dossier. Its compact French sections are orientation,
+pre-evaluation declaration, ANAC processing, final preliminary meeting and phase
+closure. Do not copy the seven-section Admin workspace into Portal.
+
+## Applicant actions, links and refresh
+
+`hooks/useApplicantActions.ts` consumes the server-ordered
+`GET /api/applicant/actions`. Dashboard `ApplicantActionsPanel`, dossier
+`ActionBanner`, and phase summaries reuse that external action list.
+`lib/actions/selectors.ts` only filters/picks actions; it does not reimplement
+internal progression. `lib/actions/copy.ts` supplies French applicant wording.
+
+`actionHref` preserves `/dossiers/:requestId#anchor`:
+
+- `rendez-vous-<meetingId>`: confirmation panel;
+- `compte-rendu-<meetingId>`: report panel;
+- `declaration`: M3 declaration section.
+
+`lib/useHashScroll.ts` handles a target that mounts after phase data arrives.
+Request queries share the `['requests']` prefix, including applicant actions;
+meeting queries use `['meetings']`. Mutations refetch those groups instead of
+patching workflow state optimistically.
+
+No applicant notification inbox/API module exists in the audited source. The
+notifications DB table and existing backend jobs are not a Portal notification
+system. Preserve existing dossier/action links; do not add email or a new inbox.
+
+## Contract boundary
+
+Portal reads `GET /api/preliminary-evaluation/by-request/:requestId`, never the
+staff `GET /api/preliminary-workflow/requests/:requestId` read model. Actual API
+source is `modules/preliminary-evaluation` and `modules/meetings`; there is no
+`modules/portal` directory. See `../06-workflows/PRELIM_V2C_PORTAL_WORKFLOW.md`.

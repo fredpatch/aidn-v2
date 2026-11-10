@@ -74,23 +74,36 @@ export function meetingConfirmationAnchor(meetingId: number): string {
   return `rendez-vous-${meetingId}`;
 }
 
-export function MeetingConfirmationPanel({ meeting }: { meeting: ConfirmableMeeting }) {
+export function MeetingConfirmationPanel({
+  meeting,
+  readOnly = false,
+}: {
+  meeting: ConfirmableMeeting;
+  readOnly?: boolean;
+}) {
   const anchor = meetingConfirmationAnchor(meeting.id);
   useHashScroll(anchor);
   return (
     <div id={anchor} className="scroll-mt-4">
-      <ConfirmationContent meeting={meeting} />
+      <ConfirmationContent meeting={meeting} readOnly={readOnly} />
     </div>
   );
 }
 
-function ConfirmationContent({ meeting }: { meeting: ConfirmableMeeting }) {
+function ConfirmationContent({
+  meeting,
+  readOnly,
+}: {
+  meeting: ConfirmableMeeting;
+  readOnly: boolean;
+}) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [proposing, setProposing] = useState(false);
   const [dateTime, setDateTime] = useState('');
   const [remark, setRemark] = useState('');
-  const canAnswer = meeting.actions?.length > 0;
+  const canConfirm = !readOnly && meeting.actions?.includes('confirm');
+  const canPropose = !readOnly && meeting.actions?.includes('propose_alternate');
 
   async function refresh() {
     await Promise.all([
@@ -212,28 +225,32 @@ function ConfirmationContent({ meeting }: { meeting: ConfirmableMeeting }) {
       </p>
       <p className="text-base font-semibold text-anac-navy">{formatSlot(meeting.scheduledAt)}</p>
       {location}
-      {canAnswer && (
+      {(canConfirm || canPropose) && (
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="btn-primary rounded px-3 py-1.5 text-xs"
-            onClick={handleConfirm}
-            disabled={busy}
-          >
-            Confirmer le rendez-vous
-          </button>
-          <button
-            type="button"
-            className="btn-secondary rounded px-3 py-1.5 text-xs"
-            onClick={() => setProposing(true)}
-            disabled={busy}
-          >
-            Proposer une autre date
-          </button>
+          {canConfirm && (
+            <button
+              type="button"
+              className="btn-primary rounded px-3 py-1.5 text-xs"
+              onClick={handleConfirm}
+              disabled={busy}
+            >
+              Confirmer le rendez-vous
+            </button>
+          )}
+          {canPropose && (
+            <button
+              type="button"
+              className="btn-secondary rounded px-3 py-1.5 text-xs"
+              onClick={() => setProposing(true)}
+              disabled={busy}
+            >
+              Proposer une autre date
+            </button>
+          )}
         </div>
       )}
 
-      {proposing && (
+      {proposing && canPropose && (
         <Modal
           title="Proposer une autre date"
           subtitle="La DN examinera votre proposition. Le rendez-vous initial reste réservé en attendant."

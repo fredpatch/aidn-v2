@@ -175,13 +175,16 @@ describe('<DossierView> - SESSION1-MEET-2 signed compte rendu', () => {
     renderWithProviders(<DossierView request={req} onChanged={vi.fn()} />, { seed });
   }
 
-  it('a closed M3 whose compte rendu awaits the signed copy (API flag): row opened, the only extra control is that upload', () => {
+  it('a closed M3 keeps its report readable and suppresses a stale signed-return capability', () => {
     renderWithReportToSign(request());
     const panel = screen.getByRole('region', { name: 'Compte rendu de réunion' });
     expect(
-      within(panel).getByRole('button', { name: 'Déposer le compte rendu signé' })
+      within(panel).queryByRole('button', { name: 'Déposer le compte rendu signé' })
+    ).not.toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'Consulter le compte rendu' })
     ).toBeInTheDocument();
-    expect(uploadControls()).toHaveLength(3); // M5 payment proof + correction + the signed copy
+    expect(uploadControls()).toHaveLength(2); // M5 payment proof + correction
     // The first listed action (payment proof) is the dossier banner...
     const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent(
@@ -191,12 +194,9 @@ describe('<DossierView> - SESSION1-MEET-2 signed compte rendu', () => {
       'href',
       '#paiement-M5'
     );
-    // ...the M3 summary carries the signed-report action and its link.
-    expect(screen.getByText('Action requise - Compte rendu à signer')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Accéder au compte rendu' })).toHaveAttribute(
-      'href',
-      '#compte-rendu-9'
-    );
+    // Closed M3 retains the closure result instead of its stale action.
+    expect(screen.queryByText('Action requise - Compte rendu à signer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Accéder au compte rendu' })).not.toBeInTheDocument();
   });
 });
 

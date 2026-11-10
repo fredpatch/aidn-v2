@@ -31,7 +31,8 @@ export const MEETING_STATUS_LABELS: Record<string, string> = {
 };
 
 export const MEETING_TYPE_LABELS: Record<string, string> = {
-  preliminary: 'Réunion préliminaire',
+  orientation: 'Réunion d’orientation',
+  preliminary: 'Réunion préliminaire finale',
   formal: 'Réunion formelle',
   site_visit: 'Visite sur site',
 };
@@ -54,7 +55,7 @@ export const TERMINAL_STATUSES = ['rejected', 'completed', 'cancelled'];
 export function labelOf(
   labels: Record<string, string>,
   value: string | null | undefined,
-  fallback = 'Non renseigné',
+  fallback = 'Non renseigné'
 ): string {
   if (!value) return fallback;
   return labels[value] ?? fallback;

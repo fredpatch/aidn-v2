@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { mkdir, copyFile } from 'node:fs/promises';
-import { eq, and, ne, desc } from 'drizzle-orm';
+import { eq, and, inArray, desc } from 'drizzle-orm';
 import { canApplicantSubmitDeclaration } from '@aidn/shared';
 import { db, type DbTx } from '../../shared/db/index.js';
 import {
@@ -26,7 +26,7 @@ import { relocateDossierAssetAfterCommit, type RelocationTarget } from '../files
 import { cleanupGeneratedFileOnFailure } from '../files/generated-file-cleanup.js';
 import { resolveStoredFilePath } from '../files/stored-file.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
-import { assertPhaseDossierOpen } from '../requests/dossier-open.js';
+import { assertPhaseDossierOpen, isDossierClosed } from '../requests/dossier-open.js';
 import { toBundleMeeting, type BundleAudience, type BundleMeeting } from '../meetings/bundle-meeting.js';
 import { closureInProgress } from '../phase-closure/phase-closure.service.js';
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
@@ -329,7 +329,13 @@ export async function getRequestIdForPhase(
 
 export interface PreliminaryPhaseBundle {
   /** closureInProgress - WORKFLOW-FOUNDATION-1B: its closure courrier is deposited or in the DG circuit. */
-  phase: { id: number; status: string; openedAt: Date; closedAt: Date | null; closureInProgress: boolean } | null;
+  phase: {
+    id: number;
+    status: string;
+    openedAt: Date;
+    closedAt: Date | null;
+    closureInProgress: boolean;
+  } | null;
   /** SESSION1-MEET-1 - applicant block or staff negotiation view, by audience. */
   meeting: BundleMeeting | null;
   orientation: BundleMeeting | null;
@@ -337,7 +343,23 @@ export interface PreliminaryPhaseBundle {
   /** Staff-only orchestration; omitted entirely from applicant responses. */
   workflow?: Awaited<ReturnType<typeof getPreliminaryWorkflow>>;
   evaluation: PreliminaryEvaluationView | null;
-  circuit: PreliminaryCircuitView | null;
+  circuit?: PreliminaryCircuitView | null;
+  canSubmitDeclaration?: boolean;
+  meetingHistory?: {
+    orientation: PreliminaryMeetingHistory[];
+    preliminary: PreliminaryMeetingHistory[];
+  };
+}
+
+/** Historical appointments are informational: no staff identity, internal
+ *  notes, evidence URLs or mutation capabilities cross this boundary. */
+export interface PreliminaryMeetingHistory {
+  id: number;
+  meetingType: string;
+  scheduledAt: Date;
+  location: string | null;
+  status: string;
+  confirmationStatus: string;
 }
 
 /** Single-call bundle for the portal - avoids exposing the staff-only
@@ -354,26 +376,46 @@ export async function getBundleForRequest(
     .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M3')));
 
   if (!phase) {
-    return { phase: null, meeting: null, orientation: null, preliminaryMeeting: null, evaluation: null, circuit: null };
+    const empty = {
+      phase: null,
+      meeting: null,
+      orientation: null,
+      preliminaryMeeting: null,
+      evaluation: null,
+    };
+    return audience === 'applicant'
+      ? {
+          ...empty,
+          canSubmitDeclaration: false,
+          meetingHistory: { orientation: [], preliminary: [] },
+        }
+      : { ...empty, circuit: null };
   }
 
   // "Current" meeting = most recent non-superseded row - covers scheduled
   // (upcoming), held (with or without a CR yet), and no_show alike, but
   // not "rescheduled" ones since those were replaced by a newer row.
-  const [meetingRow] = await db
+  const meetingRows = await db
     .select()
     .from(meetings)
-    .where(and(eq(meetings.phaseId, phase.id), eq(meetings.meetingType,'orientation'), ne(meetings.status, 'rescheduled')))
+    .where(
+      and(
+        eq(meetings.phaseId, phase.id),
+        inArray(meetings.meetingType, ['orientation', 'preliminary'])
+      )
+    )
     .orderBy(desc(meetings.id));
+  const meetingRow = meetingRows.find(
+    (row) => row.meetingType === 'orientation' && row.status !== 'rescheduled'
+  );
+  const preliminaryRow = meetingRows.find(
+    (row) => row.meetingType === 'preliminary' && row.status !== 'rescheduled'
+  );
 
   const evaluation = await getForPhase(phase.id);
-  const circuit = await getCircuitForRequest(requestId);
-  const [preliminaryRow] = await db.select().from(meetings)
-    .where(and(eq(meetings.phaseId, phase.id), eq(meetings.meetingType, 'preliminary'), ne(meetings.status, 'rescheduled')))
-    .orderBy(desc(meetings.id));
   const orientation = meetingRow ? await toBundleMeeting(meetingRow, requestId, audience) : null;
 
-  return {
+  const external = {
     phase: {
       id: phase.id,
       status: phase.status,
@@ -385,9 +427,66 @@ export async function getBundleForRequest(
     // SESSION1-MEET-1 - negotiation part depends on who reads the bundle.
     meeting: orientation,
     orientation,
-    preliminaryMeeting: preliminaryRow ? await toBundleMeeting(preliminaryRow, requestId, audience) : null,
-    ...(audience === 'staff' ? { workflow: await getPreliminaryWorkflow(requestId) } : {}),
+    preliminaryMeeting: preliminaryRow
+      ? await toBundleMeeting(preliminaryRow, requestId, audience)
+      : null,
     evaluation,
-    circuit,
+  };
+  if (audience === 'staff') {
+    return {
+      ...external,
+      workflow: await getPreliminaryWorkflow(requestId),
+      circuit: await getCircuitForRequest(requestId),
+    };
+  }
+
+  const [request] = await db
+    .select({ status: requests.status })
+    .from(requests)
+    .where(eq(requests.id, requestId));
+  let canSubmitDeclaration =
+    !!request &&
+    !isDossierClosed(request.status) &&
+    phase.status === 'open' &&
+    !!evaluation &&
+    canApplicantSubmitDeclaration(evaluation);
+  if (canSubmitDeclaration) {
+    // Reuse the command's artifact guard; a legacy available form must not
+    // offer submission after a newer failed orientation replaced its report.
+    try {
+      await assertOrientationFinal(db, phase.id);
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !['ORIENTATION_NOT_HELD', 'ORIENTATION_FINAL_REPORT_REQUIRED'].includes(error.message)
+      )
+        throw error;
+      canSubmitDeclaration = false;
+    }
+  }
+  const history = (type: string, currentId: number | undefined): PreliminaryMeetingHistory[] =>
+    meetingRows
+      .filter((row) => row.meetingType === type && row.id !== currentId)
+      .map(({ id, meetingType, scheduledAt, location, status, confirmationStatus }) => ({
+        id,
+        meetingType,
+        scheduledAt,
+        location,
+        status,
+        confirmationStatus,
+      }));
+  // Deliberate applicant whitelist: never spread the staff workflow or DG
+  // circuit into the Portal response, including when new staff fields appear.
+  return {
+    phase: external.phase,
+    meeting: external.meeting,
+    orientation: external.orientation,
+    preliminaryMeeting: external.preliminaryMeeting,
+    evaluation: external.evaluation,
+    canSubmitDeclaration,
+    meetingHistory: {
+      orientation: history('orientation', meetingRow?.id),
+      preliminary: history('preliminary', preliminaryRow?.id),
+    },
   };
 }

@@ -1,4 +1,47 @@
-# Current task — PRELIM-V2B
+# Current task — PRELIM-V2C
+
+Session: 2026-11-10. Scope: Portal M3 workflow integration after accepted
+PRELIM-V2A and PRELIM-V2B. Delivery requires one dedicated local commit, without
+push or amend. Preserve the independently modified reference submodule.
+
+## Current source of truth
+
+- Existing route: `/dossiers/:id`, composed by Portal `DossierPage` / `DossierView`.
+- M3 source: `apps/portal/src/pages/requests/components/PreliminaryPhaseSection.tsx`.
+- Applicant read: `GET /api/preliminary-evaluation/by-request/:requestId`.
+- External actions: `GET /api/applicant/actions`; preserve existing dossier hashes.
+- Foundations: `docs/technical/prelim-v2a.md` and `prelim-v2b.md`.
+- Plan: `docs/superpowers/plans/2026-11-10-prelim-v2c.md`.
+- Delivery report: `docs/technical/prelim-v2c.md`.
+- Active maps: `../03-frontend/PORTAL_APP_MAP.md`,
+  `../06-workflows/PORTAL_REQUEST_WORKFLOW.md`,
+  `../06-workflows/PRELIM_V2C_PORTAL_WORKFLOW.md`.
+
+## Integration boundaries
+
+Five compact applicant cards: orientation, declaration, ANAC processing,
+final preliminary meeting and closure. Reuse existing meeting negotiation,
+prepared uploads, protected file links and request query invalidation. Distinguish
+prepared/signed/final CR, both meetings, current/history, and closure progress
+from official closure. No internal Admin read model, circuit, CI/DG/legal/team
+evidence, internal next action or readiness blocker in applicant JSON/UI.
+
+The narrow API correction removes the applicant declaration circuit, adds an
+explicit declaration capability and compact read-only meeting history. The
+staff contract is preserved. The direct declaration GET also checks applicant
+ownership and returns 404 for another applicant. Closed M3 is read/download only; Formal M4 and
+later-phase behavior remain outside this slice.
+
+## Verification handoff
+
+Verified: Portal 197/197 (21 files), API serial 993/993 (215 suites), no skips.
+Portal/API typechecks and builds pass. Targeted ESLint has no errors/warnings;
+diff check passes. Authenticated HTTP tests verify serialized whitelist and
+ownership. Independent review found no P1/P2 remaining. Disposable DB removed.
+Exact commands and limits are in the technical report. Manual browser/mobile
+replay remains to be done and is separate from automated verification.
+
+## Previous task — PRELIM-V2B (preserved handoff)
 
 Session: 2026-11-10. Scope: Admin M3 workflow integration after TEAM-FOUNDATION-1,
 LEGAL-DECISION-1 and PRELIM-V2A. Delivery includes one dedicated local commit,

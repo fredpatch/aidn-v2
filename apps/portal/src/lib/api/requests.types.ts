@@ -13,15 +13,33 @@ export interface RequestView {
   createdAt: string;
 }
 
+export type PreliminaryMeeting = {
+  id: number;
+  meetingType?: string;
+  scheduledAt: string;
+  location: string | null;
+  status: string;
+} & MeetingConfirmationBlock &
+  MeetingReportBlock;
+
+export type PreliminaryMeetingHistory = Pick<
+  PreliminaryMeeting,
+  'id' | 'meetingType' | 'scheduledAt' | 'location' | 'status' | 'confirmationStatus'
+>;
+
 export interface PreliminaryBundle {
   /** WORKFLOW-FOUNDATION-1B - closure courrier in progress (neutral wording only). */
   phase: { id: number; status: string; closureInProgress?: boolean } | null;
-  meeting: ({
-    id: number;
-    scheduledAt: string;
-    location: string | null;
-    status: string;
-  } & MeetingConfirmationBlock & MeetingReportBlock) | null;
+  /** Compatibility alias; explicit orientation takes precedence when supplied. */
+  meeting: PreliminaryMeeting | null;
+  orientation?: PreliminaryMeeting | null;
+  preliminaryMeeting?: PreliminaryMeeting | null;
+  /** Fail closed when an older server omits this capability. */
+  canSubmitDeclaration?: boolean;
+  meetingHistory?: {
+    orientation: PreliminaryMeetingHistory[];
+    preliminary: PreliminaryMeetingHistory[];
+  };
   evaluation: {
     templateFileUrl: string | null;
     madeAvailableAt: string | null;
@@ -45,12 +63,15 @@ export interface FormalBundle {
   phase: { id: number; status: string; closureInProgress?: boolean } | null;
   letterCircuit: { id: number; status: string; fileUrl: string | null } | null;
   documents: FormalDoc[];
-  meeting: ({
-    id: number;
-    scheduledAt: string;
-    location: string | null;
-    status: string;
-  } & MeetingConfirmationBlock & MeetingReportBlock) | null;
+  meeting:
+    | ({
+        id: number;
+        scheduledAt: string;
+        location: string | null;
+        status: string;
+      } & MeetingConfirmationBlock &
+        MeetingReportBlock)
+    | null;
   completionRate: number;
 }
 

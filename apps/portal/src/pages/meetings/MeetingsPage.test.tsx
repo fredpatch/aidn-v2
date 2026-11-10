@@ -10,13 +10,34 @@ import MeetingsPage from './MeetingsPage';
 
 const NOW = new Date(2026, 9, 6, 10, 30);
 const at = (month: number, day: number, hour = 9) => new Date(2026, month, day, hour).toISOString();
-const meeting = (id: number, meetingType: ApplicantMeeting['meetingType'], status: string, scheduledAt: string, extra: Partial<ApplicantMeeting> = {}): ApplicantMeeting => ({
-  id, meetingType, status, scheduledAt, location: 'Salle de conférence Siège', phaseCode: 'M4', requestId: 42,
-  requestReference: 'DEM-2026-10-05-OMAT-02', requestType: 'recognition', crDocumentUrl: null,
-  crUploadedAt: null, signedCrDocumentUrl: null, signedCrUploadedAt: null, canSubmitSignedReport: false,
+const meeting = (
+  id: number,
+  meetingType: ApplicantMeeting['meetingType'],
+  status: string,
+  scheduledAt: string,
+  extra: Partial<ApplicantMeeting> = {}
+): ApplicantMeeting => ({
+  id,
+  meetingType,
+  status,
+  scheduledAt,
+  location: 'Salle de conférence Siège',
+  phaseCode: 'M4',
+  requestId: 42,
+  requestReference: 'DEM-2026-10-05-OMAT-02',
+  requestType: 'recognition',
+  crDocumentUrl: null,
+  crUploadedAt: null,
+  signedCrDocumentUrl: null,
+  signedCrUploadedAt: null,
+  canSubmitSignedReport: false,
   ticketAvailable: status === 'scheduled',
-  confirmationStatus: meetingType === 'site_visit' ? 'not_required' : 'confirmed', confirmedAt: null,
-  alternate: null, lastRefusal: null, actions: [], ...extra,
+  confirmationStatus: meetingType === 'site_visit' ? 'not_required' : 'confirmed',
+  confirmedAt: null,
+  alternate: null,
+  lastRefusal: null,
+  actions: [],
+  ...extra,
 });
 const MEETINGS = [
   meeting(1, 'preliminary', 'held', at(8, 16), { crDocumentUrl: '/api/files/7' }),
@@ -38,16 +59,39 @@ const renderPage = (meetings = MEETINGS) =>
     <Routes>
       <Route path="/reunions" element={<MeetingsPage />} />
     </Routes>,
-    { route: '/reunions', seed: [[queryKeys.meetings.mine(), meetings]] },
+    { route: '/reunions', seed: [[queryKeys.meetings.mine(), meetings]] }
   );
+
+it('M3 cancelled meeting stays historical without claiming the dossier is cancelled', () => {
+  renderPage([
+    meeting(90, 'orientation', 'file_cancelled', at(9, 1), {
+      phaseCode: 'M3',
+      ticketAvailable: false,
+    }),
+  ]);
+  expect(screen.getByText('Réunion annulée')).toBeInTheDocument();
+  expect(screen.queryByText('Dossier annulé')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Confirmer le rendez-vous' })
+  ).not.toBeInTheDocument();
+});
 const upcoming = () => screen.getByRole('heading', { name: 'À venir' }).closest('section')!;
 const history = () => screen.getByRole('heading', { name: 'Historique' }).closest('section')!;
 
 describe('<MeetingsPage>', () => {
   it('SESSION1-MEET-1: a proposed appointment is listed « À confirmer » with its panel, not as upcoming', () => {
-    renderPage([...MEETINGS, meeting(6, 'formal', 'scheduled', at(9, 20), { confirmationStatus: 'awaiting_applicant', actions: ['confirm', 'propose_alternate'], ticketAvailable: false })]);
+    renderPage([
+      ...MEETINGS,
+      meeting(6, 'formal', 'scheduled', at(9, 20), {
+        confirmationStatus: 'awaiting_applicant',
+        actions: ['confirm', 'propose_alternate'],
+        ticketAvailable: false,
+      }),
+    ]);
     const pending = screen.getByRole('heading', { name: 'À confirmer' }).closest('section')!;
-    expect(within(pending).getByRole('button', { name: 'Confirmer le rendez-vous' })).toBeInTheDocument();
+    expect(
+      within(pending).getByRole('button', { name: 'Confirmer le rendez-vous' })
+    ).toBeInTheDocument();
     expect(within(upcoming()).getAllByRole('article')).toHaveLength(2);
   });
 
@@ -56,7 +100,9 @@ describe('<MeetingsPage>', () => {
     const cards = within(upcoming()).getAllByRole('article');
     expect(cards).toHaveLength(2);
     expect(cards[0]).toHaveTextContent('Dans 9 jours');
-    const tickets = within(upcoming()).getAllByRole('link', { name: /invitation/ }).map((a) => a.getAttribute('href'));
+    const tickets = within(upcoming())
+      .getAllByRole('link', { name: /invitation/ })
+      .map((a) => a.getAttribute('href'));
     expect(tickets).toEqual(['/api/meetings/4/ticket', '/api/meetings/5/ticket']);
   });
 
@@ -69,7 +115,9 @@ describe('<MeetingsPage>', () => {
     expect(rows[1]).toHaveTextContent('Reprogrammée');
     expect(rows[1].querySelector('.line-through')).not.toBeNull();
     expect(rows[2]).toHaveTextContent('Tenue');
-    expect(within(rows[2]).getByRole('button', { name: 'Consulter le compte rendu' })).toBeInTheDocument();
+    expect(
+      within(rows[2]).getByRole('button', { name: 'Consulter le compte rendu' })
+    ).toBeInTheDocument();
   });
 
   it("opens on the next meeting's month and navigates between months", async () => {

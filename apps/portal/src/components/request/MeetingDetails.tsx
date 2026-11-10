@@ -12,6 +12,7 @@ export function isMeetingResolved(status: string | undefined): boolean {
  */
 export function MeetingDetails({
   meeting,
+  statusLabel,
 }: {
   meeting: {
     id?: number;
@@ -21,6 +22,7 @@ export function MeetingDetails({
     /** SESSION1-MEET-1 - invitation only for a confirmed appointment. */
     ticketAvailable?: boolean;
   };
+  statusLabel?: string;
 }) {
   const invitation = meeting.ticketAvailable ?? meeting.status === 'scheduled';
   return (
@@ -38,7 +40,7 @@ export function MeetingDetails({
       <p>
         <span className="text-anac-muted">Statut : </span>
         <span className="font-medium text-anac-navy">
-          {labelOf(MEETING_STATUS_LABELS, meeting.status)}
+          {statusLabel ?? labelOf(MEETING_STATUS_LABELS, meeting.status)}
         </span>
       </p>
       {meeting.id !== undefined && invitation && (

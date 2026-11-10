@@ -8,7 +8,15 @@ import { eq } from 'drizzle-orm';
 
 export async function get(req: Request, res: Response): Promise<void> {
   try {
-    const view = await evalService.getForPhase(Number(req.params.phaseId));
+    const phaseId = Number(req.params.phaseId);
+    if (req.applicant) {
+      const context = await evalService.getRequestIdForPhase(phaseId);
+      if (!context || context.applicantId !== req.applicant.applicantId) {
+        res.status(404).json({ message: 'Phase introuvable.' });
+        return;
+      }
+    }
+    const view = await evalService.getForPhase(phaseId);
     if (!view) {
       res.status(404).json({ message: 'Aucune déclaration de pré-évaluation pour cette phase.' });
       return;

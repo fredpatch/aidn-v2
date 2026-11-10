@@ -1,5 +1,11 @@
 # Current Task
 
+> **2026-11-10 PRELIM-V2C:** active task record:
+> [Portal M3 workflow integration](../tasks/current-task.md). Active applicant M3
+> stays in `/dossiers/:id` and `PreliminaryPhaseSection.tsx`; numbered Portal
+> cache maps describe the safe external contract. The PRELIM-V2B and older
+> session entries below are preserved history. Do not resume old push instructions.
+
 > **2026-11-10 PRELIM-V2B:** current task record:
 > [Admin M3 workflow integration](../tasks/current-task.md). Active M3 code is
 > `apps/admin/src/pages/phases/PreliminaryPhasePage.tsx`; the numbered cache maps

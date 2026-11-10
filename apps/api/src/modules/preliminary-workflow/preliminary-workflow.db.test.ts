@@ -4,6 +4,8 @@ import pg from 'pg';
 import { mkdir, writeFile, unlink, rename } from 'node:fs/promises';
 import path from 'node:path';
 import type { PreparedAttachment } from '../uploads/upload-attachment.js';
+import type { ApplicantBundleMeeting } from '../meetings/bundle-meeting.js';
+import type { PreliminaryPhaseBundle } from '../preliminary-evaluation/preliminary-evaluation.service.js';
 
 describe(
   'PRELIM-V2A complete backend sequence',
@@ -499,6 +501,111 @@ describe(
           action
         );
     });
+    it('serializes only applicant evidence over authenticated HTTP despite populated internal M3 artifacts', async () => {
+      const [{ default: express }, { default: cookieParser }, jwt, guards] = await Promise.all([
+        import('express'),
+        import('cookie-parser'),
+        import('../../shared/utils/jwt.js'),
+        import('../../shared/guards/auth.middleware.js'),
+      ]);
+      const internal = await view.getPreliminaryWorkflow(requestId);
+      const otherApplicant = await one(
+        "INSERT INTO applicants(organisation_id,full_name,email,password_hash) SELECT organisation_id,'Other',$1,'x' FROM applicants WHERE id=$2 RETURNING id",
+        [`${tag}-other@t.local`, applicant]
+      );
+      assert.ok(internal.teamProposal?.memberIds.length);
+      assert.ok(internal.ciValidation?.validatedAt);
+      assert.ok(internal.directorDnCircuit?.fileUrl);
+      assert.ok(internal.secondDgCircuit?.fileUrl);
+      assert.ok(internal.legalDecision?.id);
+      assert.ok(internal.finalTeam?.memberIds.length);
+      const app = express();
+      app.use(cookieParser());
+      app.use(
+        '/api/preliminary-evaluation',
+        (await import('../preliminary-evaluation/preliminary-evaluation.route.js')).default
+      );
+      const server = app.listen(0);
+      await new Promise<void>((resolve) => server.once('listening', resolve));
+      const base = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`;
+      const read = (applicantId = applicant, suffix = `by-request/${requestId}`) =>
+        fetch(`${base}/api/preliminary-evaluation/${suffix}`, {
+          headers: {
+            Cookie: `${guards.APPLICANT_ACCESS_TOKEN_COOKIE}=${jwt.signApplicantAccessToken({ kind: 'applicant', applicantId, organisationId: 1, email: 'v2@t.local' })}`,
+          },
+        });
+      try {
+        const response = await read();
+        assert.equal(response.status, 200);
+        const payload = (await response.json()) as PreliminaryPhaseBundle & {
+          orientation: ApplicantBundleMeeting;
+          preliminaryMeeting: ApplicantBundleMeeting;
+        };
+        assert.deepEqual(
+          Object.keys(payload).sort(),
+          [
+            'phase',
+            'meeting',
+            'orientation',
+            'preliminaryMeeting',
+            'evaluation',
+            'canSubmitDeclaration',
+            'meetingHistory',
+          ].sort()
+        );
+        assert.equal(payload.orientation.id, payload.meeting!.id);
+        assert.equal(
+          payload.orientation.finalCrDocumentUrl,
+          internal.orientation!.finalCrDocumentUrl
+        );
+        assert.equal(payload.preliminaryMeeting.id, internal.preliminaryMeeting!.id);
+        assert.equal(payload.canSubmitDeclaration, false);
+        assert.equal(payload.orientation.canSubmitSignedReport, false);
+        assert.equal(payload.preliminaryMeeting.canSubmitSignedReport, false);
+        assert.deepEqual(payload.orientation.actions, []);
+        assert.deepEqual(payload.preliminaryMeeting.actions, []);
+        const serialized = JSON.stringify(payload);
+        for (const field of [
+          'circuit',
+          'workflow',
+          'memberIds',
+          'proposedApprovalNumber',
+          'proposalDocumentUrl',
+          'ciValidation',
+          'ciValidatedAt',
+          'ciValidatedBy',
+          'legalDecision',
+          'legalTaskId',
+          'finalTeam',
+          'nextAction',
+          'readiness',
+          'blockerCode',
+          'negotiation',
+        ]) {
+          assert.equal(Object.hasOwn(payload, field), false, field);
+          assert.equal(serialized.includes(`"${field}"`), false, field);
+        }
+        for (const sensitive of [
+          internal.teamProposal!.proposedApprovalNumber,
+          internal.teamProposal!.proposalDocumentUrl,
+          internal.directorDnCircuit!.fileUrl,
+          internal.secondDgCircuit!.fileUrl,
+          internal.legalDecision!.decisionDocumentUrl,
+        ]) {
+          if (sensitive)
+            assert.equal(serialized.includes(JSON.stringify(sensitive)), false, sensitive);
+        }
+        assert.equal((await read(otherApplicant.id)).status, 404);
+        const phaseId = internal.phase!.id.toString();
+        assert.equal((await read(applicant, phaseId)).status, 200);
+        assert.equal((await read(otherApplicant.id, phaseId)).status, 404);
+        assert.equal((await read(applicant, '2000000000')).status, 404);
+      } finally {
+        await new Promise<void>((resolve, reject) =>
+          server.close((error) => (error ? reject(error) : resolve()))
+        );
+      }
+    });
     it('supports on-site signatures, rescheduling failures, and evidence-based legacy recovery', async () => {
       const key = `${tag}-onsite`;
       const org = await one(
@@ -535,6 +642,24 @@ describe(
         'in_progress'
       );
       const last = (await schedule('2036-01-03T10:00:00Z')).meeting;
+      const applicantHistory = await evaluation.getBundleForRequest(req.id, 'applicant');
+      assert.equal(applicantHistory.orientation!.id, last.id);
+      assert.equal(applicantHistory.meeting!.id, last.id);
+      assert.deepEqual(
+        applicantHistory.meetingHistory!.orientation.map((m) => [m.id, m.status]),
+        [
+          [replacement.id, 'file_cancelled'],
+          [first.id, 'rescheduled'],
+        ]
+      );
+      assert.deepEqual(applicantHistory.meetingHistory!.preliminary, []);
+      for (const historical of applicantHistory.meetingHistory!.orientation) {
+        assert.deepEqual(
+          Object.keys(historical).sort(),
+          ['id', 'meetingType', 'scheduledAt', 'location', 'status', 'confirmationStatus'].sort()
+        );
+      }
+      assert.equal(applicantHistory.canSubmitDeclaration, false);
       const historyModel = await view.getPreliminaryWorkflow(req.id);
       assert.equal(historyModel.orientation!.id, last.id);
       assert.deepEqual(
@@ -587,6 +712,32 @@ describe(
         /MEETING_REPORT_FROZEN_SIGNED/
       );
       await evaluation.makeAvailable(phase.id, supervisor);
+      assert.equal(
+        (await evaluation.getBundleForRequest(req.id, 'applicant')).canSubmitDeclaration,
+        true
+      );
+      await pool.query("UPDATE requests SET status='cancelled' WHERE id=$1", [req.id]);
+      const cancelled = await evaluation.getBundleForRequest(req.id, 'applicant');
+      assert.equal(cancelled.canSubmitDeclaration, false);
+      assert.deepEqual((cancelled.orientation as ApplicantBundleMeeting).actions, []);
+      await pool.query("UPDATE requests SET status='in_progress' WHERE id=$1", [req.id]);
+      await pool.query(
+        "UPDATE meetings SET status='no_show',final_cr_document_url=null,final_cr_uploaded_at=null,final_cr_uploaded_by=null WHERE id=$1",
+        [last.id]
+      );
+      assert.equal(
+        (await evaluation.getBundleForRequest(req.id, 'applicant')).canSubmitDeclaration,
+        false
+      );
+      await pool.query("UPDATE meetings SET status='held' WHERE id=$1", [last.id]);
+      assert.equal(
+        (await evaluation.getBundleForRequest(req.id, 'applicant')).canSubmitDeclaration,
+        false
+      );
+      await pool.query(
+        'UPDATE meetings SET final_cr_document_url=$2,final_cr_uploaded_at=now(),final_cr_uploaded_by=$3 WHERE id=$1',
+        [last.id, final.fileUrl, supervisor]
+      );
       // Reproduce a genuine returned DG file predating the new DN circuit.
       await pool.query("UPDATE dg_circuit_documents SET status='pending_review' WHERE id=$1", [
         source.id,
@@ -611,6 +762,7 @@ describe(
       await pool.query("UPDATE phases SET status='closed',closed_at=now() WHERE id=$1", [phase.id]);
       await assert.rejects(ensurePreEvaluationDnCircuit(req.id, assistant), /PRELIMINARY_NOT_OPEN/);
       const portal = await evaluation.getBundleForRequest(req.id, 'applicant');
+      assert.equal(portal.canSubmitDeclaration, false);
       assert.equal(portal.orientation!.finalCrDocumentUrl, final.fileUrl);
       assert.equal(
         (portal.orientation as { canSubmitSignedReport: boolean }).canSubmitSignedReport,

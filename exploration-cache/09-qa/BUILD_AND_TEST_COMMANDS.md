@@ -3,6 +3,16 @@
 Verified against package scripts: 2026-11-10. Run from repository root unless
 specified. Commands below are a reproducible checklist, not test results.
 PRELIM-V2B execution results are recorded in `docs/technical/prelim-v2b.md`.
+PRELIM-V2C Portal/API results belong to `docs/technical/prelim-v2c.md`;
+verification remains pending until that report records actual output.
+
+Portal commands for PRELIM-V2C:
+
+```powershell
+npm run typecheck --workspace=apps/portal
+npm test --workspace=apps/portal
+npm run build --workspace=apps/portal
+```
 
 ```powershell
 npm run typecheck --workspace=apps/admin
@@ -25,6 +35,13 @@ npm run test --workspace=apps/api
 npm run build --workspace=apps/api
 ```
 
+For the full serial API verification required by PRELIM-V2C, run from `apps/api`
+with a disposable, migrated PostgreSQL database configured for the DB tests:
+
+```powershell
+node --import tsx --test --test-concurrency=1 "src/**/*.test.ts"
+```
+
 Admin uses Vitest and Testing Library. To run a particular behavior test, pass
 its actual path to the workspace test script after `--`. API uses Node's test
 runner through `tsx`; PostgreSQL-dependent tests need a disposable migrated
@@ -37,12 +54,37 @@ Target ESLint to changed source paths from root, for example:
 
 ```powershell
 npx eslint apps/admin/src/pages/phases/PreliminaryPhasePage.tsx apps/admin/src/pages/phases/preliminary apps/admin/src/lib/api/preliminary-workflow.api.ts apps/admin/src/lib/api/preliminary-workflow.types.ts apps/api/src/modules/preliminary-workflow --ext .ts,.tsx
-git diff --check
+git -c core.safecrlf=false diff --check --ignore-submodules=all
 ```
 
 Adjust the path list to files actually delivered. `npm run lint` runs the broader
 repository ESLint scope. Neither Admin nor API has a workspace `lint` script.
-Admin build runs `tsc -b && vite build`; API/shared builds use TypeScript.
+Admin and Portal builds run `tsc -b && vite build`; API/shared builds use TypeScript.
+
+For PRELIM-V2C, target ESLint to the actual touched Portal and API files. Do not
+lint only Admin paths from the example above. Portal also has no workspace lint
+script. No test, typecheck, lint or build result is implied by listing a command.
+
+## PRELIM-V2C behavior and security coverage
+
+Observed delivery: Portal 197/197 (21 files), API serial 993/993 (215 suites),
+no skips. Portal/API typechecks/builds pass; targeted ESLint has zero warnings
+and errors. Full commands, build warning and manual-replay limit are recorded
+in `docs/technical/prelim-v2c.md`.
+
+- Distinct orientation/final meeting, prominent current meeting and read-only history.
+- Independent confirmation/counter-proposal backend permissions.
+- Permitted final orientation CR, explicit signed-return capability and no final
+  meeting signed return; on-site signature and closed M3 remain covered.
+- Form download and backend-authorized declaration submission, then simple ANAC
+  processing with no internal CI/DG/legal/team evidence.
+- Closure in progress versus closed; no mutation controls on closed M3.
+- Loading/retry, backend refetch after commands and external next-action links.
+- Authenticated applicant HTTP projection excludes sensitive internal fields,
+  including the formerly returned declaration circuit; ownership remains enforced.
+
+Keep Formal M4 regressions when shared meeting panels change. Assertions should
+drive externally supplied capabilities rather than recreate backend progression.
 
 ## PRELIM-V2B behavior coverage
 

@@ -16,7 +16,11 @@ import { useHashScroll } from '../../lib/useHashScroll';
  *  upload is decided by the API (canSubmitSignedReport); the signed copy is
  *  uploaded once - a correction goes through the DN. */
 
-export type ReportableMeeting = MeetingReportBlock & { id: number; status: string; meetingType?: string };
+export type ReportableMeeting = MeetingReportBlock & {
+  id: number;
+  status: string;
+  meetingType?: string;
+};
 
 /** Anchor of a meeting's report panel, for the dossier / dashboard actions. */
 export function meetingReportAnchor(meetingId: number): string {
@@ -30,11 +34,22 @@ export function showsReportPanel(meeting: { status: string; meetingType?: string
 
 const ACTION = 'btn-secondary rounded px-3 py-1.5 text-xs no-underline';
 
-export function MeetingReportPanel({ meeting }: { meeting: ReportableMeeting }) {
+export function MeetingReportPanel({
+  meeting,
+  readOnly = false,
+}: {
+  meeting: ReportableMeeting;
+  readOnly?: boolean;
+}) {
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const signed = meeting.signedCrDocumentUrl;
+  const canReturn =
+    !readOnly &&
+    meeting.canSubmitSignedReport &&
+    meeting.meetingType !== 'preliminary' &&
+    !meeting.finalCrDocumentUrl;
   const anchor = meetingReportAnchor(meeting.id);
 
   // Reached from a dashboard / dossier action (#compte-rendu-<id>).
@@ -62,7 +77,7 @@ export function MeetingReportPanel({ meeting }: { meeting: ReportableMeeting }) 
 
   const pick = () => inputRef.current?.click();
 
-  if (!meeting.crDocumentUrl) {
+  if (!meeting.crDocumentUrl && !meeting.finalCrDocumentUrl) {
     return (
       <div
         id={anchor}
@@ -71,7 +86,9 @@ export function MeetingReportPanel({ meeting }: { meeting: ReportableMeeting }) 
         aria-label="Compte rendu de réunion"
       >
         <p className="text-sm font-semibold text-anac-navy">Compte rendu de réunion</p>
-        <p className="mt-1 text-sm text-anac-muted">Le compte rendu n&apos;est pas encore disponible.</p>
+        <p className="mt-1 text-sm text-anac-muted">
+          Le compte rendu n&apos;est pas encore disponible.
+        </p>
       </div>
     );
   }
@@ -83,20 +100,43 @@ export function MeetingReportPanel({ meeting }: { meeting: ReportableMeeting }) 
       role="region"
       aria-label="Compte rendu de réunion"
     >
-      <div className="rounded-lg border border-anac-border bg-white p-3">
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-anac-navy">
-          <FileText size={16} className="text-anac-blue" aria-hidden="true" /> Compte rendu transmis par la DN
-        </p>
-        {meeting.crUploadedAt && <p className="text-xs text-anac-muted">Déposé le {formatDate(meeting.crUploadedAt)}</p>}
-        <div className="mt-2 flex flex-wrap gap-2">
-          <FileLink address={meeting.crDocumentUrl} className={ACTION}>
-            Consulter le compte rendu
-          </FileLink>
-          <FileLink address={meeting.crDocumentUrl} download className={ACTION}>
-            Télécharger
-          </FileLink>
+      {meeting.finalCrDocumentUrl && (
+        <div className="rounded-lg border border-anac-success/30 bg-anac-success/5 p-3">
+          <p className="text-sm font-semibold text-anac-navy">Compte rendu final</p>
+          {meeting.finalCrUploadedAt && (
+            <p className="text-xs text-anac-muted">
+              Déposé le {formatDate(meeting.finalCrUploadedAt)}
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <FileLink address={meeting.finalCrDocumentUrl} className={ACTION}>
+              Consulter le compte rendu final
+            </FileLink>
+            <FileLink address={meeting.finalCrDocumentUrl} download className={ACTION}>
+              Télécharger le compte rendu final
+            </FileLink>
+          </div>
         </div>
-      </div>
+      )}
+      {meeting.crDocumentUrl && (
+        <div className="rounded-lg border border-anac-border bg-white p-3">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-anac-navy">
+            <FileText size={16} className="text-anac-blue" aria-hidden="true" /> Compte rendu
+            transmis par la DN
+          </p>
+          {meeting.crUploadedAt && (
+            <p className="text-xs text-anac-muted">Déposé le {formatDate(meeting.crUploadedAt)}</p>
+          )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <FileLink address={meeting.crDocumentUrl} className={ACTION}>
+              Consulter le compte rendu
+            </FileLink>
+            <FileLink address={meeting.crDocumentUrl} download className={ACTION}>
+              Télécharger
+            </FileLink>
+          </div>
+        </div>
+      )}
 
       {signed ? (
         <div className="rounded-lg border border-anac-success/30 bg-anac-success/5 p-3">
@@ -104,7 +144,9 @@ export function MeetingReportPanel({ meeting }: { meeting: ReportableMeeting }) 
             <FileCheck2 size={16} aria-hidden="true" /> Compte rendu signé transmis
           </p>
           {meeting.signedCrUploadedAt && (
-            <p className="text-xs text-anac-muted">Le {formatDateTime(meeting.signedCrUploadedAt)}</p>
+            <p className="text-xs text-anac-muted">
+              Le {formatDateTime(meeting.signedCrUploadedAt)}
+            </p>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
             <FileLink address={signed} className={ACTION}>
@@ -118,16 +160,26 @@ export function MeetingReportPanel({ meeting }: { meeting: ReportableMeeting }) 
             Pour toute correction, contactez la Direction de la Navigabilité.
           </p>
         </div>
-      ) : meeting.canSubmitSignedReport ? (
+      ) : canReturn ? (
         <div className="rounded-lg border border-anac-warning/40 bg-anac-warning/5 p-3">
-          <p className="text-sm text-anac-text">Après signature, téléversez le compte rendu signé.</p>
-          <button type="button" className="btn-primary mt-2 rounded px-3 py-1.5 text-xs" onClick={pick} disabled={busy}>
+          {meeting.meetingType === 'orientation' && (
+            <p className="text-sm font-medium text-anac-navy">Document à retourner signé</p>
+          )}
+          <p className="text-sm text-anac-text">
+            Après signature, téléversez le compte rendu signé.
+          </p>
+          <button
+            type="button"
+            className="btn-primary mt-2 rounded px-3 py-1.5 text-xs"
+            onClick={pick}
+            disabled={busy}
+          >
             Déposer le compte rendu signé
           </button>
         </div>
       ) : null}
 
-      {meeting.canSubmitSignedReport && !signed && (
+      {canReturn && !signed && (
         <input
           ref={inputRef}
           type="file"

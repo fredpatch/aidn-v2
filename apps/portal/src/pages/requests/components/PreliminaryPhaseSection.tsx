@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarClock, FileCheck2, FileText, UploadCloud } from 'lucide-react';
+import { CalendarClock, FileText, Hourglass, CheckCircle2 } from 'lucide-react';
 import { apiErrorMessage } from '../../../lib/axios';
 import { notify } from '../../../lib/notify';
 import {
@@ -7,249 +7,267 @@ import {
   submitPreliminaryDeclaration,
   uploadFile,
 } from '../../../lib/api/requests.api';
-import type { PreliminaryBundle } from '../../../lib/api/requests.types';
-import { useReadOnly } from '../../../components/request/ReadOnlyContext';
+import type {
+  PreliminaryMeeting,
+  PreliminaryMeetingHistory,
+} from '../../../lib/api/requests.types';
+import { ReadOnlyProvider, useReadOnly } from '../../../components/request/ReadOnlyContext';
 import { usePhaseBundle } from '../hooks/usePhaseBundle';
 import { PhaseLoadError } from '../../../components/request/PhaseLoadError';
 import { MEETING_STATUS_LABELS, labelOf } from '../constants';
 import { formatDate, formatDateTime } from '../../../lib/format';
 import FileLink from '../../../components/files/FileLink';
 import { FileDropzone } from '../../../components/files/FileDropzone';
-import { PhaseSummaryCard, type PhaseTone } from '../../../components/request/PhaseSummaryCard';
-import { PhaseStep, stepState } from '../../../components/request/PhaseStep';
+import { PhaseSummaryCard } from '../../../components/request/PhaseSummaryCard';
 import { SectionCard } from '../../../components/request/SectionCard';
-import { MeetingDetails, isMeetingResolved } from '../../../components/request/MeetingDetails';
-import { MeetingConfirmationPanel, usesConfirmationPanel } from '../../../components/meetings/MeetingConfirmationPanel';
-import { MeetingReportPanel, showsReportPanel } from '../../../components/meetings/MeetingReportPanel';
+import { MeetingDetails } from '../../../components/request/MeetingDetails';
+import {
+  MeetingConfirmationPanel,
+  usesConfirmationPanel,
+} from '../../../components/meetings/MeetingConfirmationPanel';
+import {
+  MeetingReportPanel,
+  showsReportPanel,
+} from '../../../components/meetings/MeetingReportPanel';
 import { useApplicantActions } from '../../../hooks/useApplicantActions';
 import { topPhaseAction } from '../../../lib/actions/selectors';
-import { CLOSURE_IN_PROGRESS, closureStepDetail } from './closure-wording';
+import { buildPreliminaryPresentation, orientationOf } from './preliminary-presentation';
 
-export function buildPreliminaryPresentation(bundle: PreliminaryBundle) {
-  const meeting = bundle.meeting;
-  const evaluation = bundle.evaluation;
-  const phaseClosed = bundle.phase?.status === 'closed';
-  const meetingScheduled = !!meeting && meeting.status === 'scheduled';
-  const meetingDone = !!meeting && isMeetingResolved(meeting.status);
-  const declarationAvailable = !!evaluation?.madeAvailableAt;
-  const declarationSubmitted = !!evaluation?.submittedFileUrl;
-
-  // SESSION1-UX-1 - passive state only: the applicant actions (declaration,
-  // rendez-vous, signed compte rendu) come from GET /applicant/actions and
-  // replace this wording in the summary card.
-  let title = 'Traitement préliminaire ouvert';
-  let description = "La Direction de la Navigabilité a pris votre dossier en charge.";
-  let tone: PhaseTone = 'info';
-
-  if (phaseClosed) {
-    title = 'Phase préliminaire clôturée';
-    description = 'Votre dossier passe à la phase suivante du traitement.';
-    tone = 'success';
-  } else if (bundle.phase?.closureInProgress) {
-    title = CLOSURE_IN_PROGRESS.title;
-    description = CLOSURE_IN_PROGRESS.description;
-  } else if (declarationSubmitted) {
-    title = 'Déclaration transmise';
-    description =
-      "Votre déclaration a bien été transmise. Vous serez informé dès qu'une nouvelle étape ou une action de votre part sera nécessaire.";
-    tone = 'success';
-  } else if (declarationAvailable) {
-    title = 'Déclaration disponible';
-    description = 'Le formulaire de pré-évaluation est disponible dans cette phase.';
-  } else if (meetingScheduled && meeting.confirmationStatus === 'awaiting_applicant') {
-    title = 'Rendez-vous proposé';
-    description = 'La DN vous a proposé un rendez-vous pour la réunion préliminaire.';
-  } else if (meetingScheduled && meeting.confirmationStatus === 'awaiting_dn') {
-    title = 'Nouvelle date proposée';
-    description = 'Votre proposition est en attente de validation par la DN.';
-    tone = 'info';
-  } else if (meetingScheduled) {
-    title = 'Réunion préliminaire planifiée';
-    description = "Consultez votre invitation et présentez-vous au rendez-vous indiqué.";
-    tone = 'info';
-  } else if (meetingDone) {
-    title = 'Déclaration en préparation';
-    description = 'Le formulaire de pré-évaluation vous sera transmis ici.';
-    tone = 'info';
-  } else {
-    title = 'Réunion à planifier';
-    description = "L'ANAC va planifier la réunion préliminaire et rendre l'invitation disponible ici.";
-    tone = 'muted';
-  }
-
-  return {
-    title,
-    description,
-    tone,
-    steps: [
-      {
-        key: 'meeting',
-        label: 'Réunion',
-        detail: meeting
-          ? `${labelOf(MEETING_STATUS_LABELS, meeting.status)} - ${formatDateTime(meeting.scheduledAt)}`
-          : 'En attente de planification',
-        state: stepState(meetingDone, !meeting || meetingScheduled),
-      },
-      {
-        key: 'declaration',
-        label: 'Déclaration',
-        detail: declarationAvailable
-          ? declarationSubmitted
-            ? `Soumise le ${formatDate(evaluation?.submittedAt)}`
-            : `Retour attendu avant le ${formatDate(evaluation?.returnDeadline)}`
-          : 'Pas encore disponible',
-        state: stepState(declarationSubmitted, declarationAvailable && !declarationSubmitted),
-      },
-      {
-        key: 'closure',
-        label: 'Suite du dossier',
-        detail: closureStepDetail(bundle.phase),
-        state: stepState(phaseClosed, declarationSubmitted && !phaseClosed),
-      },
-    ],
-  };
-}
-
-/** One line for the collapsed row of a closed phase. */
-export function summarizePreliminary(bundle: PreliminaryBundle): string {
-  const parts: string[] = [];
-  if (bundle.meeting) {
-    parts.push(`Réunion : ${labelOf(MEETING_STATUS_LABELS, bundle.meeting.status).toLowerCase()} (${formatDate(bundle.meeting.scheduledAt)})`);
-  }
-  if (bundle.evaluation?.submittedAt) {
-    parts.push(`déclaration soumise le ${formatDate(bundle.evaluation.submittedAt)}`);
-  }
-  return parts.join(' · ') || 'Phase clôturée';
-}
+export { buildPreliminaryPresentation, summarizePreliminary } from './preliminary-presentation';
 
 export function PreliminaryPhaseSection({ requestId }: { requestId: number }) {
-  const readOnly = useReadOnly();
-  const [file, setFile] = useState<File | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const inheritedReadOnly = useReadOnly();
+  const [file, setFile] = useState<File | null>(null),
+    [submitting, setSubmitting] = useState(false),
+    [error, setError] = useState<string | null>(null);
   const { actions } = useApplicantActions();
   const { bundle, isLoading, loadFailed, isFetching, retry, invalidate } = usePhaseBundle(
     requestId,
     'M3',
-    fetchPreliminaryBundle,
+    fetchPreliminaryBundle
   );
-
-  if (isLoading) {
-    return (
-      <p className="text-xs text-anac-muted">Chargement de la phase préliminaire...</p>
-    );
-  }
-  if (loadFailed) {
+  if (isLoading)
+    return <p className="text-xs text-anac-muted">Chargement de la phase préliminaire...</p>;
+  if (loadFailed)
     return <PhaseLoadError phaseLabel="Phase préliminaire" onRetry={retry} retrying={isFetching} />;
-  }
-
   if (!bundle?.phase) return null;
-
-  async function handleSubmitDeclaration() {
-    if (!file) {
-      notify.warning('Merci de joindre votre déclaration remplie.');
-      return;
-    }
-    const phaseId = bundle?.phase?.id;
-    if (!phaseId) return;
-
+  const phaseClosed = bundle.phase.status === 'closed',
+    readOnly = inheritedReadOnly || phaseClosed;
+  const presentation = buildPreliminaryPresentation(bundle),
+    orientation = orientationOf(bundle),
+    evaluation = bundle.evaluation;
+  const canSubmit = !readOnly && bundle.canSubmitDeclaration === true;
+  async function submit() {
+    if (!file || !canSubmit || submitting || !bundle?.phase) return;
     setSubmitting(true);
+    setError(null);
     try {
       const uploaded = await uploadFile(file);
-      await submitPreliminaryDeclaration(phaseId, uploaded.uploadAssetId);
-      notify.success('Déclaration soumise avec succès.');
+      await submitPreliminaryDeclaration(bundle.phase.id, uploaded.uploadAssetId);
       setFile(null);
       await invalidate();
+      notify.success('Déclaration transmise.');
     } catch (err) {
-      notify.error(apiErrorMessage(err, 'Impossible de soumettre la déclaration.'));
+      const message = apiErrorMessage(err, 'Impossible de transmettre la déclaration.');
+      setError(message);
+      notify.error(message);
     } finally {
       setSubmitting(false);
     }
   }
-
-  const presentation = buildPreliminaryPresentation(bundle);
-  const meeting = bundle.meeting;
-  const evaluation = bundle.evaluation;
-  const phaseClosed = bundle.phase.status === 'closed';
-  const declarationAvailable = !!evaluation?.madeAvailableAt;
-  const declarationSubmitted = !!evaluation?.submittedFileUrl;
-
   return (
-    <section className="space-y-4">
-      <PhaseSummaryCard
-        phaseLabel="Phase préliminaire"
-        title={presentation.title}
-        description={presentation.description}
-        tone={presentation.tone}
-        action={topPhaseAction(actions ?? [], requestId, 'M3')}
-        closed={phaseClosed}
-      >
-        {presentation.steps.map((step) => (
-          <PhaseStep key={step.key} label={step.label} detail={step.detail} state={step.state} />
-        ))}
-      </PhaseSummaryCard>
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <SectionCard icon={CalendarClock} title="Réunion préliminaire">
-          {!meeting ? (
-            <p className="mt-3 text-sm text-anac-muted">
-              La réunion n&apos;est pas encore planifiée. L&apos;invitation apparaîtra ici dès qu&apos;elle sera
-              disponible.
-            </p>
-          ) : usesConfirmationPanel(meeting) ? (
-            <MeetingConfirmationPanel meeting={meeting} />
-          ) : (
-            <MeetingDetails meeting={meeting} />
-          )}
-          {meeting && showsReportPanel({ ...meeting, meetingType: 'preliminary' }) && <MeetingReportPanel meeting={meeting} />}
-        </SectionCard>
-
-        <SectionCard id="declaration" icon={FileText} title="Déclaration de pré-évaluation">
-          {!declarationAvailable ? (
-            <p className="mt-3 text-sm text-anac-muted">
-              Le formulaire sera disponible après la réunion préliminaire.
-            </p>
-          ) : declarationSubmitted ? (
-            <div className="mt-3 rounded border border-anac-success/30 bg-anac-success/5 p-3">
-              <div className="flex items-start gap-2">
-                <FileCheck2 size={16} className="mt-0.5 text-anac-success" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-medium text-anac-navy">Formulaire transmis</p>
-                  <p className="text-xs text-anac-muted">Transmise le {formatDate(evaluation?.submittedAt)}.</p>
+    <ReadOnlyProvider readOnly={readOnly}>
+      <section className="min-w-0 space-y-4" aria-label="Phase préliminaire">
+        <PhaseSummaryCard
+          phaseLabel="Phase préliminaire"
+          title={presentation.title}
+          description={presentation.description}
+          tone={presentation.tone}
+          closed={phaseClosed}
+          action={readOnly ? undefined : topPhaseAction(actions ?? [], requestId, 'M3')}
+        >
+          {null}
+        </PhaseSummaryCard>
+        <ExternalMeeting
+          title="Réunion d’orientation"
+          meeting={orientation}
+          history={bundle.meetingHistory?.orientation}
+        />
+        <section aria-label="Déclaration de pré-évaluation">
+          <SectionCard id="declaration" icon={FileText} title="Déclaration de pré-évaluation">
+            <div className="mt-3 space-y-3 text-sm">
+              {!evaluation?.madeAvailableAt ? (
+                <p className="text-anac-muted">
+                  L’ANAC mettra le formulaire à votre disposition ici.
+                </p>
+              ) : (
+                <>
+                  {evaluation.templateFileUrl && (
+                    <FileLink
+                      address={evaluation.templateFileUrl}
+                      download
+                      className="btn-secondary inline-flex max-w-full rounded px-3 py-2 text-left text-xs"
+                    >
+                      Télécharger le formulaire
+                    </FileLink>
+                  )}
+                  {evaluation.returnDeadline && (
+                    <p className="text-anac-muted">
+                      Retour attendu avant le {formatDate(evaluation.returnDeadline)}.
+                    </p>
+                  )}
+                </>
+              )}
+              {evaluation?.submittedFileUrl && (
+                <div className="space-y-2 rounded border border-anac-success/30 bg-anac-success/5 p-3">
+                  <p className="font-medium text-anac-navy">Déclaration transmise</p>
+                  {evaluation.submittedAt && (
+                    <p className="text-xs text-anac-muted">
+                      Transmise le {formatDate(evaluation.submittedAt)}.
+                    </p>
+                  )}
+                  <FileLink
+                    address={evaluation.submittedFileUrl}
+                    className="btn-secondary inline-flex rounded px-3 py-2 text-xs"
+                  >
+                    Consulter ma déclaration
+                  </FileLink>
                 </div>
-              </div>
-            </div>
-          ) : (
-            <div className="mt-3 space-y-3">
-              <p className="text-sm text-anac-muted">
-                Retour attendu avant le {formatDate(evaluation?.returnDeadline)}.
-              </p>
-              {evaluation?.templateFileUrl && (
-                <FileLink
-                  address={evaluation.templateFileUrl}
-                  download
-                  className="btn-secondary inline-flex rounded px-3 py-1.5 text-xs"
-                >
-                  Télécharger le formulaire vierge
-                </FileLink>
               )}
-              {!readOnly && (
-              <div className="rounded border border-dashed border-anac-border p-3">
-                <FileDropzone label="Déposer ma déclaration remplie" file={file} onFileChange={setFile} disabled={submitting} />
-                <button
-                  type="button"
-                  className="btn-primary mt-3 inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs"
-                  onClick={handleSubmitDeclaration}
-                  disabled={submitting || !file}
-                >
-                  <UploadCloud size={13} aria-hidden="true" />
-                  {submitting ? 'Envoi...' : 'Soumettre ma déclaration'}
-                </button>
-              </div>
+              {canSubmit && (
+                <div className="rounded border border-dashed border-anac-border p-3">
+                  <FileDropzone
+                    label="Déclaration renseignée"
+                    file={file}
+                    onFileChange={setFile}
+                    disabled={submitting}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary mt-3 max-w-full rounded px-3 py-2 text-left text-sm"
+                    onClick={() => void submit()}
+                    disabled={submitting || !file}
+                  >
+                    {submitting ? 'Transmission...' : 'Téléverser la déclaration renseignée'}
+                  </button>
+                </div>
+              )}
+              {error && (
+                <p role="alert" className="text-anac-danger">
+                  {error}
+                </p>
               )}
             </div>
-          )}
-        </SectionCard>
-      </div>
+          </SectionCard>
+        </section>
+        <section aria-label="Traitement par l’ANAC">
+          <SectionCard icon={Hourglass} title="Traitement par l’ANAC">
+            <p className="mt-3 text-sm text-anac-muted">
+              {phaseClosed
+                ? 'Le traitement de cette phase est terminé.'
+                : evaluation?.submittedFileUrl
+                  ? 'Votre déclaration a bien été transmise. Le suivi de votre dossier se poursuit auprès de l’ANAC.'
+                  : 'Vous serez informé ici des documents disponibles et des actions attendues.'}
+            </p>
+          </SectionCard>
+        </section>
+        <ExternalMeeting
+          title="Réunion préliminaire finale"
+          meeting={bundle.preliminaryMeeting ?? null}
+          history={bundle.meetingHistory?.preliminary}
+        />
+        <section aria-label="Clôture de la phase">
+          <SectionCard icon={CheckCircle2} title="Clôture de la phase">
+            <p className="mt-3 text-sm font-medium text-anac-navy">
+              {phaseClosed
+                ? 'Phase préliminaire clôturée'
+                : bundle.phase.closureInProgress
+                  ? 'Clôture en cours'
+                  : 'Phase préliminaire en cours'}
+            </p>
+            <p className="mt-1 text-sm text-anac-muted">
+              {phaseClosed
+                ? 'Les documents de cette phase restent consultables.'
+                : 'L’ANAC vous informera de la clôture officielle de cette phase.'}
+            </p>
+          </SectionCard>
+        </section>
+      </section>
+    </ReadOnlyProvider>
+  );
+}
+
+function ExternalMeeting({
+  title,
+  meeting,
+  history = [],
+}: {
+  title: string;
+  meeting: PreliminaryMeeting | null;
+  history?: PreliminaryMeetingHistory[];
+}) {
+  const readOnly = useReadOnly();
+  return (
+    <section aria-label={title}>
+      <SectionCard icon={CalendarClock} title={title}>
+        {!meeting ? (
+          <p className="mt-3 text-sm text-anac-muted">
+            Le rendez-vous sera affiché ici dès qu’il sera proposé par l’ANAC.
+          </p>
+        ) : (
+          <>
+            {history.length > 0 && (
+              <p className="mt-3 text-sm font-medium text-anac-navy">Rendez-vous actuel</p>
+            )}
+            {usesConfirmationPanel(meeting) ? (
+              <MeetingConfirmationPanel meeting={meeting} readOnly={readOnly} />
+            ) : (
+              <>
+                <MeetingDetails
+                  meeting={meeting}
+                  statusLabel={meeting.status === 'file_cancelled' ? 'Réunion annulée' : undefined}
+                />
+                <p className="mt-1 text-xs text-anac-muted">
+                  {meeting.confirmationStatus === 'confirmed'
+                    ? 'Rendez-vous confirmé'
+                    : meeting.confirmationStatus === 'awaiting_dn'
+                      ? 'Votre proposition attend une réponse.'
+                      : meeting.confirmationStatus === 'awaiting_applicant'
+                        ? 'Confirmation attendue'
+                        : 'Confirmation non requise'}
+                </p>
+              </>
+            )}
+            {showsReportPanel(meeting) && (
+              <MeetingReportPanel
+                readOnly={readOnly}
+                meeting={{
+                  ...meeting,
+                  meetingType: title === 'Réunion d’orientation' ? 'orientation' : 'preliminary',
+                }}
+              />
+            )}
+          </>
+        )}
+        {history.length > 0 && (
+          <details className="mt-3 border-t border-anac-border pt-3 text-sm">
+            <summary className="cursor-pointer text-anac-muted">
+              Historique des propositions
+            </summary>
+            <ul className="mt-2 space-y-2">
+              {history.map((item) => (
+                <li key={item.id} className="text-anac-muted">
+                  {formatDateTime(item.scheduledAt)} ·{' '}
+                  {item.status === 'file_cancelled'
+                    ? 'Réunion annulée'
+                    : labelOf(MEETING_STATUS_LABELS, item.status)}
+                  {item.location ? ` · ${item.location}` : ''}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </SectionCard>
     </section>
   );
 }

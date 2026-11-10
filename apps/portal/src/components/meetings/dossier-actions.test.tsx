@@ -165,7 +165,9 @@ describe('phase summary = top action of that phase', () => {
       'href',
       '#compte-rendu-9'
     );
-    expect(screen.queryByText('Déclaration transmise')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Compte rendu disponible' })
+    ).not.toBeInTheDocument();
     first.unmount();
 
     renderWithProviders(<PreliminaryPhaseSection requestId={REQUEST_ID} />, {
@@ -174,7 +176,7 @@ describe('phase summary = top action of that phase', () => {
         [queryKeys.requests.actions(), []],
       ],
     });
-    expect(screen.getByText('Déclaration transmise')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Compte rendu disponible' })).toBeInTheDocument();
     expect(screen.queryByText('Action requise - Compte rendu à signer')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Accéder au compte rendu' })).not.toBeInTheDocument();
   });
@@ -304,7 +306,7 @@ const ANCHOR_CASES: Array<{
     key: 'signed_meeting_report',
     phase: 'M3',
     anchor: 'compte-rendu-9',
-    bundles: bundles({ M3: m3('closed', { meeting: meeting(reportToSign) }), M4: m4('open') }),
+    bundles: bundles({ M3: m3('open', { meeting: meeting(reportToSign) }) }),
   },
   {
     key: 'signed_meeting_report',
@@ -316,7 +318,9 @@ const ANCHOR_CASES: Array<{
     key: 'preliminary_declaration',
     phase: 'M3',
     anchor: 'declaration',
-    bundles: bundles({ M3: m3('open', { evaluation: evaluation(false) }) }),
+    bundles: bundles({
+      M3: m3('open', { evaluation: evaluation(false), canSubmitDeclaration: true }),
+    }),
   },
   {
     key: 'formal_letter',
@@ -431,7 +435,7 @@ const EXPECTED_CONTROL: Record<ApplicantActionKey, (target: HTMLElement) => Prom
     preliminary_declaration: (target) => {
       expectFileInput(target);
       expect(
-        within(target).getByRole('button', { name: 'Soumettre ma déclaration' })
+        within(target).getByRole('button', { name: 'Téléverser la déclaration renseignée' })
       ).toBeInTheDocument();
     },
     formal_letter: (target) => {

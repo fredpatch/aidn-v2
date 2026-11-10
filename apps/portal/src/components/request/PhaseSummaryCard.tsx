@@ -40,10 +40,17 @@ export function PhaseSummaryCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-anac-navy">{phaseLabel}</p>
-          <h3 className="mt-1 text-base font-semibold text-anac-navy">{copy ? copy.phaseTitle : title}</h3>
-          <p className="mt-1 text-sm text-anac-muted">{copy ? copy.phaseDescription : description}</p>
+          <h3 className="mt-1 text-base font-semibold text-anac-navy">
+            {copy ? copy.phaseTitle : title}
+          </h3>
+          <p className="mt-1 text-sm text-anac-muted">
+            {copy ? copy.phaseDescription : description}
+          </p>
           {action && copy && (
-            <a href={`#${action.anchor}`} className="btn-primary mt-2 inline-flex rounded px-3 py-1.5 text-xs no-underline">
+            <a
+              href={`#${action.anchor}`}
+              className="btn-primary mt-2 inline-flex rounded px-3 py-1.5 text-xs no-underline"
+            >
               {copy.phaseCta}
             </a>
           )}
@@ -57,7 +64,7 @@ export function PhaseSummaryCard({
         </span>
       </div>
 
-      <div className="mt-4 grid gap-2 md:grid-cols-3">{children}</div>
+      {children && <div className="mt-4 grid gap-2 md:grid-cols-3">{children}</div>}
     </div>
   );
 }
