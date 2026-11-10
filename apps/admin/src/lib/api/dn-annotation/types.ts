@@ -1,8 +1,18 @@
-import type { DnCircuitActionKey, DnCircuitBucket, OperationalQueue, OperationalQueueItem } from '@aidn/shared';
+import type {
+  DnCircuitActionKey,
+  DnCircuitBucket,
+  OperationalQueue,
+  OperationalQueueItem,
+} from '@aidn/shared';
 
 export type DnAnnotationAction = 'send_to_director' | 'upload_annotated_return';
 
-export interface DnAnnotationTask extends OperationalQueueItem<DnCircuitBucket, DnCircuitActionKey> {
+export interface DnAnnotationTask extends OperationalQueueItem<
+  DnCircuitBucket,
+  DnCircuitActionKey
+> {
+  source?: 'dn_director_annotation' | 'pre_evaluation_dn_annotation';
+  sourceLabel?: string;
   requestType: string;
   applicantName: string;
   circuitDocumentId: number;

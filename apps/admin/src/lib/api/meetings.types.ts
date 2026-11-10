@@ -1,16 +1,12 @@
-export type MeetingTypeFilter = 'all' | 'preliminary' | 'formal' | 'site_visit';
+export type MeetingTypeFilter = 'all' | 'orientation' | 'preliminary' | 'formal' | 'site_visit';
 export type MeetingStatusFilter =
-  | 'all'
-  | 'scheduled'
-  | 'held'
-  | 'no_show'
-  | 'rescheduled'
-  | 'file_cancelled';
+  'all' | 'scheduled' | 'held' | 'no_show' | 'rescheduled' | 'file_cancelled';
 export type MeetingPhaseFilter = 'all' | 'M3' | 'M4' | 'M6';
 export type MeetingConfirmationFilter = 'all' | 'awaiting_applicant' | 'awaiting_dn' | 'confirmed';
 
 /** SESSION1-MEET-1 - mirrors the API MeetingNegotiationView (meetings/meeting-negotiation.view.ts). */
-export type MeetingConfirmationStatus = 'awaiting_applicant' | 'awaiting_dn' | 'confirmed' | 'not_required';
+export type MeetingConfirmationStatus =
+  'awaiting_applicant' | 'awaiting_dn' | 'confirmed' | 'not_required';
 export type DnNegotiationAction = 'accept_alternate' | 'refuse_alternate' | 'confirm_on_behalf';
 
 export interface NegotiationEventView {
@@ -38,8 +34,13 @@ export interface MeetingNegotiationView {
 }
 
 /** The appointment stands: confirmed (M3/M4) or no confirmation needed (M6). */
-export function isOperationallyConfirmed(negotiation: Pick<MeetingNegotiationView, 'confirmationStatus'>): boolean {
-  return negotiation.confirmationStatus === 'confirmed' || negotiation.confirmationStatus === 'not_required';
+export function isOperationallyConfirmed(
+  negotiation: Pick<MeetingNegotiationView, 'confirmationStatus'>
+): boolean {
+  return (
+    negotiation.confirmationStatus === 'confirmed' ||
+    negotiation.confirmationStatus === 'not_required'
+  );
 }
 
 export interface MeetingCockpitMetric {

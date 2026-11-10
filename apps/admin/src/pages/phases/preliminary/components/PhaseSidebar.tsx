@@ -2,13 +2,11 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle, Circle, CircleDashed, Clock3 } from 'lucide-react';
 import { PHASE_ROADMAP } from '../constants';
-import { buildChecklist } from '../helpers';
 import { fetchPhasesSummary } from '../../../../lib/api/phases.api';
 import { queryKeys } from '../../../../lib/react-query/queryKeys';
-import type { ChecklistItem, PreliminaryBundle } from '../types';
+import type { ChecklistItem } from '../types';
 
 interface PhaseSidebarProps {
-  bundle: PreliminaryBundle | null;
   requestId?: string;
   currentCode?: string;
   checklistTitle?: string;
@@ -16,7 +14,6 @@ interface PhaseSidebarProps {
 }
 
 export default function PhaseSidebar({
-  bundle,
   requestId,
   currentCode = 'M3',
   checklistTitle,
@@ -34,7 +31,7 @@ export default function PhaseSidebar({
     enabled: !!requestId,
   });
 
-  const checklist = externalChecklist ?? (bundle ? buildChecklist(bundle) : []);
+  const checklist = externalChecklist ?? [];
   const title =
     checklistTitle ??
     `Checklist - ${PHASE_ROADMAP.find((p) => p.code === currentCode)?.label ?? currentCode}`;

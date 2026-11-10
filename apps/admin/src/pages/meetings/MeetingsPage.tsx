@@ -23,8 +23,21 @@ import { Button, buttonVariants } from '../../components/ui/button';
 import { EmptyState } from '../../components/common/EmptyState';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ClosedDossierBadge } from '../../components/common/ClosedDossierBadge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
 import { apiErrorMessage } from '../../lib/axios';
 import {
   attachMeetingReport,
@@ -53,7 +66,8 @@ const WORK_HOURS = Array.from({ length: 10 }, (_, index) => index + 8);
 
 const TYPE_OPTIONS: Array<{ value: MeetingTypeFilter; label: string }> = [
   { value: 'all', label: 'Tous les types' },
-  { value: 'preliminary', label: 'Préliminaire' },
+  { value: 'orientation', label: 'Orientation' },
+  { value: 'preliminary', label: 'Préliminaire finale' },
   { value: 'formal', label: 'Formelle' },
   { value: 'site_visit', label: 'Visite sur site' },
 ];
@@ -91,6 +105,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const TYPE_STYLES: Record<string, string> = {
+  orientation: 'border-blue-200 bg-blue-50 text-anac-blue',
   preliminary: 'border-blue-200 bg-blue-50 text-anac-blue',
   formal: 'border-violet-200 bg-violet-50 text-violet-700',
   site_visit: 'border-orange-200 bg-orange-50 text-anac-warning',
@@ -525,7 +540,9 @@ function WeekCalendar({
                   {String(hour).padStart(2, '0')}:00
                 </th>
                 {days.map((day) => {
-                  const dayItems = items.filter((item) => isSameDayHour(item.scheduledAt, day, hour));
+                  const dayItems = items.filter((item) =>
+                    isSameDayHour(item.scheduledAt, day, hour)
+                  );
                   return (
                     <td
                       key={`${day.toISOString()}-${hour}`}
@@ -611,12 +628,17 @@ function MeetingsTable({
             <TableCell>{item.dnAgentName}</TableCell>
             <TableCell>
               <div className="flex flex-wrap items-center gap-1.5">
-                <StatusBadge label={item.statusLabel} tone={STATUS_STYLES[item.status] ?? STATUS_STYLES.scheduled} />
+                <StatusBadge
+                  label={item.statusLabel}
+                  tone={STATUS_STYLES[item.status] ?? STATUS_STYLES.scheduled}
+                />
                 <ConfirmationBadge item={item} />
                 {item.dossierClosed && <ClosedDossierBadge status={item.dossierStatus} />}
               </div>
             </TableCell>
-            <TableCell className="text-xs font-semibold text-anac-blue">{item.actionLabel}</TableCell>
+            <TableCell className="text-xs font-semibold text-anac-blue">
+              {item.actionLabel}
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -664,7 +686,10 @@ function UpcomingRail({
                   </p>
                   <ConfirmationBadge item={item} />
                 </div>
-                <StatusBadge label={item.statusLabel} tone={STATUS_STYLES[item.status] ?? STATUS_STYLES.scheduled} />
+                <StatusBadge
+                  label={item.statusLabel}
+                  tone={STATUS_STYLES[item.status] ?? STATUS_STYLES.scheduled}
+                />
               </div>
             </button>
           ))
@@ -750,7 +775,7 @@ function SelectedMeetingPanel({
 
   const busy = statusMutation.isPending || rescheduleMutation.isPending || reportMutation.isPending;
   // K7c - the API already sends canManage false on a closed dossier.
-  const canManage = item.canManage && !item.dossierClosed;
+  const canManage = item.canManage && !item.dossierClosed && item.phaseCode !== 'M3';
   const canReschedule = canManage && item.status === 'scheduled';
   // SESSION1-MEET-1 - held / absent only once the appointment is confirmed.
   const confirmed = isOperationallyConfirmed(item.negotiation);
@@ -767,7 +792,10 @@ function SelectedMeetingPanel({
                 <p className="text-xs font-semibold text-anac-muted">
                   Détails de la réunion sélectionnée
                 </p>
-                <StatusBadge label={item.statusLabel} tone={STATUS_STYLES[item.status] ?? STATUS_STYLES.scheduled} />
+                <StatusBadge
+                  label={item.statusLabel}
+                  tone={STATUS_STYLES[item.status] ?? STATUS_STYLES.scheduled}
+                />
                 <ConfirmationBadge item={item} />
                 {item.dossierClosed && <ClosedDossierBadge status={item.dossierStatus} />}
               </div>
@@ -780,7 +808,7 @@ function SelectedMeetingPanel({
               to={item.phaseHref}
               className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-2')}
             >
-              Ouvrir le dossier
+              {item.phaseCode === 'M3' ? 'Ouvrir l’espace préliminaire' : 'Ouvrir le dossier'}
             </Link>
           </div>
 
@@ -814,18 +842,18 @@ function SelectedMeetingPanel({
               />
             )}
             {confirmed && (
-            <a
-              href={item.ticketUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(
-                buttonVariants({ variant: 'secondary' }),
-                'w-full justify-center gap-2'
-              )}
-            >
-              <FileText size={14} />
-              Voir le ticket
-            </a>
+              <a
+                href={item.ticketUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(
+                  buttonVariants({ variant: 'secondary' }),
+                  'w-full justify-center gap-2'
+                )}
+              >
+                <FileText size={14} />
+                Voir le ticket
+              </a>
             )}
 
             {canResolve ? (
@@ -889,12 +917,14 @@ function SelectedMeetingPanel({
 
             {item.dossierClosed ? (
               <div className="space-y-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-xs text-slate-600">
-                <p>Dossier clos : la réunion reste consultable, aucune action n&apos;est possible.</p>
+                <p>
+                  Dossier clos : la réunion reste consultable, aucune action n&apos;est possible.
+                </p>
               </div>
             ) : !item.canManage ? (
               <div className="rounded-lg border border-anac-border bg-slate-50 p-3 text-xs text-anac-muted">
-                Cette visite est suivie ici en lecture. Les actions de la Cellule Inspection restent disponibles dans Mes
-                inspections.
+                Cette visite est suivie ici en lecture. Les actions de la Cellule Inspection restent
+                disponibles dans Mes inspections.
               </div>
             ) : null}
           </div>
@@ -905,7 +935,13 @@ function SelectedMeetingPanel({
 }
 
 /** SESSION1-MEET-1 - an unconfirmed slot is visibly different: reserved, not settled. */
-function ConfirmationBadge({ item, compact = false }: { item: MeetingCockpitItem; compact?: boolean }) {
+function ConfirmationBadge({
+  item,
+  compact = false,
+}: {
+  item: MeetingCockpitItem;
+  compact?: boolean;
+}) {
   if (item.status !== 'scheduled' || isOperationallyConfirmed(item.negotiation)) return null;
   const counter = item.negotiation.confirmationStatus === 'awaiting_dn';
   return (
@@ -913,7 +949,9 @@ function ConfirmationBadge({ item, compact = false }: { item: MeetingCockpitItem
       className={cn(
         'inline-flex items-center rounded-full border font-semibold',
         compact ? 'mt-0.5 px-1.5 text-[10px]' : 'px-2 py-0.5 text-[11px]',
-        counter ? 'border-orange-200 bg-orange-50 text-anac-warning' : 'border-dashed border-blue-200 bg-white text-anac-blue'
+        counter
+          ? 'border-orange-200 bg-orange-50 text-anac-warning'
+          : 'border-dashed border-blue-200 bg-white text-anac-blue'
       )}
     >
       {counter ? 'Contre-proposition' : 'À confirmer'}
@@ -951,15 +989,19 @@ function PendingNegotiations({
                   {item.organisationName} · {item.dnAgentName}
                 </p>
               </div>
-              <button type="button" className="text-xs font-semibold text-anac-blue underline" onClick={() => onSelect(item)}>
+              <button
+                type="button"
+                className="text-xs font-semibold text-anac-blue underline"
+                onClick={() => onSelect(item)}
+              >
                 Afficher
               </button>
             </div>
             <MeetingNegotiationCard
               meeting={item}
               negotiation={item.negotiation}
-              readOnly={!item.canManage}
-              onReschedule={() => onSelect(item)}
+              readOnly={!item.canManage || item.dossierClosed || item.phaseCode === 'M3'}
+              onReschedule={item.phaseCode === 'M3' ? undefined : () => onSelect(item)}
               setActionError={setActionError}
               onChanged={refresh}
             />

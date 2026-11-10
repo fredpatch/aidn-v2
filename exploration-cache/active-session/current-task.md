@@ -1,5 +1,11 @@
 # Current Task
 
+> **2026-11-10 PRELIM-V2B:** current task record:
+> [Admin M3 workflow integration](../tasks/current-task.md). Active M3 code is
+> `apps/admin/src/pages/phases/PreliminaryPhasePage.tsx`; the numbered cache maps
+> registered in `manifest.json` describe this integration. Older session facts
+> below are retained as history, not instructions to push or resume K4.
+
 **Session date**: 2026-10-08
 
 > **2026-10-19 ROLE-ANALYTICS-1E (implemented, validated; single commit):** inspection role analytics provider (planned visits, recorded-held visits with caveat, opinions + verdicts by M6 closure, CI queue state incl. payment-blocked); every role domain now answers 200. No heldAt migration (decisions #26). (`submitInspectionVerdict` made atomic by BUG-M6-VERDICT-ATOMIC-1.) 1F: `/pilotage` admin page done (role analytics UI).

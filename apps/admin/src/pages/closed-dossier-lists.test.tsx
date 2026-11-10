@@ -186,8 +186,10 @@ describe('<MeetingsPage> (K7c)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('open dossier: report form unchanged', async () => {
-    responses['/meetings'] = cockpit(meeting({}));
+  it('open formal dossier: report form unchanged', async () => {
+    responses['/meetings'] = cockpit(
+      meeting({ phaseCode: 'M4', phaseLabel: 'Demande formelle', meetingType: 'formal' })
+    );
     renderWithProviders(<MeetingsPage />);
     fireEvent.click(await screen.findByText('Liste'));
     fireEvent.click(await screen.findByText('DEM-K7C-01'));

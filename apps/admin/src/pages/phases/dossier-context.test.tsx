@@ -9,6 +9,7 @@ import type { ComponentType, ReactElement } from 'react';
 import type { DossierState } from '../../lib/api/phases.types';
 import { queryKeys } from '../../lib/react-query/queryKeys';
 import { renderWithProviders } from '../../test/render';
+import { preliminaryWorkflowFixture } from '../../test/preliminaryWorkflowFixture';
 
 const auth = vi.hoisted(() => ({ roles: ['dn_agent'] as string[] }));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { roles: auth.roles } }) }));
@@ -21,13 +22,19 @@ const emptyBundle = vi.hoisted(() => () => ({
   startingPhase: false,
 }));
 vi.mock('./preliminary/hooks/usePreliminaryBundle', () => ({ usePreliminaryBundle: emptyBundle }));
-vi.mock('./deep-evaluation/hooks/useDeepEvaluationBundle', () => ({ useDeepEvaluationBundle: emptyBundle }));
-vi.mock('./site-inspection/hooks/useSiteInspectionBundle', () => ({ useSiteInspectionBundle: emptyBundle }));
+vi.mock('./deep-evaluation/hooks/useDeepEvaluationBundle', () => ({
+  useDeepEvaluationBundle: emptyBundle,
+}));
+vi.mock('./site-inspection/hooks/useSiteInspectionBundle', () => ({
+  useSiteInspectionBundle: emptyBundle,
+}));
 vi.mock('./certificates/hooks/useCertificateBundle', () => ({ useCertificateBundle: emptyBundle }));
 
 const { default: PreliminaryPhasePage } = await import('./PreliminaryPhasePage');
-const { default: DeepEvaluationPhasePage } = await import('./deep-evaluation/DeepEvaluationPhasePage');
-const { default: SiteInspectionPhasePage } = await import('./site-inspection/SiteInspectionPhasePage');
+const { default: DeepEvaluationPhasePage } =
+  await import('./deep-evaluation/DeepEvaluationPhasePage');
+const { default: SiteInspectionPhasePage } =
+  await import('./site-inspection/SiteInspectionPhasePage');
 const { default: CertificatesPhasePage } = await import('./certificates/CertificatesPhasePage');
 
 const REFERENCE = 'DEM-2026-10-15-PSGE-01';
@@ -55,6 +62,7 @@ function renderPage(path: string, page: ReactElement, dossier: DossierState = st
       seed: [
         [queryKeys.phases.dossierState('42'), dossier],
         [queryKeys.phases.summary('42'), []],
+        [queryKeys.preliminary.workflow('42'), preliminaryWorkflowFixture()],
       ],
     }
   );
@@ -73,9 +81,14 @@ beforeEach(() => {
 
 describe('DN cockpit (WorkflowCockpit)', () => {
   const pages: Array<[string, string, ComponentType, string]> = [
-    ['M3', 'phase-preliminaire', PreliminaryPhasePage, 'Phase - Préliminaire'],
+    ['M3', 'phase-preliminaire', PreliminaryPhasePage, 'Phase préliminaire'],
     ['M5', 'evaluation-approfondie', DeepEvaluationPhasePage, 'Phase - Évaluation Approfondie'],
-    ['M6', 'demonstration-inspection', SiteInspectionPhasePage, 'Phase - Démonstration / Inspection'],
+    [
+      'M6',
+      'demonstration-inspection',
+      SiteInspectionPhasePage,
+      'Phase - Démonstration / Inspection',
+    ],
     ['M7', 'delivrance', CertificatesPhasePage, 'Phase - Délivrance'],
   ];
   for (const [code, path, Page, title] of pages) {
@@ -104,14 +117,21 @@ describe('DN cockpit (WorkflowCockpit)', () => {
   it('context unavailable: degraded « Dossier #42 » and a neutral breadcrumb, the page still renders', () => {
     renderPage('evaluation-approfondie', <DeepEvaluationPhasePage />, { ...state, identity: null });
     expect(screen.getByText('Dossier #42')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Phase - Évaluation Approfondie' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Phase - Évaluation Approfondie' })
+    ).toBeInTheDocument();
   });
 });
 
 describe('Finance-only views (s5_agent)', () => {
   const pages: Array<[string, string, ComponentType, string]> = [
     ['M5', 'evaluation-approfondie', DeepEvaluationPhasePage, 'Paiement - Évaluation approfondie'],
-    ['M6', 'demonstration-inspection', SiteInspectionPhasePage, 'Paiement - Demonstration / Inspection'],
+    [
+      'M6',
+      'demonstration-inspection',
+      SiteInspectionPhasePage,
+      'Paiement - Demonstration / Inspection',
+    ],
     ['M7', 'delivrance', CertificatesPhasePage, 'Paiement - Délivrance'],
   ];
   for (const [code, path, Page, title] of pages) {
@@ -121,7 +141,9 @@ describe('Finance-only views (s5_agent)', () => {
       expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
       expectDossierContext();
       expect(screen.queryByRole('navigation', { name: "Fil d'Ariane" })).toBeNull();
-      expect(screen.getByRole('button', { name: /Retour aux paiements Finance/ })).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Retour aux paiements Finance/ })
+      ).toBeInTheDocument();
     });
   }
 });
@@ -130,7 +152,9 @@ describe('CI view (r3_agent)', () => {
   it('M6: inspection title and the dossier context, no DN cockpit', () => {
     auth.roles = ['r3_agent'];
     renderPage('demonstration-inspection', <SiteInspectionPhasePage />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Avis d’inspection - Inspection sur site' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Avis d’inspection - Inspection sur site' })
+    ).toBeInTheDocument();
     expectDossierContext();
     expect(screen.queryByRole('navigation', { name: "Fil d'Ariane" })).toBeNull();
     expect(screen.getByRole('button', { name: /Retour aux inspections/ })).toBeInTheDocument();

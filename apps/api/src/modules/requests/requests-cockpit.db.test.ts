@@ -44,7 +44,8 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     await closeAppPool();
   });
 
-  const one = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows[0];
+  const one = async (sql: string, params: unknown[] = []) =>
+    (await pool.query(sql, params)).rows[0];
 
   /** A dossier with the given stored status and phases ({ M3: 'closed', ... }). */
   async function dossier(status: string, phaseStatuses: Record<string, 'open' | 'closed'>) {
@@ -54,15 +55,32 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
   /** Same, returning the phase ids too. */
   async function seeded(status: string, phaseStatuses: Record<string, 'open' | 'closed'>) {
     const k = `${tag}${++n}`;
-    const org = (await one(`INSERT INTO organisations (name, normalized_name, legal_address) VALUES ($1, $1, 'Libreville') RETURNING id`, [`OMA D2 ${k}`])).id;
-    const applicant = (await one(`INSERT INTO applicants (organisation_id, full_name, email, password_hash) VALUES ($1, 'P', $2, 'x') RETURNING id`, [org, `pd2-${k}@t.local`])).id;
-    const request = (await one(
-      `INSERT INTO requests (reference, applicant_id, organisation_id, request_type, status) VALUES ($1, $2, $3, 'issuance', $4) RETURNING id`,
-      [`DEM-D2-${k}`, applicant, org, status]
-    )).id;
+    const org = (
+      await one(
+        `INSERT INTO organisations (name, normalized_name, legal_address) VALUES ($1, $1, 'Libreville') RETURNING id`,
+        [`OMA D2 ${k}`]
+      )
+    ).id;
+    const applicant = (
+      await one(
+        `INSERT INTO applicants (organisation_id, full_name, email, password_hash) VALUES ($1, 'P', $2, 'x') RETURNING id`,
+        [org, `pd2-${k}@t.local`]
+      )
+    ).id;
+    const request = (
+      await one(
+        `INSERT INTO requests (reference, applicant_id, organisation_id, request_type, status) VALUES ($1, $2, $3, 'issuance', $4) RETURNING id`,
+        [`DEM-D2-${k}`, applicant, org, status]
+      )
+    ).id;
     const phase: Record<string, number> = {};
     for (const [code, phaseStatus] of Object.entries(phaseStatuses)) {
-      phase[code] = (await one(`INSERT INTO phases (request_id, phase_code, status) VALUES ($1, $2, $3) RETURNING id`, [request, code, phaseStatus])).id;
+      phase[code] = (
+        await one(
+          `INSERT INTO phases (request_id, phase_code, status) VALUES ($1, $2, $3) RETURNING id`,
+          [request, code, phaseStatus]
+        )
+      ).id;
     }
     return { request: request as number, phase };
   }
@@ -95,7 +113,13 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
   });
 
   it('a closed M7 still completes the dossier (status computed from loaded phases)', async () => {
-    const id = await dossier('in_progress', { M3: 'closed', M4: 'closed', M5: 'closed', M6: 'closed', M7: 'closed' });
+    const id = await dossier('in_progress', {
+      M3: 'closed',
+      M4: 'closed',
+      M5: 'closed',
+      M6: 'closed',
+      M7: 'closed',
+    });
     const item = await cockpitItem(id);
     assert.equal(item.status, 'completed');
     assert.equal(item.statusLabel, 'Terminé');
@@ -111,7 +135,13 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     assert.deepEqual(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       item.phases.map((phase: any) => phase.label),
-      ['Préliminaire', 'Demande formelle', 'Évaluation approfondie', 'Démonstration / Inspection', 'Délivrance']
+      [
+        'Préliminaire',
+        'Demande formelle',
+        'Évaluation approfondie',
+        'Démonstration / Inspection',
+        'Délivrance',
+      ]
     );
     assert.equal(item.circuitStatusLabel, 'Non initialisé');
     assert.equal(item.nextActionLabel, 'Planifier la réunion d’orientation');
@@ -123,25 +153,37 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
   async function agent() {
     if (agentId !== undefined) return agentId;
     const code = `CK${tag}`;
-    agentId = (await one(`INSERT INTO users (employee_code, full_name, email) VALUES ($1, 'Agent DN', $2) RETURNING id`, [
-      code,
-      `${code}@test.local`,
-    ])).id as number;
+    agentId = (
+      await one(
+        `INSERT INTO users (employee_code, full_name, email) VALUES ($1, 'Agent DN', $2) RETURNING id`,
+        [code, `${code}@test.local`]
+      )
+    ).id as number;
     return agentId;
   }
 
   it('intake submitted → Réception must print it (action_required, typed owner)', async () => {
     const id = await dossier('submitted', {});
-    await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('intake_request', $1, 'submitted')`, [id]);
+    await pool.query(
+      `INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('intake_request', $1, 'submitted')`,
+      [id]
+    );
     const item = await cockpitItem(id);
     assert.equal(item.nextActionLabel, 'Impression et mise en circuit DG');
     assert.equal(item.nextActionState, 'action_required');
-    assert.deepEqual(item.nextActionOwner, { kind: 'staff', label: 'Réception', roles: ['assistant_dg', 'reception', 'SU'] });
+    assert.deepEqual(item.nextActionOwner, {
+      kind: 'staff',
+      label: 'Réception',
+      roles: ['assistant_dg', 'reception', 'SU'],
+    });
   });
 
   it('open M5 with a payment awaiting the proof → En attente du postulant (applicant owner)', async () => {
     const d = await seeded('in_progress', { M3: 'closed', M4: 'closed', M5: 'open' });
-    await pool.query(`INSERT INTO payments (phase_id, status, invoice_file_url) VALUES ($1, 'awaiting_proof', '/api/files/1')`, [d.phase.M5]);
+    await pool.query(
+      `INSERT INTO payments (phase_id, status, invoice_file_url) VALUES ($1, 'awaiting_proof', '/api/files/1')`,
+      [d.phase.M5]
+    );
     const item = await cockpitItem(d.request);
     assert.equal(item.nextActionLabel, 'En attente du postulant');
     assert.equal(item.nextActionDescription, 'Preuve de paiement attendue du postulant (M5).');
@@ -152,16 +194,25 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
 
   it('open M5 with a document awaiting a verdict and one to correct → the DN evaluates first (step 0)', async () => {
     const d = await seeded('in_progress', { M3: 'closed', M4: 'closed', M5: 'open' });
-    const pending = (await one(
-      `INSERT INTO formal_request_documents (phase_id, slot, status, file_url, submitted_at) VALUES ($1, 'quality_manual', 'submitted', '/api/files/1', now()) RETURNING id`,
-      [d.phase.M4]
-    )).id;
-    const toCorrect = (await one(
-      `INSERT INTO formal_request_documents (phase_id, slot, status, file_url, submitted_at) VALUES ($1, 'sms_manual', 'submitted', '/api/files/2', now()) RETURNING id`,
-      [d.phase.M4]
-    )).id;
-    await pool.query(`INSERT INTO document_evaluations (formal_request_document_id) VALUES ($1)`, [pending]);
-    await pool.query(`INSERT INTO document_evaluations (formal_request_document_id, verdict) VALUES ($1, 'needs_correction')`, [toCorrect]);
+    const pending = (
+      await one(
+        `INSERT INTO formal_request_documents (phase_id, slot, status, file_url, submitted_at) VALUES ($1, 'quality_manual', 'submitted', '/api/files/1', now()) RETURNING id`,
+        [d.phase.M4]
+      )
+    ).id;
+    const toCorrect = (
+      await one(
+        `INSERT INTO formal_request_documents (phase_id, slot, status, file_url, submitted_at) VALUES ($1, 'sms_manual', 'submitted', '/api/files/2', now()) RETURNING id`,
+        [d.phase.M4]
+      )
+    ).id;
+    await pool.query(`INSERT INTO document_evaluations (formal_request_document_id) VALUES ($1)`, [
+      pending,
+    ]);
+    await pool.query(
+      `INSERT INTO document_evaluations (formal_request_document_id, verdict) VALUES ($1, 'needs_correction')`,
+      [toCorrect]
+    );
     const item = await cockpitItem(d.request);
     assert.equal(item.nextActionLabel, 'Évaluer 1 document(s)');
     assert.equal(item.nextActionState, 'action_required');
@@ -177,7 +228,11 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     );
     const item = await cockpitItem(d.request);
     assert.equal(item.nextActionLabel, 'Preuve de paiement à valider');
-    assert.deepEqual(item.nextActionOwner, { kind: 'staff', label: 'Finance', roles: ['s5_agent', 'SU'] });
+    assert.deepEqual(item.nextActionOwner, {
+      kind: 'staff',
+      label: 'Finance',
+      roles: ['s5_agent', 'SU'],
+    });
   });
 
   it('closed M3 whose meeting awaits a signed copy, open M4 with nothing else → DN Traiter (never a waiting reason)', async () => {
@@ -188,7 +243,10 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
       [d.phase.M3, await agent()]
     );
     // The M4 letter is back at the DN and no piece slot is missing: nothing is expected from the applicant on M4.
-    await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('formal_request_letter', $1, 'pending_review')`, [d.request]);
+    await pool.query(
+      `INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('formal_request_letter', $1, 'pending_review')`,
+      [d.request]
+    );
     const item = await cockpitItem(d.request);
     assert.equal(item.nextActionLabel, 'Traiter Demande formelle');
     assert.equal(item.nextActionOwner.label, 'DN');
@@ -199,7 +257,10 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     const id = await dossier('rejected', { M3: 'closed', M4: 'open' });
     const item = await cockpitItem(id);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    assert.deepEqual(item.phases.map((phase: any) => phase.status), ['closed', 'open', 'not_started', 'not_started', 'not_started']);
+    assert.deepEqual(
+      item.phases.map((phase: any) => phase.status),
+      ['closed', 'open', 'not_started', 'not_started', 'not_started']
+    );
     assert.equal(item.currentPhaseLabel, 'Demande formelle');
     assert.equal(item.nextActionLabel, 'Dossier rejeté');
     assert.equal(item.nextActionState, 'done');
@@ -214,7 +275,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
       const texts: string[] = [];
       (appPool as unknown as { query: unknown }).query = (...args: unknown[]) => {
         const first = args[0] as string | { text?: string };
-        texts.push(typeof first === 'string' ? first : first?.text ?? '');
+        texts.push(typeof first === 'string' ? first : (first?.text ?? ''));
         return (original as (...a: unknown[]) => unknown)(...args);
       };
       try {
@@ -227,13 +288,35 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
 
     // Each seeded dossier carries every domain the cockpit reads.
     async function full() {
-      const d = await seeded('in_progress', { M3: 'closed', M4: 'closed', M5: 'closed', M6: 'open' });
-      await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('intake_request', $1, 'pending_review')`, [d.request]);
+      const d = await seeded('in_progress', {
+        M3: 'closed',
+        M4: 'closed',
+        M5: 'closed',
+        M6: 'open',
+      });
+      await pool.query(
+        `INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('intake_request', $1, 'pending_review')`,
+        [d.request]
+      );
       // A returned Directeur DN annotation: makes the conditional document_versions read deterministic.
-      await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('dn_director_annotation', $1, 'pending_review')`, [d.request]);
-      const doc = (await one(`INSERT INTO formal_request_documents (phase_id, slot, status) VALUES ($1, 'quality_manual', 'submitted') RETURNING id`, [d.phase.M4])).id;
-      await pool.query(`INSERT INTO document_evaluations (formal_request_document_id, verdict) VALUES ($1, 'validated')`, [doc]);
-      await pool.query(`INSERT INTO payments (phase_id, status, invoice_file_url) VALUES ($1, 'awaiting_proof', '/api/files/1')`, [d.phase.M6]);
+      await pool.query(
+        `INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('dn_director_annotation', $1, 'pending_review')`,
+        [d.request]
+      );
+      const doc = (
+        await one(
+          `INSERT INTO formal_request_documents (phase_id, slot, status) VALUES ($1, 'quality_manual', 'submitted') RETURNING id`,
+          [d.phase.M4]
+        )
+      ).id;
+      await pool.query(
+        `INSERT INTO document_evaluations (formal_request_document_id, verdict) VALUES ($1, 'validated')`,
+        [doc]
+      );
+      await pool.query(
+        `INSERT INTO payments (phase_id, status, invoice_file_url) VALUES ($1, 'awaiting_proof', '/api/files/1')`,
+        [d.phase.M6]
+      );
       await pool.query(
         `INSERT INTO meetings (phase_id, meeting_type, dn_agent_id, scheduled_at, status, confirmation_status, location)
          VALUES ($1, 'site_visit', $2, now() - interval '1 day', 'held', 'not_required', 'Site')`,
@@ -245,8 +328,12 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     const withOne = await capture();
     for (let i = 0; i < 3; i += 1) await full();
     const withFour = await capture();
-    assert.equal(withFour.length, withOne.length, `same query count with 1 and 4 seeded dossiers (${withOne.length})`);
-    // Absolute count without a viewer, 25 statements (11 batched M3 artifact reads):
+    assert.equal(
+      withFour.length,
+      withOne.length,
+      `same query count with 1 and 4 seeded dossiers (${withOne.length})`
+    );
+    // Absolute count without a viewer, 26 statements (12 batched M3 artifact reads):
     //   1  requests ⋈ organisations ⋈ applicants
     //   8  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
     //      formal_request_documents, dg_circuit_documents, payments, document_evaluations, certificates
@@ -254,17 +341,26 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     //   2  audit_logs (activity window + last activity per request, by design)
     //   1  document_versions of the returned DN circuits (conditional; seeded above, so always issued here)
     //   1  phase_closure_circuits in progress
-    //  11  M3 artifact projection (constant count for any dossier count)
-    assert.equal(withFour.length, 25, `fixed cockpit query count without a viewer (got ${withFour.length})`);
+    //  12  M3 artifact projection, including current circuit versions (constant for any dossier count)
+    assert.equal(
+      withFour.length,
+      26,
+      `fixed cockpit query count without a viewer (got ${withFour.length})`
+    );
     // With a viewer: + request_views.
     const withViewer = await capture(await agent());
-    assert.equal(withViewer.length, 26, `fixed cockpit query count with a viewer (got ${withViewer.length})`);
+    assert.equal(
+      withViewer.length,
+      27,
+      `fixed cockpit query count with a viewer (got ${withViewer.length})`
+    );
 
     const primaryTable = (text: string) => /\bfrom\s+"?([a-z_]+)"?/i.exec(text)?.[1] ?? null;
     for (const captured of [withFour, withViewer]) {
       const selects = captured.filter((text) => /^\s*(select|with)\b/i.test(text));
       assert.equal(selects.length, captured.length, 'the cockpit only reads');
-      const readsOf = (table: string) => selects.filter((text) => primaryTable(text) === table).length;
+      const readsOf = (table: string) =>
+        selects.filter((text) => primaryTable(text) === table).length;
       for (const table of [
         'requests',
         'phases',
@@ -280,12 +376,33 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
         'document_versions',
         'phase_closure_circuits',
       ]) {
-        assert.ok(readsOf(table) <= (['requests','phases','dg_circuit_documents','meetings','preliminary_evaluation_forms','phase_closure_circuits'].includes(table) ? 2 : 1), `${table} stays within its fixed primary-table read budget (got ${readsOf(table)})`);
+        assert.ok(
+          readsOf(table) <=
+            ([
+              'requests',
+              'phases',
+              'dg_circuit_documents',
+              'meetings',
+              'preliminary_evaluation_forms',
+              'phase_closure_circuits',
+              'document_versions',
+            ].includes(table)
+              ? 2
+              : 1),
+          `${table} stays within its fixed primary-table read budget (got ${readsOf(table)})`
+        );
       }
       // Pre-existing, by design: activity window + last activity. A third read is caught.
-      assert.equal(readsOf('audit_logs'), 2, `audit_logs read exactly twice (got ${readsOf('audit_logs')})`);
+      assert.equal(
+        readsOf('audit_logs'),
+        2,
+        `audit_logs read exactly twice (got ${readsOf('audit_logs')})`
+      );
       // Every captured statement is attributed to a known table.
-      assert.ok(selects.every((text) => primaryTable(text) !== null), 'every statement has a primary table');
+      assert.ok(
+        selects.every((text) => primaryTable(text) !== null),
+        'every statement has a primary table'
+      );
     }
     assert.equal(withViewer.filter((text) => primaryTable(text) === 'request_views').length, 1);
   });

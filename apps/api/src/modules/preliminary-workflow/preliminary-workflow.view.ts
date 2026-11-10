@@ -2,9 +2,12 @@ import { db } from '../../shared/db/index.js';
 import {
   loadPreliminaryArtifacts,
   type PreliminaryArtifacts,
+  preliminaryReadinessBlocker,
 } from './preliminary-workflow.facts.js';
+import { READINESS_BLOCKER_MESSAGES } from '../phase-closure/phase-closure.policy.js';
 import { isAwaitingApplicant, isAwaitingDn } from '../meetings/meeting-confirmation.js';
 import type { NextActionOwner } from '@aidn/shared';
+import { isDossierClosed } from '../requests/dossier-open.js';
 const owners: Record<'supervisor' | 'applicant' | 'dg' | 'dn' | 'dj', NextActionOwner> = {
   supervisor: { kind: 'staff', label: 'Chef de service', roles: ['dn_supervisor', 'SU'] },
   applicant: { kind: 'applicant', label: 'Postulant', roles: [] },
@@ -42,16 +45,82 @@ const actionLabels: Record<string, string> = {
   process_closure: 'Traiter le courrier de clôture',
   deposit_closure: 'Déposer le courrier de clôture',
 };
+/** Domain availability only. HTTP role guards remain authoritative. */
+function preliminaryCapabilities(f: PreliminaryArtifacts, closed: boolean, blocker: string | null) {
+  const open = !closed && f.phase?.status === 'open';
+  const orientationFinal = f.orientation?.status === 'held' && !!f.orientation.finalCrDocumentUrl;
+  const returnsComplete =
+    orientationFinal &&
+    f.firstDgCircuit?.status === 'pending_review' &&
+    f.directorDnCircuit?.status === 'pending_review';
+  const proposalEditable =
+    open && returnsComplete && !f.teamProposal?.ciValidatedAt && !f.legalDecision && !f.finalTeam;
+  const proposalComplete =
+    !!f.teamProposal?.memberIds.length &&
+    !!f.teamProposal.proposedApprovalNumber.trim() &&
+    !!f.teamProposal.proposalDocumentUrl;
+  const decisionComplete =
+    f.legalDecision?.status === 'decision_uploaded' && !!f.legalDecision.decisionDocumentUrl;
+  const schedulable = (meeting: PreliminaryArtifacts['orientation']) =>
+    !meeting || ['no_show', 'file_cancelled'].includes(meeting.status);
+  return {
+    openPhase: !closed && !f.phase && f.openingReady === true,
+    scheduleOrientation: open && schedulable(f.orientation),
+    manageOrientation: open && f.orientation?.status === 'scheduled',
+    uploadPreparedOrientationReport:
+      open &&
+      f.orientation?.status === 'held' &&
+      !f.orientation.signedCrDocumentUrl &&
+      !f.orientation.finalCrDocumentUrl,
+    finalizeOrientationReport:
+      open && f.orientation?.status === 'held' && !f.orientation.finalCrDocumentUrl,
+    makeFormAvailable: open && orientationFinal && !f.preEvaluation?.submittedFileUrl,
+    editProposal: proposalEditable,
+    uploadProposalDocument: proposalEditable && !!f.teamProposal,
+    validateCi:
+      open &&
+      returnsComplete &&
+      proposalComplete &&
+      f.teamProposal?.currentDocumentAvailable === true &&
+      f.teamProposal.membersEligible === true &&
+      !f.teamProposal?.ciValidatedAt &&
+      !f.legalDecision &&
+      !f.finalTeam,
+    sendProposalToDg:
+      open &&
+      returnsComplete &&
+      proposalComplete &&
+      f.teamProposal?.currentDocumentAvailable === true &&
+      !!f.teamProposal?.ciValidatedAt &&
+      !f.secondDgCircuit &&
+      !f.legalDecision &&
+      !f.finalTeam,
+    ensureDirectorDnCircuit:
+      open &&
+      orientationFinal &&
+      f.firstDgCircuit?.status === 'pending_review' &&
+      f.firstDgCircuit.currentDocumentAvailable === true &&
+      !f.directorDnCircuit,
+    finalizeTeam:
+      open &&
+      !!f.teamProposal &&
+      decisionComplete &&
+      f.legalDecision?.currentDocumentAvailable === true &&
+      f.legalDecision?.proposalId === f.teamProposal.id &&
+      !f.finalTeam,
+    schedulePreliminary:
+      open && !!f.finalTeam && decisionComplete && schedulable(f.preliminaryMeeting),
+    managePreliminary: open && f.preliminaryMeeting?.status === 'scheduled',
+    depositClosure: open && blocker === null && !f.closure,
+  };
+}
 export function derivePreliminaryWorkflow(f: PreliminaryArtifacts) {
   let stage = 'opening',
     key = 'open_preliminary',
     owner: keyof typeof owners = 'supervisor';
   const o = f.orientation,
     p = f.preliminaryMeeting;
-  if (
-    f.phase?.status === 'closed' ||
-    ['completed', 'cancelled', 'rejected'].includes(f.request.status)
-  ) {
+  if (f.phase?.status === 'closed' || isDossierClosed(f.request.status)) {
     stage = 'closed';
     key = 'none';
   } else if (!f.phase) {
@@ -129,8 +198,15 @@ export function derivePreliminaryWorkflow(f: PreliminaryArtifacts) {
     key = f.closure ? 'process_closure' : 'deposit_closure';
     owner = f.closure ? 'dg' : 'supervisor';
   }
+  const blockerCode = preliminaryReadinessBlocker(f);
   return {
     ...f,
+    readiness: {
+      ready: blockerCode === null,
+      blockerCode,
+      blockerMessage: blockerCode ? READINESS_BLOCKER_MESSAGES[blockerCode] : null,
+    },
+    capabilities: preliminaryCapabilities(f, stage === 'closed', blockerCode),
     workflowStage: stage,
     nextAction: key === 'none' ? null : { key, label: actionLabels[key], owner: owners[owner] },
     orientationReport: o
@@ -143,7 +219,11 @@ export function derivePreliminaryWorkflow(f: PreliminaryArtifacts) {
         }
       : null,
     ciValidation: f.teamProposal
-      ? { validatedAt: f.teamProposal.ciValidatedAt, validatedBy: f.teamProposal.ciValidatedBy }
+      ? {
+          validatedAt: f.teamProposal.ciValidatedAt,
+          validatedBy: f.teamProposal.ciValidatedBy,
+          validatedByName: f.teamProposal.ciValidatedByName ?? null,
+        }
       : null,
   };
 }

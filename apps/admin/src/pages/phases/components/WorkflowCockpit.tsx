@@ -72,9 +72,14 @@ interface WorkflowCockpitProps {
   keyInfo: readonly WorkflowKeyInfoItem[];
   quickLinks?: readonly WorkflowQuickLink[];
   children: ReactNode;
+  phaseAccessCodes?: readonly string[];
 }
 
-function phaseStatusLabel(status: string | undefined, isCurrent: boolean, dossierClosed: boolean): string {
+function phaseStatusLabel(
+  status: string | undefined,
+  isCurrent: boolean,
+  dossierClosed: boolean
+): string {
   if (status === 'closed') return 'Terminée';
   // K7b - a closed dossier stops its open phase; the rest never starts.
   if (dossierClosed) return status === 'open' ? 'Interrompue' : 'Non démarrée';
@@ -83,7 +88,12 @@ function phaseStatusLabel(status: string | undefined, isCurrent: boolean, dossie
   return 'À venir';
 }
 
-function phaseDot(status: string | undefined, isCurrent: boolean, index: number, dossierClosed: boolean) {
+function phaseDot(
+  status: string | undefined,
+  isCurrent: boolean,
+  index: number,
+  dossierClosed: boolean
+) {
   if (dossierClosed && status !== 'closed') {
     return status === 'open' || isCurrent ? (
       <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-600 ring-4 ring-white">
@@ -101,7 +111,13 @@ function phaseDot(status: string | undefined, isCurrent: boolean, index: number,
     );
   }
   if (status === 'closed') {
-    return <CheckCircle2 size={20} className="rounded-full bg-white text-anac-success ring-4 ring-white" aria-hidden="true" />;
+    return (
+      <CheckCircle2
+        size={20}
+        className="rounded-full bg-white text-anac-success ring-4 ring-white"
+        aria-hidden="true"
+      />
+    );
   }
   if (status === 'open') {
     return (
@@ -145,8 +161,12 @@ function WorkflowCockpitView({
   quickLinks,
   children,
   dossierState,
+  phaseAccessCodes,
 }: WorkflowCockpitProps & { dossierState: DossierState | null }) {
   const navigate = useNavigate();
+  const visiblePhases = PHASE_ROADMAP.filter(
+    (phase) => !phaseAccessCodes || phaseAccessCodes.includes(phase.code)
+  );
   const { identity } = useDossierIdentity(requestId);
   const { data: phaseSummary } = useQuery({
     queryKey: requestId ? queryKeys.phases.summary(requestId) : queryKeys.phases.all,
@@ -205,7 +225,10 @@ function WorkflowCockpitView({
     <div className="workflow-cockpit min-h-full -m-6 bg-[#f8fafc] text-anac-text [&_.card]:rounded-lg [&_.card]:border-anac-border [&_.card]:p-4 [&_.card]:shadow-sm">
       <div className="border-b border-anac-border/80 bg-white/90 px-6 py-3 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav className="flex items-center gap-2 text-xs text-anac-muted" aria-label="Fil d'Ariane">
+          <nav
+            className="flex items-center gap-2 text-xs text-anac-muted"
+            aria-label="Fil d'Ariane"
+          >
             <span>Direction de la Navigabilité</span>
             <ChevronRight size={14} aria-hidden="true" />
             {/* DOSSIER-CONTEXT-UX-1 - the business reference, never the numeric id. */}
@@ -265,12 +288,12 @@ function WorkflowCockpitView({
 
           <section className="rounded-lg border border-anac-border bg-white px-5 py-4 shadow-sm">
             <ol className="grid gap-2 md:grid-cols-5" aria-label="Progression du dossier">
-              {PHASE_ROADMAP.map((phase, index) => {
+              {visiblePhases.map((phase, index) => {
                 const status = phaseSummary?.find((item) => item.phaseCode === phase.code)?.status;
                 const isCurrent = phase.code === currentCode;
                 return (
                   <li key={phase.code} className="relative min-w-0">
-                    {index < PHASE_ROADMAP.length - 1 && (
+                    {index < visiblePhases.length - 1 && (
                       <span className="absolute left-1/2 right-[-50%] top-3.5 z-0 hidden h-px bg-anac-border md:block" />
                     )}
                     <button
@@ -287,7 +310,11 @@ function WorkflowCockpitView({
                         <span
                           className={cn(
                             'block text-xs font-semibold',
-                            isCurrent ? 'text-anac-blue' : status === 'closed' ? 'text-anac-navy' : 'text-anac-muted'
+                            isCurrent
+                              ? 'text-anac-blue'
+                              : status === 'closed'
+                                ? 'text-anac-navy'
+                                : 'text-anac-muted'
                           )}
                         >
                           {phase.label}
@@ -300,8 +327,8 @@ function WorkflowCockpitView({
                               : dossierClosed
                                 ? 'text-anac-muted'
                                 : isCurrent || status === 'open'
-                                ? 'text-anac-blue'
-                                : 'text-anac-muted'
+                                  ? 'text-anac-blue'
+                                  : 'text-anac-muted'
                           )}
                         >
                           {phaseStatusLabel(status, isCurrent, dossierClosed)}
@@ -322,8 +349,10 @@ function WorkflowCockpitView({
                 Phases du dossier
               </p>
               <div className="space-y-1">
-                {PHASE_ROADMAP.map((phase) => {
-                  const status = phaseSummary?.find((item) => item.phaseCode === phase.code)?.status;
+                {visiblePhases.map((phase) => {
+                  const status = phaseSummary?.find(
+                    (item) => item.phaseCode === phase.code
+                  )?.status;
                   const isCurrent = phase.code === currentCode;
                   return (
                     <button
@@ -343,7 +372,10 @@ function WorkflowCockpitView({
                       ) : dossierClosed ? (
                         <Circle size={14} className="text-anac-muted/60" />
                       ) : isCurrent || status === 'open' ? (
-                        <Circle size={14} className={cn('text-anac-blue', isCurrent && 'fill-anac-blue')} />
+                        <Circle
+                          size={14}
+                          className={cn('text-anac-blue', isCurrent && 'fill-anac-blue')}
+                        />
                       ) : (
                         <CircleDashed size={14} className="text-anac-muted/60" />
                       )}
@@ -368,7 +400,9 @@ function WorkflowCockpitView({
                   {checklist.map((item, index) => {
                     // K7b - no "next step" highlight on a closed dossier.
                     const currentItem =
-                      !dossierClosed && !item.done && checklist.findIndex((entry) => !entry.done) === index;
+                      !dossierClosed &&
+                      !item.done &&
+                      checklist.findIndex((entry) => !entry.done) === index;
                     return (
                       <div
                         key={`${item.label}-${index}`}
@@ -378,9 +412,15 @@ function WorkflowCockpitView({
                         )}
                       >
                         {item.done ? (
-                          <CheckCircle2 size={14} className="mt-0.5 flex-shrink-0 text-anac-success" />
+                          <CheckCircle2
+                            size={14}
+                            className="mt-0.5 flex-shrink-0 text-anac-success"
+                          />
                         ) : item.optional ? (
-                          <CircleDashed size={14} className="mt-0.5 flex-shrink-0 text-anac-muted/60" />
+                          <CircleDashed
+                            size={14}
+                            className="mt-0.5 flex-shrink-0 text-anac-muted/60"
+                          />
                         ) : (
                           <Circle size={14} className="mt-0.5 flex-shrink-0 text-anac-muted/50" />
                         )}
@@ -403,7 +443,9 @@ function WorkflowCockpitView({
                             </span>
                           )}
                         </span>
-                        {currentItem && <ChevronRight size={14} className="ml-auto mt-0.5 text-anac-blue" />}
+                        {currentItem && (
+                          <ChevronRight size={14} className="ml-auto mt-0.5 text-anac-blue" />
+                        )}
                       </div>
                     );
                   })}

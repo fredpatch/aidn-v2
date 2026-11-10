@@ -12,12 +12,18 @@ import type { DossierState } from '../../lib/api/phases.types';
 import { api } from '../../lib/axios';
 import { queryKeys } from '../../lib/react-query/queryKeys';
 import { renderWithProviders } from '../../test/render';
+import { preliminaryWorkflowFixture } from '../../test/preliminaryWorkflowFixture';
 
 const auth = vi.hoisted(() => ({ roles: ['dn_supervisor'] as string[] }));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 1, roles: auth.roles } }) }));
 
 const PHASE_ID = 11;
-const phase = { id: PHASE_ID, status: 'open', openedAt: '2026-10-01T09:00:00.000Z', closedAt: null };
+const phase = {
+  id: PHASE_ID,
+  status: 'open',
+  openedAt: '2026-10-01T09:00:00.000Z',
+  closedAt: null,
+};
 const heldMeeting = {
   id: 5,
   status: 'held',
@@ -73,14 +79,21 @@ for (const card of [
 
 const { default: PreliminaryPhasePage } = await import('./PreliminaryPhasePage');
 const { default: FormalPhasePage } = await import('./formal/FormalPhasePage');
-const { default: DeepEvaluationPhasePage } = await import('./deep-evaluation/DeepEvaluationPhasePage');
+const { default: DeepEvaluationPhasePage } =
+  await import('./deep-evaluation/DeepEvaluationPhasePage');
 
 const dossier: DossierState = {
   status: 'in_progress',
   closed: false,
   closedAt: null,
   rejectionReason: null,
-  identity: { reference: 'DEM-1', organisationName: 'OMA 1', applicantName: 'Jean', statusLabel: 'En cours', requestType: 'issuance' },
+  identity: {
+    reference: 'DEM-1',
+    organisationName: 'OMA 1',
+    applicantName: 'Jean',
+    statusLabel: 'En cours',
+    requestType: 'issuance',
+  },
 };
 
 const view = (status: PhaseClosureView['status']): PhaseClosureView => ({
@@ -99,12 +112,36 @@ const STATES: Record<string, PhaseClosureState> = {
     phaseId: PHASE_ID,
     phaseStatus: 'open',
     closure: null,
-    readiness: { ready: false, blockerCode: 'PAYMENT_NOT_VALIDATED', blockerMessage: 'Le paiement doit être validé avant de clôturer la phase.' },
+    readiness: {
+      ready: false,
+      blockerCode: 'PAYMENT_NOT_VALIDATED',
+      blockerMessage: 'Le paiement doit être validé avant de clôturer la phase.',
+    },
   },
-  ready: { phaseId: PHASE_ID, phaseStatus: 'open', closure: null, readiness: { ready: true, blockerCode: null, blockerMessage: null } },
-  submitted: { phaseId: PHASE_ID, phaseStatus: 'open', closure: view('submitted'), readiness: null },
-  inCircuit: { phaseId: PHASE_ID, phaseStatus: 'open', closure: view('in_signature_circuit'), readiness: null },
-  closed: { phaseId: PHASE_ID, phaseStatus: 'closed', closure: view('signed_returned'), readiness: null },
+  ready: {
+    phaseId: PHASE_ID,
+    phaseStatus: 'open',
+    closure: null,
+    readiness: { ready: true, blockerCode: null, blockerMessage: null },
+  },
+  submitted: {
+    phaseId: PHASE_ID,
+    phaseStatus: 'open',
+    closure: view('submitted'),
+    readiness: null,
+  },
+  inCircuit: {
+    phaseId: PHASE_ID,
+    phaseStatus: 'open',
+    closure: view('in_signature_circuit'),
+    readiness: null,
+  },
+  closed: {
+    phaseId: PHASE_ID,
+    phaseStatus: 'closed',
+    closure: view('signed_returned'),
+    readiness: null,
+  },
 };
 
 function renderPage(path: string, Page: ComponentType, closure: PhaseClosureState) {
@@ -120,6 +157,33 @@ function renderPage(path: string, Page: ComponentType, closure: PhaseClosureStat
         [queryKeys.phaseClosure.byPhase(PHASE_ID), closure],
         [queryKeys.dossierTeams.byRequest('42'), { proposal: null, team: null }],
         [queryKeys.legalDecisions.byRequest('42'), { task: null }],
+        [
+          queryKeys.preliminary.workflow('42'),
+          preliminaryWorkflowFixture({
+            phase: bundles.hasPhase ? { ...phase, status: bundles.phaseStatus } : null,
+            workflowStage: bundles.phaseStatus === 'closed' ? 'closed' : 'closure',
+            closure: closure.closure,
+            readiness: closure.readiness ?? {
+              ready: true,
+              blockerCode: null,
+              blockerMessage: null,
+            },
+            nextAction: {
+              key: 'closure',
+              label:
+                closure.closure?.status === 'submitted'
+                  ? 'Courrier de clôture à mettre en circuit'
+                  : closure.closure?.status === 'in_signature_circuit'
+                    ? 'Retour DG du courrier de clôture attendu'
+                    : 'Courrier de clôture à déposer',
+              owner: { kind: 'staff', label: 'Chef de service DN', roles: ['dn_supervisor', 'SU'] },
+            },
+            capabilities: {
+              ...preliminaryWorkflowFixture().capabilities,
+              depositClosure: closure.readiness?.ready === true,
+            },
+          }),
+        ],
       ],
     }
   );
@@ -143,18 +207,29 @@ const PAGES: Array<[string, string, ComponentType]> = [
 describe('Preliminary team card visibility', () => {
   it('shows the proposal foundation in open M3 without adding a closure gate', () => {
     renderPage('phase-preliminaire', PreliminaryPhasePage, STATES.ready);
-    expect(screen.getByRole('region', { name: 'Équipe proposée pour le dossier' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Déposer le courrier de clôture' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Proposition & consultation CI' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Déposer le courrier de clôture' })
+    ).toBeInTheDocument();
   });
-  it('does not show the card in closed M3', () => {
+  it('keeps the proposal section documentary in closed M3', () => {
     bundles.phaseStatus = 'closed';
     renderPage('phase-preliminaire', PreliminaryPhasePage, STATES.closed);
-    expect(screen.queryByRole('region', { name: 'Équipe proposée pour le dossier' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Proposition & consultation CI' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Modifier la proposition' })
+    ).not.toBeInTheDocument();
   });
   it('does not show the card before Preliminary exists', () => {
     bundles.hasPhase = false;
     renderPage('phase-preliminaire', PreliminaryPhasePage, STATES.notReady);
-    expect(screen.queryByRole('region', { name: 'Équipe proposée pour le dossier' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Équipe proposée pour le dossier' })
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -168,7 +243,9 @@ describe.each(PAGES)('%s - closure courrier', (_label, path, Page) => {
   it('not ready: « Clôture non disponible » with the API blocker, no deposit', () => {
     renderPage(path, Page, STATES.notReady);
     expect(within(block()).getByText('Clôture non disponible')).toBeInTheDocument();
-    expect(within(block()).getByText('Le paiement doit être validé avant de clôturer la phase.')).toBeInTheDocument();
+    expect(
+      within(block()).getByText('Le paiement doit être validé avant de clôturer la phase.')
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Déposer le courrier de clôture' })).toBeNull();
   });
 
@@ -193,14 +270,18 @@ describe.each(PAGES)('%s - closure courrier', (_label, path, Page) => {
     expect(within(block()).getByText('Courrier déposé')).toBeInTheDocument();
     expect(within(block()).getByText('En attente de mise en circuit DG')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Déposer le courrier de clôture' })).toBeNull();
-    expect(screen.getAllByText('Courrier de clôture à mettre en circuit').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Courrier de clôture à mettre en circuit').length).toBeGreaterThan(
+      0
+    );
   });
 
   it('in the signature circuit: signed return awaited', () => {
     renderPage(path, Page, STATES.inCircuit);
     expect(within(block()).getByText('En circuit DG')).toBeInTheDocument();
     expect(within(block()).getByText('Retour signé attendu')).toBeInTheDocument();
-    expect(screen.getAllByText('Retour DG du courrier de clôture attendu').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Retour DG du courrier de clôture attendu').length).toBeGreaterThan(
+      0
+    );
   });
 
   it('signed return: courrier returned, phase closed', () => {
@@ -216,7 +297,9 @@ describe('Demande formelle - deposit upload', () => {
   const file = new File(['%PDF'], 'cloture.pdf', { type: 'application/pdf' });
 
   function choose() {
-    fireEvent.change(within(block()).getByLabelText('Courrier de clôture'), { target: { files: [file] } });
+    fireEvent.change(within(block()).getByLabelText('Courrier de clôture'), {
+      target: { files: [file] },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Déposer le courrier de clôture' }));
   }
 
@@ -228,7 +311,9 @@ describe('Demande formelle - deposit upload', () => {
     vi.spyOn(api, 'get').mockResolvedValue({ data: STATES.submitted });
     renderPage('phase-formelle', FormalPhasePage, STATES.ready);
     choose();
-    await waitFor(() => expect(post).toHaveBeenCalledWith(`/phase-closures/phases/${PHASE_ID}`, { uploadAssetId: 77 }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`/phase-closures/phases/${PHASE_ID}`, { uploadAssetId: 77 })
+    );
   });
 
   it('error: the API wording is shown, never a code', async () => {
@@ -236,12 +321,20 @@ describe('Demande formelle - deposit upload', () => {
       if (url === '/uploads') return { data: { uploadAssetId: 77 } };
       throw {
         isAxiosError: true,
-        response: { status: 409, data: { code: 'PHASE_CLOSURE_ALREADY_EXISTS', message: 'Un courrier de clôture existe déjà pour cette phase.' } },
+        response: {
+          status: 409,
+          data: {
+            code: 'PHASE_CLOSURE_ALREADY_EXISTS',
+            message: 'Un courrier de clôture existe déjà pour cette phase.',
+          },
+        },
       };
     });
     renderPage('phase-formelle', FormalPhasePage, STATES.ready);
     choose();
-    expect(await within(block()).findByText('Un courrier de clôture existe déjà pour cette phase.')).toBeInTheDocument();
+    expect(
+      await within(block()).findByText('Un courrier de clôture existe déjà pour cette phase.')
+    ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/PHASE_CLOSURE_ALREADY_EXISTS/);
   });
 });

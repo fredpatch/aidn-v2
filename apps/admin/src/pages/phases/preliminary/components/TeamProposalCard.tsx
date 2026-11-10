@@ -155,16 +155,18 @@ export default function TeamProposalCard({
   );
 }
 
-function ProposalEditor({
+export function ProposalEditor({
   requestId,
   proposal,
   onClose,
   finalizing,
+  onSaved,
 }: {
   requestId: string;
   proposal: TeamProposal | null;
   onClose: () => void;
   finalizing: boolean;
+  onSaved?: () => Promise<unknown>;
 }) {
   const formId = useId();
   const queryClient = useQueryClient();
@@ -187,11 +189,14 @@ function ProposalEditor({
     onSuccess: async (state: DossierTeamState) => {
       queryClient.setQueryData(queryKeys.dossierTeams.byRequest(requestId), state);
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.preliminary.workflow(requestId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.phaseClosure.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dossierTeams.byRequest(requestId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.requests.all }),
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.legalDecisions.queue() }),
       ]);
+      await onSaved?.();
       onClose();
     },
     onError: (err) =>

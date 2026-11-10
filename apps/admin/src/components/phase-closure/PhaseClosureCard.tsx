@@ -13,9 +13,19 @@ interface PhaseClosureCardProps {
   dossierClosed: boolean;
   depositing: boolean;
   onDeposit: (file: File) => Promise<string | null>;
+  canReadDocuments?: boolean;
+  depositAvailable?: boolean;
 }
 
-function Status({ title, detail, children }: { title: string; detail: string; children?: React.ReactNode }) {
+function Status({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail: string;
+  children?: React.ReactNode;
+}) {
   return (
     <div className="space-y-1">
       <p className="text-sm font-medium text-anac-navy">{title}</p>
@@ -29,8 +39,17 @@ function Status({ title, detail, children }: { title: string; detail: string; ch
  *  phase closes. The Chef de service DN deposits it once the phase is
  *  business-ready; Réception / Assistant DG run the DG circuit from
  *  /courriers, and the signed return closes the phase. */
-export function PhaseClosureCard({ state, blocker, dossierClosed, depositing, onDeposit }: PhaseClosureCardProps) {
-  const canDeposit = useCanAct(OPERATIONAL_OWNERS.dnSupervisor);
+export function PhaseClosureCard({
+  state,
+  blocker,
+  dossierClosed,
+  depositing,
+  onDeposit,
+  canReadDocuments = true,
+  depositAvailable = true,
+}: PhaseClosureCardProps) {
+  const hasAuthority = useCanAct(OPERATIONAL_OWNERS.dnSupervisor);
+  const canDeposit = hasAuthority && depositAvailable;
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,39 +68,60 @@ export function PhaseClosureCard({ state, blocker, dossierClosed, depositing, on
   if (closure?.status === 'signed_returned') {
     body = (
       <Status title="Courrier signé retourné" detail="Phase clôturée">
-        <FileLink address={closure.signedDocumentUrl} className="text-sm text-anac-sky underline">
-          Voir le courrier signé
-        </FileLink>
+        {canReadDocuments && (
+          <FileLink address={closure.signedDocumentUrl} className="text-sm text-anac-sky underline">
+            Voir le courrier signé
+          </FileLink>
+        )}
       </Status>
     );
   } else if (closure?.status === 'in_signature_circuit') {
     body = (
       <Status title="En circuit DG" detail="Retour signé attendu">
-        <FileLink address={closure.draftDocumentUrl} className="text-sm text-anac-sky underline">
-          Voir le courrier déposé
-        </FileLink>
+        {canReadDocuments && (
+          <FileLink address={closure.draftDocumentUrl} className="text-sm text-anac-sky underline">
+            Voir le courrier déposé
+          </FileLink>
+        )}
       </Status>
     );
   } else if (closure?.status === 'submitted') {
     body = (
       <Status title="Courrier déposé" detail="En attente de mise en circuit DG">
-        <FileLink address={closure.draftDocumentUrl} className="text-sm text-anac-sky underline">
-          Voir le courrier déposé
-        </FileLink>
+        {canReadDocuments && (
+          <FileLink address={closure.draftDocumentUrl} className="text-sm text-anac-sky underline">
+            Voir le courrier déposé
+          </FileLink>
+        )}
       </Status>
     );
   } else if (state.phaseStatus === 'closed') {
     // Closed before the closure courrier existed: history only.
-    body = <Status title="Phase clôturée" detail="Clôturée avant le circuit du courrier de clôture." />;
+    body = (
+      <Status title="Phase clôturée" detail="Clôturée avant le circuit du courrier de clôture." />
+    );
   } else if (!readiness?.ready) {
-    body = <Status title="Clôture non disponible" detail={blocker || readiness?.blockerMessage || 'Les conditions de la phase ne sont pas encore réunies.'} />;
+    body = (
+      <Status
+        title="Clôture non disponible"
+        detail={
+          blocker ||
+          readiness?.blockerMessage ||
+          'Les conditions de la phase ne sont pas encore réunies.'
+        }
+      />
+    );
   } else if (dossierClosed) {
     body = <Status title="Dossier clos" detail="Consultation uniquement." />;
   } else if (!canDeposit) {
     body = (
       <Status
         title="Courrier de clôture à déposer"
-        detail="Les conditions de la phase sont réunies. Dépôt réservé au Chef de service DN."
+        detail={
+          hasAuthority
+            ? 'Dépôt indisponible dans l’état courant du dossier.'
+            : 'Les conditions de la phase sont réunies. Dépôt réservé au Chef de service DN.'
+        }
       />
     );
   } else {

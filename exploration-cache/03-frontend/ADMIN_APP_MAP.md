@@ -1,0 +1,57 @@
+# Admin application map — PRELIM-V2B
+
+Source inspection: 2026-11-10. This map describes the active repository, not
+`exploration-cache/reference/sicot-monorepo` (the existing reference submodule).
+
+## Entry points
+
+| Surface | Active source |
+| --- | --- |
+| Routing and role gates | `apps/admin/src/App.tsx` |
+| Demandes cockpit / dossier reading pane | `apps/admin/src/pages/requests/` |
+| M3 route | `/demandes/:requestId/phase-preliminaire` |
+| M3 operational page | `apps/admin/src/pages/phases/PreliminaryPhasePage.tsx` |
+| M3 components and hooks | `apps/admin/src/pages/phases/preliminary/` |
+| Workflow frame / dossier closed context | `apps/admin/src/pages/phases/components/WorkflowCockpit.tsx`, `DossierReadOnly.tsx` |
+| API clients | `apps/admin/src/lib/api/` |
+| React Query keys | `apps/admin/src/lib/react-query/queryKeys.ts` |
+| Authenticated roles / action-owner helpers | `apps/admin/src/hooks/useAuth.tsx`, `apps/admin/src/lib/next-action-owner.ts::useCanAct`, `packages/shared/src/` |
+
+There is no active `pages/dossiers/PreliminaryPhaseWorkspace.tsx` or
+`pages/DossierDetailPage.tsx`. Those paths belong to the legacy reference.
+
+## PRELIM-V2B integration boundaries
+
+- The primary M3 read model is `GET /api/preliminary-workflow/requests/:requestId`.
+  The Admin client belongs in `lib/api/preliminary-workflow.*`; existing
+  `preliminary.api.ts`/`preliminary.types.ts` also serve older bundle consumers.
+- Render the backend `workflowStage`, `nextAction.label`, `nextAction.owner`,
+  readiness, and domain capabilities. Frontend stage labels translate enum keys;
+  they do not calculate progression from evidence.
+- Organize M3 into orientation, pre-evaluation, DG/Directeur DN, proposal/CI,
+  second DG/legal, official team, and final meeting/closure. Readiness is a
+  compact supporting panel, not a second navigation wizard.
+- `MeetingNegotiationCard` retains applicant confirmation and alternate-slot UX.
+  Orientation and final preliminary meeting remain distinct meeting records.
+- `TeamProposalCard.tsx` contains the existing `ProposalEditor`: reuse its member
+  selection and explicit officialization form. Proposed and final members/numbers
+  are separate evidence; officialization may differ from the proposal.
+- `PhaseClosureCard` renders the separate closure courrier. M3 uses the workflow
+  projection directly; M4/M5 retain `usePhaseClosure`. Full readiness never closes
+  M3 automatically.
+- `lib/uploads.ts::uploadFile` prepares assets. Business commands send only
+  `{ uploadAssetId }`; `components/files/FileLink.tsx` resolves secure reads.
+- Legal upload remains in the dedicated DJ workspace at
+  `/circuit-direction-juridique`. The M3 workspace only reads the Decision and
+  offers authorized team officialization.
+
+The operational workspace guides the next action. Documents, meetings, courriers,
+and history retain their documentary/registry roles. Do not copy entire registries
+into the workspace.
+
+## Cache caveat
+
+Older `quick-ref.md`, `project/architecture.md`, and historical session paragraphs
+contain superseded implementation details (including public upload addresses and
+old M3 assumptions). Verify against active code, the implementation summaries in
+`docs/technical/`, and `../06-workflows/PRELIM_V2B_ADMIN_WORKFLOW.md`.

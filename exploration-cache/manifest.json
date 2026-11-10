@@ -3,16 +3,52 @@
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
   "branch": "main",
-  "lastUpdated": "2026-10-09T00:00:00+01:00",
-  "currentSprint": "Post-M7 workflow hardening",
-  "currentSprintFocus": "D3c admin unread/activity affordances are implemented. Next: screen verification, final role replay, analytics hardening, and notifications V1.",
-  "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date.",
+  "lastUpdated": "2026-11-10T00:00:00+01:00",
+  "currentSprint": "PRELIM-V2B Admin M3 workflow integration",
+  "currentSprintFocus": "Consume PRELIM-V2A workflowStage, nextAction, readiness and capabilities in seven Admin business sections.",
+  "status": "PRELIM-V2B implemented and verified: Admin 529/529, API 992/992 without skips; typechecks/builds pass. See docs/technical/prelim-v2b.md for scope, warnings and limits.",
+  "previousOverview": {
+    "asOf": "2026-10-09T00:00:00+01:00",
+    "currentSprint": "Post-M7 workflow hardening",
+    "currentSprintFocus": "D3c admin unread/activity affordances are implemented. Next: screen verification, final role replay, analytics hardening, and notifications V1.",
+    "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
+  },
   "activeSession": {
-    "task": "Commit and push D3c admin unread/activity affordances after docs/cache updates.",
-    "startedAt": "2026-10-09",
-    "nextAction": "Run verification, commit D3c, push main, then do screen verification."
+    "task": "PRELIM-V2B: Admin M3 backend-driven operational workflow integration.",
+    "startedAt": "2026-11-10",
+    "nextAction": "Visual multi-role replay, then consider PRELIM-V2C Portal. Dedicated local delivery commit only; no push or amend.",
+    "taskRecord": "tasks/current-task.md",
+    "previousSession": {
+      "task": "Commit and push D3c admin unread/activity affordances after docs/cache updates.",
+      "startedAt": "2026-10-09",
+      "nextAction": "Run verification, commit D3c, push main, then do screen verification."
+    }
   },
   "index": [
+    {
+      "path": "03-frontend/ADMIN_APP_MAP.md",
+      "type": "frontend",
+      "tags": ["admin", "m3", "prelim-v2b", "source-map"],
+      "summary": "Active Admin routes, M3 source paths, reusable components and legacy-cache caveats"
+    },
+    {
+      "path": "06-workflows/PRELIM_V2B_ADMIN_WORKFLOW.md",
+      "type": "workflow",
+      "tags": ["m3", "prelim-v2b", "capabilities", "readiness", "closure"],
+      "summary": "Backend-derived M3 read model, seven business sections, role actions, evidence and closure boundaries"
+    },
+    {
+      "path": "09-qa/BUILD_AND_TEST_COMMANDS.md",
+      "type": "verification",
+      "tags": ["qa", "commands", "admin", "api", "prelim-v2b"],
+      "summary": "Actual workspace typecheck, test, build and targeted lint commands; no inferred test results"
+    },
+    {
+      "path": "tasks/current-task.md",
+      "type": "session",
+      "tags": ["current", "m3", "prelim-v2b"],
+      "summary": "Current PRELIM-V2B task handoff and links; docs/TASKS.md remains the master backlog"
+    },
     {
       "path": "index.md",
       "type": "navigation",
@@ -29,7 +65,7 @@
       "path": "active-session/current-task.md",
       "type": "session",
       "tags": ["current", "post-m7", "requests", "d3c", "unread"],
-      "summary": "Current state: D3c admin unread/activity affordances implemented; commit/push in progress"
+      "summary": "Historical session notes preserved with a pointer to the current PRELIM-V2B task record"
     },
     {
       "path": "active-session/next-actions.md",

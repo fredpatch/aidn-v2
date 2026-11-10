@@ -31,7 +31,13 @@ const DN_ROLES: InternalRole[] = ['dn_agent', 'dn_supervisor', 'SU'];
 const RECEPTION_ROLES: InternalRole[] = ['reception', 'assistant_dg', 'SU'];
 const DN_CIRCUIT_ROLES: InternalRole[] = ['assistant_dn', 'SU'];
 const DEEP_EVALUATION_ROLES: InternalRole[] = ['dn_agent', 'dn_supervisor', 's5_agent', 'SU'];
-const SITE_INSPECTION_ROLES: InternalRole[] = ['dn_agent', 'dn_supervisor', 's5_agent', 'r3_agent', 'SU'];
+const SITE_INSPECTION_ROLES: InternalRole[] = [
+  'dn_agent',
+  'dn_supervisor',
+  's5_agent',
+  'r3_agent',
+  'SU',
+];
 const DELIVERY_ROLES: InternalRole[] = ['dn_agent', 'dn_supervisor', 's5_agent', 'SU'];
 const ANALYTICS_ROLES: InternalRole[] = ['dn_supervisor', 'SU'];
 const PAYMENTS_ROLES: InternalRole[] = ['s5_agent', 'SU'];
@@ -54,13 +60,7 @@ function AccessDenied() {
   );
 }
 
-function RoleRoute({
-  roles,
-  children,
-}: {
-  roles: InternalRole[];
-  children: ReactElement;
-}) {
+function RoleRoute({ roles, children }: { roles: InternalRole[]; children: ReactElement }) {
   const { user } = useAuth();
   return hasAnyRole(user?.roles, roles) ? children : <AccessDenied />;
 }
@@ -98,7 +98,14 @@ function Gate() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route path="circuit-direction-juridique" element={<RoleRoute roles={['assistant_dj', 'SU']}><LegalDecisionsPage /></RoleRoute>} />
+        <Route
+          path="circuit-direction-juridique"
+          element={
+            <RoleRoute roles={['assistant_dj', 'SU']}>
+              <LegalDecisionsPage />
+            </RoleRoute>
+          }
+        />
         <Route index element={<HomeRoute />} />
         <Route
           path="demandes"
@@ -111,7 +118,7 @@ function Gate() {
         <Route
           path="demandes/:requestId/phase-preliminaire"
           element={
-            <RoleRoute roles={DN_ROLES}>
+            <RoleRoute roles={[...DN_ROLES, 'assistant_dn']}>
               <PreliminaryPhasePage />
             </RoleRoute>
           }

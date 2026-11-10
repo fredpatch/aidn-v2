@@ -1,7 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { mkdir, writeFile, unlink } from 'node:fs/promises';
+import { mkdir, writeFile, unlink, rename } from 'node:fs/promises';
 import path from 'node:path';
 import type { PreparedAttachment } from '../uploads/upload-attachment.js';
 
@@ -35,6 +35,50 @@ describe(
     const assetIds: number[] = [];
     const one = async (sql: string, values: unknown[] = []) =>
       (await pool.query(sql, values)).rows[0];
+    async function assertEvidenceAvailability(
+      ownerType: string,
+      ownerId: number,
+      fileUrl: string,
+      capability: 'validateCi' | 'sendProposalToDg' | 'finalizeTeam',
+      command: () => Promise<unknown>,
+      error: RegExp
+    ) {
+      const available = async () =>
+        (await view.getPreliminaryWorkflow(requestId)).capabilities[capability];
+      assert.equal(await available(), true);
+      const asset = await one('SELECT id,storage_key FROM upload_assets WHERE file_url=$1', [
+        fileUrl,
+      ]);
+      await pool.query('UPDATE upload_assets SET orphaned_at=now() WHERE id=$1', [asset.id]);
+      try {
+        assert.equal(await available(), false, `${capability}: orphaned asset`);
+        await assert.rejects(command, error);
+      } finally {
+        await pool.query('UPDATE upload_assets SET orphaned_at=null WHERE id=$1', [asset.id]);
+      }
+      await pool.query(
+        'UPDATE document_versions SET is_current=false WHERE owner_type=$1 AND owner_id=$2 AND file_url=$3',
+        [ownerType, ownerId, fileUrl]
+      );
+      try {
+        assert.equal(await available(), false, `${capability}: no current version`);
+        await assert.rejects(command, error);
+      } finally {
+        await pool.query(
+          'UPDATE document_versions SET is_current=true WHERE owner_type=$1 AND owner_id=$2 AND file_url=$3',
+          [ownerType, ownerId, fileUrl]
+        );
+      }
+      const filePath = path.join(root, asset.storage_key);
+      await rename(filePath, `${filePath}.evidence-test`);
+      try {
+        assert.equal(await available(), false, `${capability}: missing physical file`);
+        await assert.rejects(command, error);
+      } finally {
+        await rename(`${filePath}.evidence-test`, filePath);
+      }
+      assert.equal(await available(), true);
+    }
     async function attachment(userId: number | null = supervisor): Promise<PreparedAttachment> {
       const key = `prelim-v2-test/${tag}-${++n}.pdf`;
       await mkdir(path.dirname(path.join(root, key)), { recursive: true });
@@ -193,6 +237,10 @@ describe(
       await dn.sendToDirector(dnTask, assistant);
       await dn.returnAnnotated(dnTask, await attachment(assistant), assistant);
       await teams.saveTeamProposal(requestId, supervisor, proposal);
+      assert.equal(
+        (await view.getPreliminaryWorkflow(requestId)).teamProposal!.proposalDocumentInvalidated,
+        false
+      );
       await assert.rejects(
         workflow.recordProposalCiValidation(requestId, supervisor),
         /PROPOSAL_DOCUMENT_REQUIRED/
@@ -210,11 +258,48 @@ describe(
         (await view.getPreliminaryWorkflow(requestId)).teamProposal!.proposalDocumentUrl,
         null
       );
+      assert.equal(
+        (await view.getPreliminaryWorkflow(requestId)).teamProposal!.proposalDocumentInvalidated,
+        true
+      );
       await assert.rejects(
         workflow.recordProposalCiValidation(requestId, supervisor),
         /PROPOSAL_DOCUMENT_REQUIRED/
       );
       await workflow.uploadProposalDocument(requestId, supervisor, await attachment());
+      assert.equal(
+        (await view.getPreliminaryWorkflow(requestId)).teamProposal!.proposalDocumentInvalidated,
+        false
+      );
+      const proposalForCi = (await view.getPreliminaryWorkflow(requestId)).teamProposal!;
+      await assertEvidenceAvailability(
+        'dossier_team_proposal',
+        proposalForCi.id,
+        proposalForCi.proposalDocumentUrl!,
+        'validateCi',
+        () => workflow.recordProposalCiValidation(requestId, supervisor),
+        /PROPOSAL_DOCUMENT_REQUIRED/
+      );
+      await pool.query('UPDATE users SET active=false WHERE id=$1', [agent]);
+      try {
+        assert.equal((await view.getPreliminaryWorkflow(requestId)).capabilities.validateCi, false);
+        await assert.rejects(
+          workflow.recordProposalCiValidation(requestId, supervisor),
+          /TEAM_MEMBER_INELIGIBLE/
+        );
+      } finally {
+        await pool.query('UPDATE users SET active=true WHERE id=$1', [agent]);
+      }
+      await pool.query("DELETE FROM user_roles WHERE user_id=$1 AND role='dn_agent'", [agent]);
+      try {
+        assert.equal((await view.getPreliminaryWorkflow(requestId)).capabilities.validateCi, false);
+        await assert.rejects(
+          workflow.recordProposalCiValidation(requestId, supervisor),
+          /TEAM_MEMBER_INELIGIBLE/
+        );
+      } finally {
+        await pool.query("INSERT INTO user_roles(user_id,role) VALUES ($1,'dn_agent')", [agent]);
+      }
       const validations = await Promise.allSettled([
         workflow.recordProposalCiValidation(requestId, supervisor),
         workflow.recordProposalCiValidation(requestId, supervisor),
@@ -233,6 +318,14 @@ describe(
         /CI_ALREADY_VALIDATED/
       );
       assert.equal(await legal.getLegalDecisionTask(requestId), null);
+      await assertEvidenceAvailability(
+        'dossier_team_proposal',
+        proposalForCi.id,
+        proposalForCi.proposalDocumentUrl!,
+        'sendProposalToDg',
+        () => workflow.sendValidatedProposalToDg(requestId, assistant),
+        /PROPOSAL_DOCUMENT_REQUIRED/
+      );
       await workflow.sendValidatedProposalToDg(requestId, assistant);
       const second = `pre_evaluation_proposal:${requestId}`;
       const printed = await Promise.allSettled([
@@ -296,6 +389,19 @@ describe(
         /LEGAL_DECISION_REQUIRED/
       );
       await legal.uploadLegalDecision(task.id, dj, await attachment(dj));
+      const legalForTeam = (await view.getPreliminaryWorkflow(requestId)).legalDecision!;
+      await assertEvidenceAvailability(
+        'legal_decision',
+        legalForTeam.id,
+        legalForTeam.decisionDocumentUrl!,
+        'finalizeTeam',
+        () =>
+          legal.finalizeDossierTeam(requestId, supervisor, {
+            memberIds: [agent],
+            approvalNumber: 'FINAL-V2',
+          }),
+        /LEGAL_DECISION_REQUIRED/
+      );
       await legal.finalizeDossierTeam(requestId, supervisor, {
         memberIds: [agent],
         approvalNumber: 'FINAL-V2',
@@ -316,6 +422,25 @@ describe(
       assert.equal(ready.readiness!.ready, true);
       const model = await view.getPreliminaryWorkflow(requestId);
       assert.equal(model.workflowStage, 'closure');
+      assert.equal(model.request.reference, tag);
+      assert.equal(model.request.organisationName, tag);
+      assert.equal(model.request.applicantName, 'P');
+      assert.equal(model.readiness.ready, true);
+      assert.equal(model.capabilities.depositClosure, true);
+      assert.equal(model.firstDgCircuit!.currentDocumentAvailable, true);
+      for (const circuit of [
+        model.firstDgCircuit,
+        model.directorDnCircuit,
+        model.secondDgCircuit,
+      ]) {
+        assert.match(circuit!.fileUrl!, /^\/api\/files\/\d+$/);
+      }
+      assert.equal(model.teamProposal!.members![0].id, agent);
+      assert.ok(model.teamProposal!.members![0].fullName);
+      assert.ok(model.teamProposal!.members![0].employeeCode);
+      assert.equal(model.finalTeam!.members![0].id, agent);
+      assert.ok(model.ciValidation!.validatedByName);
+      assert.ok(model.preEvaluation!.templateFileUrl);
       const closedLegacy = view.derivePreliminaryWorkflow({
         ...model,
         phase: { ...model.phase!, status: 'closed' },
@@ -410,6 +535,16 @@ describe(
         'in_progress'
       );
       const last = (await schedule('2036-01-03T10:00:00Z')).meeting;
+      const historyModel = await view.getPreliminaryWorkflow(req.id);
+      assert.equal(historyModel.orientation!.id, last.id);
+      assert.deepEqual(
+        historyModel.meetingHistory!.orientation.map((m) => [m.id, m.status]),
+        [
+          [replacement.id, 'file_cancelled'],
+          [first.id, 'rescheduled'],
+        ]
+      );
+      assert.deepEqual(historyModel.meetingHistory!.preliminary, []);
       await assert.rejects(
         meetingSvc.rescheduleMeeting(replacement.id, supervisor, '2036-01-04T10:00:00Z'),
         /M3_MEETING_ALREADY_EXISTS/

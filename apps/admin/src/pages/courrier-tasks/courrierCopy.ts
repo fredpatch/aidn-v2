@@ -24,6 +24,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   intake_request: 'Demande initiale',
   formal_request_letter: 'Lettre formelle',
   pre_evaluation: 'Déclaration de pré-évaluation',
+  pre_evaluation_proposal: 'Proposition validée après consultation CI',
 };
 
 /** WORKFLOW-FOUNDATION-1B - a closure courrier is named by its phase, never
@@ -152,9 +153,11 @@ export function courrierRowLabel(item: CourrierTask): string {
   if (item.blockReason === 'dossier_closed') return 'Dossier clos - consultation';
   if (item.blockReason === 'phase_not_open') return 'Phase non ouverte';
   if (item.actionKey === 'print_for_dg') return 'Imprimer puis mettre en circuit DG';
-  if (item.actionKey === 'record_dg_annotation') return isClosure(item) ? 'Retour signé attendu' : 'Annotation du DG attendue';
+  if (item.actionKey === 'record_dg_annotation')
+    return isClosure(item) ? 'Retour signé attendu' : 'Annotation du DG attendue';
   if (item.actionKey === 'handed_to_assistant_dn') return "Transmis à l'Assistante DN";
-  if (item.actionKey === 'handed_to_dn') return isClosure(item) ? 'Phase clôturée' : 'Transmis à la DN';
+  if (item.actionKey === 'handed_to_dn')
+    return isClosure(item) ? 'Phase clôturée' : 'Transmis à la DN';
   return 'Ancien circuit';
 }
 

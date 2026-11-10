@@ -19,7 +19,13 @@ import {
   type DnAnnotationTask,
 } from '../../lib/api/dn-annotation';
 import { apiErrorMessage } from '../../lib/axios';
-import { defaultOrderFor, filterQueue, groupQueue, sortQueue, type AgeOrder } from '../../lib/cockpit/queue';
+import {
+  defaultOrderFor,
+  filterQueue,
+  groupQueue,
+  sortQueue,
+  type AgeOrder,
+} from '../../lib/cockpit/queue';
 import { useQueueTab } from '../../lib/cockpit/useQueueTab';
 import { useUrlSelection } from '../../lib/cockpit/useUrlSelection';
 import { formatRowDate } from '../../lib/dayGroups';
@@ -30,10 +36,16 @@ import { uploadFile } from '../../lib/uploads';
 import { cn } from '../../lib/utils';
 import { formatDateTime } from '../dashboard/dashboard.helpers';
 import { REQUEST_TYPE_LABELS } from '../courrier-tasks/courrierCopy';
-import { DN_CIRCUIT_TAB_MODES, DN_CIRCUIT_TABS, dnCircuitCallout, dnCircuitMetrics, type DnCircuitTab } from './dnCircuitCopy';
+import {
+  DN_CIRCUIT_TAB_MODES,
+  DN_CIRCUIT_TABS,
+  dnCircuitCallout,
+  dnCircuitMetrics,
+  type DnCircuitTab,
+} from './dnCircuitCopy';
 
 const EMPTY_COUNTS = { to_send: 0, with_director: 0, returned: 0, inactive: 0 };
-const DN_VIEW_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
+const DN_VIEW_ROLES = ['dn_agent', 'dn_supervisor', 'assistant_dn', 'SU'];
 
 /** SESSION1-COCKPIT-1 - Circuit Directeur DN cockpit (home of the Assistante
  *  DN): the dossiers whose DG annotation was received, to hand to the
@@ -42,11 +54,17 @@ export default function CircuitDirecteurDnPage() {
   const { user } = useAuth();
   const roles = user?.roles ?? [];
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: queryKeys.dnCircuit.queue(), queryFn: () => fetchDnAnnotationTasks() });
+  const query = useQuery({
+    queryKey: queryKeys.dnCircuit.queue(),
+    queryFn: () => fetchDnAnnotationTasks(),
+  });
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
   const counts = query.data?.counts ?? EMPTY_COUNTS;
 
-  const [tab, setTab] = useQueueTab<DnCircuitTab>(DN_CIRCUIT_TABS.map((t) => t.key), 'to_send');
+  const [tab, setTab] = useQueueTab<DnCircuitTab>(
+    DN_CIRCUIT_TABS.map((t) => t.key),
+    'to_send'
+  );
   const mode = DN_CIRCUIT_TAB_MODES[tab];
   const [order, setOrder] = useState<AgeOrder | null>(null);
   const effectiveOrder = order ?? defaultOrderFor(mode);
@@ -55,7 +73,12 @@ export default function CircuitDirecteurDnPage() {
     () =>
       sortQueue(
         filterQueue(items, tab, search, (item) =>
-          [item.requestReference, item.organisationName, item.applicantName, REQUEST_TYPE_LABELS[item.requestType]].join(' ')
+          [
+            item.requestReference,
+            item.organisationName,
+            item.applicantName,
+            REQUEST_TYPE_LABELS[item.requestType],
+          ].join(' ')
         ),
         mode,
         effectiveOrder
@@ -75,7 +98,12 @@ export default function CircuitDirecteurDnPage() {
 
   const reload = () => queryClient.invalidateQueries({ queryKey: queryKeys.dnCircuit.queue() });
 
-  async function run(task: DnAnnotationTask, action: () => Promise<void>, fallback: string, close: () => void) {
+  async function run(
+    task: DnAnnotationTask,
+    action: () => Promise<void>,
+    fallback: string,
+    close: () => void
+  ) {
     setActionError(null);
     setBusyId(task.id);
     try {
@@ -103,11 +131,25 @@ export default function CircuitDirecteurDnPage() {
     <CockpitPage
       title="Circuit Directeur DN"
       metrics={dnCircuitMetrics(items, counts)}
-      search={{ value: search, onChange: setSearch, placeholder: 'Référence, organisation, postulant, type...', label: 'Rechercher un dossier' }}
-      errors={[query.error ? apiErrorMessage(query.error, 'Impossible de charger le circuit Directeur DN.') : null, actionError]}
+      search={{
+        value: search,
+        onChange: setSearch,
+        placeholder: 'Référence, organisation, postulant, type...',
+        label: 'Rechercher un dossier',
+      }}
+      errors={[
+        query.error
+          ? apiErrorMessage(query.error, 'Impossible de charger le circuit Directeur DN.')
+          : null,
+        actionError,
+      ]}
       list={
         <QueueColumn
-          tabs={DN_CIRCUIT_TABS.map((t) => ({ key: t.key, label: t.label, count: t.key === 'all' ? items.length : counts[t.key] }))}
+          tabs={DN_CIRCUIT_TABS.map((t) => ({
+            key: t.key,
+            label: t.label,
+            count: t.key === 'all' ? items.length : counts[t.key],
+          }))}
           tab={tab}
           onTabChange={(next) => {
             setTab(next);
@@ -146,7 +188,14 @@ export default function CircuitDirecteurDnPage() {
           actionButtonRef={actionButtonRef}
           previewButtonRef={previewButtonRef}
           onPreview={setPreviewTask}
-          onSend={(task) => run(task, () => sendToDirectorDn(task.id), 'Mise en circuit impossible.', () => undefined)}
+          onSend={(task) =>
+            run(
+              task,
+              () => sendToDirectorDn(task.id),
+              'Mise en circuit impossible.',
+              () => undefined
+            )
+          }
           onReturn={(task) => {
             setReturnTask(task);
             setReturnFile(null);
@@ -155,7 +204,14 @@ export default function CircuitDirecteurDnPage() {
       }
     >
       <DocumentViewer
-        file={previewTask?.fileUrl ? { title: `Circuit Directeur DN ${previewTask.requestReference}`, url: previewTask.fileUrl } : null}
+        file={
+          previewTask?.fileUrl
+            ? {
+                title: `Circuit Directeur DN ${previewTask.requestReference}`,
+                url: previewTask.fileUrl,
+              }
+            : null
+        }
         onClose={() => setPreviewTask(null)}
         actionHint="Document courant du circuit Directeur DN."
       />
@@ -176,7 +232,11 @@ export default function CircuitDirecteurDnPage() {
             returnFile &&
             run(
               returnTask,
-              async () => returnDirectorAnnotation(returnTask.id, (await uploadFile(returnFile)).uploadAssetId),
+              async () =>
+                returnDirectorAnnotation(
+                  returnTask.id,
+                  (await uploadFile(returnFile)).uploadAssetId
+                ),
               'Retour annoté impossible.',
               closeReturn
             )
@@ -192,16 +252,31 @@ function DnCircuitRow({ task }: { task: DnAnnotationTask }) {
   return (
     <>
       <span className="truncate text-sm font-medium text-anac-text">{task.organisationName}</span>
-      <span className="whitespace-nowrap text-right text-[11px] text-anac-muted">{task.stepSince ? formatRowDate(task.stepSince) : '-'}</span>
+      <span className="whitespace-nowrap text-right text-[11px] text-anac-muted">
+        {task.stepSince ? formatRowDate(task.stepSince) : '-'}
+      </span>
       <span className="truncate text-xs text-anac-text/80">{task.requestReference}</span>
       <span className="flex justify-end gap-1.5">
         {task.dossierClosed ? <ClosedDossierBadge status={task.dossierStatus} /> : null}
         {task.bucket === 'to_send' || task.bucket === 'with_director' ? (
-          <AgingBadge urgency="normal" since={task.stepSince} workingDays={task.bucket === 'with_director' ? task.directorWorkingDays : null} />
+          <AgingBadge
+            urgency="normal"
+            since={task.stepSince}
+            workingDays={task.bucket === 'with_director' ? task.directorWorkingDays : null}
+          />
         ) : null}
       </span>
       <span className="col-span-2 truncate text-xs">
-        <span className={cn('font-semibold', task.state === 'action_required' ? 'text-anac-blue' : task.state === 'waiting' ? 'text-anac-warning' : 'text-anac-muted')}>
+        <span
+          className={cn(
+            'font-semibold',
+            task.state === 'action_required'
+              ? 'text-anac-blue'
+              : task.state === 'waiting'
+                ? 'text-anac-warning'
+                : 'text-anac-muted'
+          )}
+        >
           {dnCircuitCallout(task).title}
         </span>
       </span>
@@ -210,7 +285,14 @@ function DnCircuitRow({ task }: { task: DnAnnotationTask }) {
 }
 
 function DnCircuitReadingPane({
-  task, roles, busy, actionButtonRef, previewButtonRef, onPreview, onSend, onReturn,
+  task,
+  roles,
+  busy,
+  actionButtonRef,
+  previewButtonRef,
+  onPreview,
+  onSend,
+  onReturn,
 }: {
   task: DnAnnotationTask | null;
   roles: readonly string[];
@@ -221,26 +303,52 @@ function DnCircuitReadingPane({
   onSend: (task: DnAnnotationTask) => void;
   onReturn: (task: DnAnnotationTask) => void;
 }) {
-  if (!task) return <QueueEmptyPane title="Sélectionnez un dossier" description="Le circuit, le document et l’action apparaîtront ici." />;
+  if (!task)
+    return (
+      <QueueEmptyPane
+        title="Sélectionnez un dossier"
+        description="Le circuit, le document et l’action apparaîtront ici."
+      />
+    );
   const copy = dnCircuitCallout(task);
   const cta = task.availableActions.includes('send_to_director') ? (
-    <Button ref={actionButtonRef} type="button" size="sm" disabled={busy} onClick={() => onSend(task)}>
+    <Button
+      ref={actionButtonRef}
+      type="button"
+      size="sm"
+      disabled={busy}
+      onClick={() => onSend(task)}
+    >
       <Send size={14} aria-hidden="true" /> Marquer transmis au Directeur DN
     </Button>
   ) : task.availableActions.includes('upload_annotated_return') ? (
-    <Button ref={actionButtonRef} type="button" size="sm" disabled={busy} onClick={() => onReturn(task)}>
+    <Button
+      ref={actionButtonRef}
+      type="button"
+      size="sm"
+      disabled={busy}
+      onClick={() => onReturn(task)}
+    >
       <FileUp size={14} aria-hidden="true" /> Téléverser le retour annoté
     </Button>
   ) : undefined;
   const secondary = (
     <>
       {task.fileUrl ? (
-        <button ref={previewButtonRef} type="button" onClick={() => onPreview(task)} className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-2')}>
+        <button
+          ref={previewButtonRef}
+          type="button"
+          onClick={() => onPreview(task)}
+          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-2')}
+        >
           <Eye size={14} aria-hidden="true" /> Voir le document
         </button>
       ) : null}
       {roles.some((role) => DN_VIEW_ROLES.includes(role)) ? (
-        <Link to={`/demandes/${task.requestId}/phase-preliminaire`} className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-2')}>
+        <Link
+          to={`/demandes/${task.requestId}/phase-preliminaire`}
+          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-2')}
+        >
           <FolderOpen size={14} aria-hidden="true" /> Voir le dossier
         </Link>
       ) : null}
@@ -253,10 +361,17 @@ function DnCircuitReadingPane({
         <>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
             <h2 className="text-lg font-semibold text-anac-navy">{task.requestReference}</h2>
-            <span className="text-sm text-anac-text/80">{REQUEST_TYPE_LABELS[task.requestType] ?? task.requestType}</span>
-            <span className="ml-auto">{task.dossierClosed ? <ClosedDossierBadge status={task.dossierStatus} /> : null}</span>
+            <span className="text-sm text-anac-text/80">
+              {REQUEST_TYPE_LABELS[task.requestType] ?? task.requestType}
+            </span>
+            <span className="ml-auto">
+              {task.dossierClosed ? <ClosedDossierBadge status={task.dossierStatus} /> : null}
+            </span>
           </div>
-          <p className="mt-1.5 text-sm"><span className="font-semibold">{task.organisationName}</span><span className="text-anac-muted"> · {task.applicantName}</span></p>
+          <p className="mt-1.5 text-sm">
+            <span className="font-semibold">{task.organisationName}</span>
+            <span className="text-anac-muted"> · {task.applicantName}</span>
+          </p>
         </>
       }
       callout={{
@@ -278,12 +393,16 @@ function DnCircuitReadingPane({
           <Info label="Transmis au Directeur DN" value={formatDateTime(task.sentToDirectorAt)} />
           <Info label="Annotation du Directeur DN reçue" value={formatDateTime(task.returnedAt)} />
           {task.directorWorkingDays !== null ? (
-            <Info label="Délai chez le Directeur DN" value={`${task.directorWorkingDays} jour(s) ouvré(s)`} />
+            <Info
+              label="Délai chez le Directeur DN"
+              value={`${task.directorWorkingDays} jour(s) ouvré(s)`}
+            />
           ) : null}
         </dl>
         {task.predatesProcess ? (
           <p className="mt-3 text-xs text-anac-muted">
-            Dossier antérieur à cette étape : aucun document d&apos;annotation du Directeur DN n&apos;est conservé.
+            Dossier antérieur à cette étape : aucun document d&apos;annotation du Directeur DN
+            n&apos;est conservé.
           </p>
         ) : null}
       </Section>
