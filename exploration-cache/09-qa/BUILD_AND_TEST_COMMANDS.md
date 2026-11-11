@@ -1,5 +1,15 @@
 # Build and test commands
 
+## FORMAL-V2A audit verification (2026-11-11)
+
+Focused existing suites only: Admin formal helpers + phase-closure UI38/38;
+Portal phase wording + dossier actions33/33; API phase-closure, applicant guards,
+courrier tasks, negotiation, signed report, file policy/context114/114, zero skips.
+API ran serially on a new migrated loopback PostgreSQL DB with parameters and
+fixture system user1, removed after testing. Initial absent-user FK failure was
+resolved in the disposable fixture, without source changes. Commands and limits:
+`docs/technical/formal-v2a-audit.md` section17. No new full-suite/build/E2E claim.
+
 ## PRELIM-V2D runtime delivery (2026-11-11)
 
 Real Chrome/Puppeteer replay and screenshots: `docs/technical/prelim-v2d.md`,

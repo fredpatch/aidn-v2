@@ -1,5 +1,11 @@
 # Next Actions
 
+> **2026-11-11:** FORMAL-V2A audit is the active handoff; see
+> [current task](../tasks/current-task.md) and
+> [M4 audit](../06-workflows/FORMAL_V2A_AUDIT.md). The recommendation is a separate
+> FORMAL-V2B1 evidence/immutability task, not work to start in this audit. No push.
+> The old immediate actions below are preserved historical context.
+
 Last updated: 2026-10-08
 
 ## Immediate

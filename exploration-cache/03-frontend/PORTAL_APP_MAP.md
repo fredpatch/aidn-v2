@@ -1,5 +1,10 @@
 # Portal app map
 
+M4 audit update (2026-11-11): `FormalPhaseSection.tsx` uses the older fixed-slot
+bundle and local progression predicates; it does not have M3's complete external
+workflow contract. Closed-M4 meeting capabilities/panels need hardening. See
+[FORMAL-V2A](../06-workflows/FORMAL_V2A_AUDIT.md); audit recommendation only.
+
 Source audit: 2026-11-10, PRELIM-V2C. Active source is `apps/portal/src`,
 not the reference submodule. See `docs/technical/prelim-v2c.md` for delivery
 verification and any remaining limits.

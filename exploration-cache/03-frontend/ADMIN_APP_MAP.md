@@ -1,5 +1,10 @@
 # Admin application map — PRELIM-V2B
 
+M4 audit update (2026-11-11): `FormalPhasePage.tsx` and `pages/phases/formal/`
+still reconstruct Formal progression locally. Backend-driven M3 claims below
+must not be generalized to M4. See
+[FORMAL-V2A](../06-workflows/FORMAL_V2A_AUDIT.md); recommendation only, no UI changes.
+
 Source inspection: 2026-11-10. This map describes the active repository, not
 `exploration-cache/reference/sicot-monorepo` (the existing reference submodule).
 

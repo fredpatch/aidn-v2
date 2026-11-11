@@ -1,5 +1,11 @@
 # Current Task
 
+> **2026-11-11 FORMAL-V2A:** current record is
+> [M4 audit and architecture recommendation](../tasks/current-task.md).
+> Audit-only report: `docs/technical/formal-v2a-audit.md`. Option C is bounded
+> command hardening; no V2B implemented. Stop at the recommendation, local
+> documentation commit only. All older push/task instructions below are history.
+
 > **2026-11-10 PRELIM-V2C:** active task record:
 > [Portal M3 workflow integration](../tasks/current-task.md). Active applicant M3
 > stays in `/dossiers/:id` and `PreliminaryPhaseSection.tsx`; numbered Portal

@@ -4,9 +4,9 @@
   "repo": "fredpatch/aidn-v2",
   "branch": "main",
   "lastUpdated": "2026-11-11T00:00:00+01:00",
-  "currentSprint": "PRELIM-V2D multi-role runtime validation",
-  "currentSprintFocus": "Real Admin/Portal M3 workflow, role permissions, evidence, mobile and deep links; focused observed corrections only.",
-  "status": "PRELIM-V2D verified: real Chrome scenarios A-J; Admin529/529, Portal201/201, API994/994 with zero skips; typechecks/builds/lint pass. See docs/technical/prelim-v2d.md.",
+  "currentSprint": "FORMAL-V2A M4 audit and target architecture",
+  "currentSprintFocus": "Read-only active M4 audit, legacy boundary, evidence/meeting/closure integrity and bounded implementation roadmap.",
+  "status": "FORMAL-V2A documented: Option C bounded command hardening; active fixed slots differ from legacy OMA-FORMAL. Focused tests Admin38/38, Portal33/33, API114/114, zero skips. No source changes or migrations. See docs/technical/formal-v2a-audit.md.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,11 +14,12 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "PRELIM-V2D E2E multi-role validation and targeted corrections.",
+    "task": "FORMAL-V2A current-state audit and target architecture for M4; documentation only.",
     "startedAt": "2026-11-11",
-    "nextAction": "M3 functionally complete for validated scope; broader browser/device acceptance as needed. Local commit only, no push/amend.",
+    "nextAction": "Audit complete; stop without implementing V2B. Recommended separate task: FORMAL-V2B1 evidence and closed-phase safeguards. Local documentation commit only, no push/amend.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
+      "completedTask": "PRELIM-V2D: real Chrome scenarios A-J; Admin529/529, Portal201/201, API994/994. Report docs/technical/prelim-v2d.md.",
       "task": "PRELIM-V2C: Portal M3 applicant workflow and safe API projection.",
       "startedAt": "2026-11-10",
       "nextAction": "End-to-end multi-role and mobile visual replay of PRELIM-V2A/B/C. One dedicated local delivery commit only, no push or amend.",
@@ -37,6 +38,12 @@
     }
   },
   "index": [
+    {
+      "path": "06-workflows/FORMAL_V2A_AUDIT.md",
+      "type": "audit",
+      "tags": ["m4", "formal-v2a", "evidence", "architecture", "legacy-boundary"],
+      "summary": "Active fixed-slot M4, reachable integrity gaps, bounded Option C and ordered next slices; documentation only"
+    },
     {
       "path": "06-workflows/PRELIM_V2D_VALIDATION.md",
       "type": "validation",

@@ -1,5 +1,12 @@
 # Legacy AIDN phase 2 courrier audit
 
+> 2026-11-11 clarification: this is historical reference analysis. The active
+> PostgreSQL M4 uses eleven fixed slots, not the legacy generic Mongoose
+> requirements/submissions. Its physical courrier path exists, but status-only
+> compatibility commands remain reachable. See
+> [FORMAL-V2A](../../docs/technical/formal-v2a-audit.md) for current commands,
+> evidence gaps and the bounded Option C recommendation. No V2B implementation.
+
 Date: 2026-07-28
 
 Reference repo cloned locally at:

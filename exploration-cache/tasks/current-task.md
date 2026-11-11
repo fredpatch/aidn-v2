@@ -1,4 +1,26 @@
-# Current task — PRELIM-V2D
+# Current task — FORMAL-V2A
+
+2026-11-11: audit/design only, against baseline `39c2e901`. Complete report:
+`docs/technical/formal-v2a-audit.md`; compact source map:
+`exploration-cache/06-workflows/FORMAL_V2A_AUDIT.md`.
+
+Selected Option C, bounded backend hardening: reachable status-only DG return,
+closed-M4 meeting writes, duplicate active formal meetings and readiness changes
+between closure deposit/return need command fixes, not only a new read model.
+Reuse generic closure, document versions and negotiation; no M3 rewrite.
+
+Active M4 has eleven fixed slots, not the generic Mongoose OMA-FORMAL model in
+the legacy reference. Missing pieces do not block DG or meeting scheduling but
+currently block closure; the brief's nonblocking target must deliberately change
+that old policy and verify the downstream M5 boundary.
+
+Fresh focused verification: Admin38/38, Portal33/33, API114/114 (zero skips), on
+disposable PostgreSQL removed afterward. No production source or migration changes.
+No browser E2E or full build claim. One local documentation commit; no push/amend.
+Recommended next task is FORMAL-V2B1 evidence/closed-phase safeguards; it has NOT
+been implemented or authorized by completion of this audit. Stop at the report.
+
+## Previous task — PRELIM-V2D (preserved)
 
 Validated 2026-11-11 on real Chrome/Puppeteer, API/Admin/Portal and isolated
 PostgreSQL. Main 26-step dossier and scenarios A-J pass after focused fixes:
