@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ApplicantAction } from '@aidn/shared';
 import { api } from '../../../lib/axios';
@@ -99,6 +99,35 @@ function renderDossier(req: RequestView, onChanged = vi.fn(), actions: Applicant
   renderWithProviders(<DossierView request={req} onChanged={onChanged} />, { seed });
   return { onChanged };
 }
+
+it.each(['rendez-vous-9', 'compte-rendu-9', 'declaration'])(
+  'opens the closed preliminary phase for a direct #%s link without an applicant action',
+  async (anchor) => {
+    const original = BUNDLES.M3 as { meeting: Record<string, unknown> };
+    const seed = (Object.keys(BUNDLES) as PhaseCode[]).map(
+      (code) =>
+        [
+          queryKeys.requests.phase(42, code),
+          code === 'M3'
+            ? { ...original, meeting: { ...original.meeting, crDocumentUrl: '/api/files/101' } }
+            : BUNDLES[code],
+        ] as [readonly unknown[], unknown]
+    );
+    renderWithProviders(<DossierView request={request()} onChanged={vi.fn()} />, {
+      route: `/dossiers/42#${anchor}`,
+      seed,
+    });
+    await waitFor(() => {
+      const target = document.getElementById(anchor);
+      expect(target).not.toBeNull();
+      expect(target).toBeVisible();
+      expect(target?.closest('details')).toHaveAttribute('open');
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Déposer le compte rendu signé' })
+    ).not.toBeInTheDocument();
+  }
+);
 
 const action = (over: Partial<ApplicantAction>): ApplicantAction => ({
   id: 'payment_proof:42:1',

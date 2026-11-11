@@ -10,6 +10,7 @@ type PrefixHandler = { prefix: string; status: number; message: (id: string) => 
 
 /** K7 - refusals any workflow module can raise, mapped once for all of them. */
 const COMMON_ERRORS: ErrorMap = {
+  PRELIMINARY_NOT_OPEN: { status: 409, message: 'La phase préliminaire doit être ouverte.' },
   ORIENTATION_NOT_HELD: {status:409,message:'La réunion d’orientation doit être tenue.'},
   ORIENTATION_FINAL_REPORT_REQUIRED: {status:409,message:'Le CR final d’orientation signé par les deux parties est requis.'},
   ORIENTATION_REPORT_ALREADY_FINALIZED: {status:409,message:'Le CR final d’orientation est déjà enregistré et ne peut plus être remplacé.'},

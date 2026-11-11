@@ -1,0 +1,945 @@
+{
+  "date": "2026-11-11",
+  "base": "bd25279472f367e1f32cbeae4ef7671a8dfa8ace",
+  "dossiers": {
+    "A": {
+      "id": 1,
+      "reference": "V2D-A-1794381822227",
+      "phaseId": 1,
+      "orientationId": 1,
+      "preliminaryId": 2
+    },
+    "B": {
+      "id": 2,
+      "reference": "V2D-B-1794381822231",
+      "phaseId": 2,
+      "orientationId": 3,
+      "preliminaryId": 9,
+      "oldPreliminaryId": 8
+    },
+    "C": {
+      "id": 3,
+      "reference": "V2D-C-1794381822232",
+      "phaseId": 3,
+      "orientationId": 5,
+      "oldOrientationId": 4
+    },
+    "C2": {
+      "id": 4,
+      "reference": "V2D-C2-1794381822234",
+      "phaseId": 4,
+      "orientationId": 7,
+      "oldOrientationId": 6
+    }
+  },
+  "roles": {
+    "supervisor": {
+      "role": "dn_supervisor",
+      "label": "Chef de service"
+    },
+    "a": {
+      "role": "dn_agent",
+      "label": "Agent A"
+    },
+    "b": {
+      "role": "dn_agent",
+      "label": "Agent B"
+    },
+    "c": {
+      "role": "dn_agent",
+      "label": "Agent C"
+    },
+    "assistant": {
+      "role": "assistant_dn",
+      "label": "Assistante DN"
+    },
+    "dj": {
+      "role": "assistant_dj",
+      "label": "Assistante DJ"
+    },
+    "su": {
+      "role": "SU",
+      "label": "Super administrateur"
+    },
+    "reception": {
+      "role": "reception",
+      "label": "Réception"
+    },
+    "dg": {
+      "role": "assistant_dg",
+      "label": "Assistante DG"
+    }
+  },
+  "events": [
+    {
+      "at": "2026-11-11T07:26:37.559Z",
+      "label": "screenshot",
+      "name": "01-admin-opening",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:26:37.701Z",
+      "label": "01-M3-open",
+      "requestId": 1,
+      "phaseId": 1
+    },
+    {
+      "at": "2026-11-11T07:26:39.495Z",
+      "label": "screenshot",
+      "name": "02-portal-orientation-proposed",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:26:39.535Z",
+      "label": "02-03-orientation-scheduled-confirmed",
+      "meetingId": 1
+    },
+    {
+      "at": "2026-11-11T07:26:40.528Z",
+      "label": "screenshot",
+      "name": "failure-supervisor",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:26:40.613Z",
+      "label": "screenshot",
+      "name": "failure-postulant-A",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:27:18.214Z",
+      "label": "01-M3-open",
+      "requestId": 1,
+      "phaseId": 1
+    },
+    {
+      "at": "2026-11-11T07:27:19.468Z",
+      "label": "screenshot",
+      "name": "02-portal-orientation-proposed",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:27:19.468Z",
+      "label": "02-03-orientation-scheduled-confirmed",
+      "meetingId": 1
+    },
+    {
+      "at": "2026-11-11T07:27:20.987Z",
+      "label": "04-prepared-report",
+      "file": "/api/files/5"
+    },
+    {
+      "at": "2026-11-11T07:27:36.107Z",
+      "label": "screenshot",
+      "name": "failure-supervisor",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:27:36.198Z",
+      "label": "screenshot",
+      "name": "failure-postulant-A",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:28:25.948Z",
+      "label": "01-M3-open",
+      "requestId": 1,
+      "phaseId": 1
+    },
+    {
+      "at": "2026-11-11T07:28:27.178Z",
+      "label": "screenshot",
+      "name": "02-portal-orientation-proposed",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:28:27.179Z",
+      "label": "02-03-orientation-scheduled-confirmed",
+      "meetingId": 1
+    },
+    {
+      "at": "2026-11-11T07:28:29.725Z",
+      "label": "04-prepared-report",
+      "file": "/api/files/5"
+    },
+    {
+      "at": "2026-11-11T07:28:30.819Z",
+      "label": "screenshot",
+      "name": "03-portal-signed-return",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:28:35.469Z",
+      "label": "05-orientation-final-authoritative",
+      "prepared": "/api/files/5",
+      "signed": "/api/files/6",
+      "final": "/api/files/7"
+    },
+    {
+      "at": "2026-11-11T07:28:40.182Z",
+      "label": "06-07-form-published-download",
+      "bytes": 157613
+    },
+    {
+      "at": "2026-11-11T07:28:40.282Z",
+      "label": "screenshot",
+      "name": "04-portal-declaration-mobile",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:28:40.372Z",
+      "label": "screenshot",
+      "name": "05-portal-long-filename",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:28:40.625Z",
+      "label": "screenshot",
+      "name": "06-portal-processing",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:28:40.639Z",
+      "label": "08-declaration-submitted",
+      "stage": "first_dg"
+    },
+    {
+      "at": "2026-11-11T07:30:27.791Z",
+      "label": "first-DG-UI-buttons",
+      "buttons": [
+        "Déconnexion",
+        "À imprimer1",
+        "Retour DG attendu0",
+        "Retours enregistrés4",
+        "Tous5",
+        "Plus ancien d'abord",
+        "Ouvrir / imprimer",
+        "Voir le document"
+      ]
+    },
+    {
+      "at": "2026-11-11T07:30:29.943Z",
+      "label": "09-first-DG-return",
+      "stage": "director_dn"
+    },
+    {
+      "at": "2026-11-11T07:30:30.953Z",
+      "label": "screenshot",
+      "name": "07-assistant-DN-circuit",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:30:33.634Z",
+      "label": "10-director-DN-return",
+      "stage": "proposal"
+    },
+    {
+      "at": "2026-11-11T07:30:35.119Z",
+      "label": "screenshot",
+      "name": "08-proposal-invalidated",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:30:35.119Z",
+      "label": "D-proposal-invalidated",
+      "oldFile": "/api/files/13",
+      "stage": "proposal"
+    },
+    {
+      "at": "2026-11-11T07:30:36.699Z",
+      "label": "screenshot",
+      "name": "09-CI-frozen",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:30:36.714Z",
+      "label": "11-13-CI-freeze-and-role-boundary"
+    },
+    {
+      "at": "2026-11-11T07:30:38.322Z",
+      "label": "14-second-DG-sent",
+      "source": "/api/files/14",
+      "destination": "/api/files/15"
+    },
+    {
+      "at": "2026-11-11T07:30:38.454Z",
+      "label": "F-controlled-legal-failure",
+      "status": 500
+    },
+    {
+      "at": "2026-11-11T07:30:38.514Z",
+      "label": "15-16-legal-atomic-success",
+      "legalTask": 2
+    },
+    {
+      "at": "2026-11-11T07:30:39.630Z",
+      "label": "screenshot",
+      "name": "10-legal-task",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:30:41.815Z",
+      "label": "screenshot",
+      "name": "11-proposal-final-divergence",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:30:41.832Z",
+      "label": "17-18-Decision-and-divergent-team",
+      "proposal": "A,B / OMA-001",
+      "final": "A,C / OMA-004"
+    },
+    {
+      "at": "2026-11-11T07:33:00.846Z",
+      "label": "screenshot",
+      "name": "12-portal-final-meeting-mobile",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:33:03.569Z",
+      "label": "screenshot",
+      "name": "13-admin-ready-not-closed",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:33:03.570Z",
+      "label": "19-22-final-held-ready-phase-open",
+      "meetingId": 2,
+      "ready": true,
+      "phaseStatus": "open"
+    },
+    {
+      "at": "2026-11-11T07:33:06.346Z",
+      "label": "screenshot",
+      "name": "14-portal-closure-in-progress",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:33:06.346Z",
+      "label": "23-closure-deposited",
+      "closureId": 1,
+      "status": "submitted"
+    },
+    {
+      "at": "2026-11-11T07:33:07.368Z",
+      "label": "screenshot",
+      "name": "15-closure-document-viewer",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:33:09.253Z",
+      "label": "screenshot",
+      "name": "failure-supervisor",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:33:09.346Z",
+      "label": "screenshot",
+      "name": "failure-postulant-A",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:33:09.441Z",
+      "label": "screenshot",
+      "name": "failure-reception",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:34:13.434Z",
+      "label": "screenshot",
+      "name": "13-admin-ready-not-closed",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:34:13.434Z",
+      "label": "19-22-final-held-ready-phase-open",
+      "meetingId": 2,
+      "ready": true,
+      "phaseStatus": "open"
+    },
+    {
+      "at": "2026-11-11T07:34:14.479Z",
+      "label": "screenshot",
+      "name": "14-portal-closure-in-progress",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:34:14.480Z",
+      "label": "23-closure-deposited",
+      "closureId": 1,
+      "status": "in_signature_circuit"
+    },
+    {
+      "at": "2026-11-11T07:34:18.297Z",
+      "label": "screenshot",
+      "name": "16-admin-closed",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:34:20.389Z",
+      "label": "screenshot",
+      "name": "17-portal-closed-mobile",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:34:20.401Z",
+      "label": "24-26-signed-closure-return-closed",
+      "stage": "closed",
+      "closure": "signed_returned"
+    },
+    {
+      "at": "2026-11-11T07:34:20.504Z",
+      "label": "screenshot",
+      "name": "failure-supervisor",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:34:20.593Z",
+      "label": "screenshot",
+      "name": "failure-postulant-A",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:34:20.681Z",
+      "label": "screenshot",
+      "name": "failure-reception",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:35:41.458Z",
+      "label": "screenshot",
+      "name": "19-onsite-signature-mobile",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:35:41.459Z",
+      "label": "B-onsite-signature",
+      "prepared": null,
+      "signed": null,
+      "final": "/api/files/20"
+    },
+    {
+      "at": "2026-11-11T07:35:47.376Z",
+      "label": "screenshot",
+      "name": "20-C-history-mobile",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:35:47.376Z",
+      "label": "C-failed-orientation-new-current",
+      "key": "C",
+      "status": "no_show",
+      "oldId": 4,
+      "currentId": 5
+    },
+    {
+      "at": "2026-11-11T07:35:48.411Z",
+      "label": "deep-link-probe",
+      "kind": "historical-orientation",
+      "key": "C",
+      "oldId": 4,
+      "targetExists": false
+    },
+    {
+      "at": "2026-11-11T07:35:55.329Z",
+      "label": "screenshot",
+      "name": "20-C2-history-mobile",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:35:55.329Z",
+      "label": "C-failed-orientation-new-current",
+      "key": "C2",
+      "status": "file_cancelled",
+      "oldId": 6,
+      "currentId": 7
+    },
+    {
+      "at": "2026-11-11T07:35:56.364Z",
+      "label": "deep-link-probe",
+      "kind": "historical-orientation",
+      "key": "C2",
+      "oldId": 6,
+      "targetExists": false
+    },
+    {
+      "at": "2026-11-11T07:35:57.480Z",
+      "label": "screenshot",
+      "name": "21-upload-error-mobile",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:36:04.336Z",
+      "label": "screenshot",
+      "name": "22-final-meeting-history-mobile",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:36:04.342Z",
+      "label": "H-cancelled-final-new-current-held",
+      "oldId": 8,
+      "currentId": 9,
+      "ready": true,
+      "phase": "open"
+    },
+    {
+      "at": "2026-11-11T07:43:51.127Z",
+      "label": "J-closed-confirmation-fixed-409"
+    },
+    {
+      "at": "2026-11-11T07:43:55.315Z",
+      "label": "role-matrix",
+      "role": "assistant",
+      "m3Route": "allowed",
+      "files": {
+        "orientation": 404,
+        "declaration": 404,
+        "firstDG": 404,
+        "directorDN": 200,
+        "proposal": 200,
+        "secondDG": 200,
+        "legal": 200,
+        "closure": 404
+      }
+    },
+    {
+      "at": "2026-11-11T07:43:58.518Z",
+      "label": "role-matrix",
+      "role": "a",
+      "m3Route": "allowed",
+      "files": {
+        "orientation": 200,
+        "declaration": 200,
+        "firstDG": 200,
+        "directorDN": 200,
+        "proposal": 200,
+        "secondDG": 200,
+        "legal": 200,
+        "closure": 200
+      }
+    },
+    {
+      "at": "2026-11-11T07:44:00.614Z",
+      "label": "role-matrix",
+      "role": "supervisor",
+      "m3Route": "allowed",
+      "files": {
+        "orientation": 200,
+        "declaration": 200,
+        "firstDG": 200,
+        "directorDN": 200,
+        "proposal": 200,
+        "secondDG": 200,
+        "legal": 200,
+        "closure": 200
+      }
+    },
+    {
+      "at": "2026-11-11T07:44:03.739Z",
+      "label": "role-matrix",
+      "role": "dj",
+      "m3Route": "denied",
+      "files": {
+        "orientation": 404,
+        "declaration": 404,
+        "firstDG": 404,
+        "directorDN": 404,
+        "proposal": 404,
+        "secondDG": 200,
+        "legal": 200,
+        "closure": 404
+      }
+    },
+    {
+      "at": "2026-11-11T07:44:07.979Z",
+      "label": "role-matrix",
+      "role": "su",
+      "m3Route": "allowed",
+      "files": {
+        "orientation": 200,
+        "declaration": 200,
+        "firstDG": 200,
+        "directorDN": 200,
+        "proposal": 200,
+        "secondDG": 200,
+        "legal": 200,
+        "closure": 200
+      }
+    },
+    {
+      "at": "2026-11-11T07:44:12.762Z",
+      "label": "role-matrix",
+      "role": "reception",
+      "m3Route": "denied",
+      "files": {
+        "orientation": 404,
+        "declaration": 404,
+        "firstDG": 200,
+        "directorDN": 404,
+        "proposal": 404,
+        "secondDG": 200,
+        "legal": 404,
+        "closure": 200
+      }
+    },
+    {
+      "at": "2026-11-11T07:44:15.859Z",
+      "label": "role-matrix",
+      "role": "dg",
+      "m3Route": "denied",
+      "files": {
+        "orientation": 404,
+        "declaration": 404,
+        "firstDG": 200,
+        "directorDN": 404,
+        "proposal": 404,
+        "secondDG": 200,
+        "legal": 404,
+        "closure": 200
+      }
+    },
+    {
+      "at": "2026-11-11T07:44:16.940Z",
+      "label": "role-matrix",
+      "role": "postulant",
+      "files": {
+        "orientation": 200,
+        "declaration": 200,
+        "firstDG": 200,
+        "directorDN": 404,
+        "proposal": 404,
+        "secondDG": 404,
+        "legal": 404,
+        "closure": 404
+      },
+      "foreignDossier": 404
+    },
+    {
+      "at": "2026-11-11T07:44:18.985Z",
+      "label": "deep-link-pass",
+      "key": "A",
+      "anchor": "rendez-vous-1",
+      "direct": true,
+      "refresh": true
+    },
+    {
+      "at": "2026-11-11T07:44:21.001Z",
+      "label": "deep-link-pass",
+      "key": "A",
+      "anchor": "compte-rendu-1",
+      "direct": true,
+      "refresh": true
+    },
+    {
+      "at": "2026-11-11T07:44:23.015Z",
+      "label": "deep-link-pass",
+      "key": "A",
+      "anchor": "declaration",
+      "direct": true,
+      "refresh": true
+    },
+    {
+      "at": "2026-11-11T07:44:25.652Z",
+      "label": "deep-link-pass",
+      "key": "A",
+      "anchor": "rendez-vous-2",
+      "direct": true,
+      "refresh": true
+    },
+    {
+      "at": "2026-11-11T07:44:27.387Z",
+      "label": "deep-link-pass",
+      "key": "B",
+      "anchor": "rendez-vous-9",
+      "direct": true,
+      "refresh": true
+    },
+    {
+      "at": "2026-11-11T07:44:29.615Z",
+      "label": "deep-link-pass",
+      "key": "B",
+      "anchor": "rendez-vous-8",
+      "direct": true,
+      "refresh": true
+    },
+    {
+      "at": "2026-11-11T07:44:32.993Z",
+      "label": "deep-link-pass",
+      "key": "C",
+      "anchor": "rendez-vous-5",
+      "direct": true,
+      "refresh": true
+    },
+    {
+      "at": "2026-11-11T07:44:35.123Z",
+      "label": "deep-link-pass",
+      "key": "C",
+      "anchor": "rendez-vous-4",
+      "direct": true,
+      "refresh": true
+    },
+    {
+      "at": "2026-11-11T07:44:36.949Z",
+      "label": "screenshot",
+      "name": "23-historical-deep-link-fixed",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:44:36.949Z",
+      "label": "deep-link-pass",
+      "kind": "delayed-query",
+      "delayMs": 400
+    },
+    {
+      "at": "2026-11-11T07:44:38.489Z",
+      "label": "screenshot",
+      "name": "24-closed-dossier-deep-link-fixed",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:44:38.489Z",
+      "label": "deep-link-pass",
+      "kind": "terminal-dossier",
+      "fixtureStatus": "completed"
+    },
+    {
+      "at": "2026-11-11T07:44:38.493Z",
+      "label": "document-versioning-pass",
+      "proposalVersions": 2,
+      "current": 1
+    },
+    {
+      "at": "2026-11-11T07:44:41.220Z",
+      "label": "browser-download-pass",
+      "document": "published DOCX form",
+      "bytes": 157613
+    },
+    {
+      "at": "2026-11-11T07:44:42.335Z",
+      "label": "screenshot",
+      "name": "25-closed-report-anchor-fixed",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:44:44.642Z",
+      "label": "screenshot",
+      "name": "26-admin-closed-final",
+      "width": 1366,
+      "documentWidth": 1366,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:46:45.314Z",
+      "label": "environment",
+      "browser": "Chrome/157.0.8103.39",
+      "node": "v24.14.1",
+      "portalViewport": "390x844",
+      "adminViewport": "1366x900"
+    },
+    {
+      "at": "2026-11-11T07:46:52.406Z",
+      "label": "closed-command-refused",
+      "url": "/preliminary-workflow/meetings/1/final-report",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.445Z",
+      "label": "closed-command-refused",
+      "url": "/preliminary-evaluation/1/submit",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.459Z",
+      "label": "closed-command-refused",
+      "url": "/requests/1/team-proposal",
+      "method": "PUT",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.470Z",
+      "label": "closed-command-refused",
+      "url": "/preliminary-workflow/requests/1/ci-validation",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.489Z",
+      "label": "closed-command-refused",
+      "url": "/preliminary-workflow/requests/1/ensure-director-dn-circuit",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.501Z",
+      "label": "closed-command-refused",
+      "url": "/legal-decisions/2/decision",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.510Z",
+      "label": "closed-command-refused",
+      "url": "/requests/1/team/finalize",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.519Z",
+      "label": "closed-command-refused",
+      "url": "/phase-closures/phases/1",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.526Z",
+      "label": "closed-command-refused",
+      "url": "/meetings/2/propose-alternate",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.538Z",
+      "label": "closed-command-refused",
+      "url": "/meetings/1/signed-report",
+      "method": "POST",
+      "status": 409
+    },
+    {
+      "at": "2026-11-11T07:46:52.564Z",
+      "label": "CI-current-document-frozen",
+      "status": 409,
+      "phase": "open",
+      "ciValidated": true
+    },
+    {
+      "at": "2026-11-11T07:46:53.622Z",
+      "label": "meeting-anchor-type-pass",
+      "key": "A",
+      "meetingId": 1,
+      "section": "Réunion d’orientation"
+    },
+    {
+      "at": "2026-11-11T07:46:54.514Z",
+      "label": "meeting-anchor-type-pass",
+      "key": "A",
+      "meetingId": 2,
+      "section": "Réunion préliminaire finale"
+    },
+    {
+      "at": "2026-11-11T07:46:56.624Z",
+      "label": "meeting-anchor-type-pass",
+      "key": "B",
+      "meetingId": 8,
+      "section": "Réunion préliminaire finale"
+    },
+    {
+      "at": "2026-11-11T07:46:58.737Z",
+      "label": "meeting-anchor-type-pass",
+      "key": "C",
+      "meetingId": 4,
+      "section": "Réunion d’orientation"
+    },
+    {
+      "at": "2026-11-11T07:46:58.826Z",
+      "label": "screenshot",
+      "name": "27-mobile-closed-orientation-anchor",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    },
+    {
+      "at": "2026-11-11T07:49:18.092Z",
+      "label": "SU-authority-runtime",
+      "openMeetingConfirmation": 200,
+      "closedMeetingMutation": 409
+    },
+    {
+      "at": "2026-11-11T07:49:18.173Z",
+      "label": "screenshot",
+      "name": "28-SU-confirmation-readback",
+      "width": 390,
+      "documentWidth": 390,
+      "overflow": false
+    }
+  ]
+}

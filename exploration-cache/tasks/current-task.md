@@ -1,4 +1,23 @@
-# Current task — PRELIM-V2C
+# Current task — PRELIM-V2D
+
+Validated 2026-11-11 on real Chrome/Puppeteer, API/Admin/Portal and isolated
+PostgreSQL. Main 26-step dossier and scenarios A-J pass after focused fixes:
+business refusal409 on closed M3 and stable Portal current/historical/closed
+phase deep links. No new M3 rule, schema, role or document permission.
+
+Evidence and 21-point report: `docs/technical/prelim-v2d.md` and
+`docs/qa/prelim-v2d/runtime-evidence.json`; selected mobile/laptop screenshots
+are beside that evidence file. All seven staff role types plus applicant were
+authenticated; read rights, forbidden commands and closure were exercised.
+
+Final checks: Admin529/529, Portal201/201, API994/994 (no skips), all three
+typechecks/builds pass, targeted ESLint0errors/0warnings and diff check pass.
+Runtime/verification DBs and task services are removed/stopped. One dedicated
+local correction commit only, without push/amend; preserve reference submodule.
+Functional completion is supported for tested M3 scope; physical printing,
+human signatures and other browsers remain outside this headless replay.
+
+## Previous task — PRELIM-V2C (preserved)
 
 Session: 2026-11-10. Scope: Portal M3 workflow integration after accepted
 PRELIM-V2A and PRELIM-V2B. Delivery requires one dedicated local commit, without

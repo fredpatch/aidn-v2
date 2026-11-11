@@ -3,10 +3,10 @@
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
   "branch": "main",
-  "lastUpdated": "2026-11-10T00:00:00+01:00",
-  "currentSprint": "PRELIM-V2C Portal M3 workflow integration",
-  "currentSprintFocus": "Integrate safe external orientation, declaration, ANAC processing, final meeting and closure into the existing Portal dossier.",
-  "status": "PRELIM-V2C implemented and verified: Portal 197/197, API 993/993 without skips; typechecks/builds and targeted ESLint pass. Exact scope and limits in docs/technical/prelim-v2c.md.",
+  "lastUpdated": "2026-11-11T00:00:00+01:00",
+  "currentSprint": "PRELIM-V2D multi-role runtime validation",
+  "currentSprintFocus": "Real Admin/Portal M3 workflow, role permissions, evidence, mobile and deep links; focused observed corrections only.",
+  "status": "PRELIM-V2D verified: real Chrome scenarios A-J; Admin529/529, Portal201/201, API994/994 with zero skips; typechecks/builds/lint pass. See docs/technical/prelim-v2d.md.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,135 +14,262 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "PRELIM-V2C: Portal M3 applicant workflow and safe API projection.",
-    "startedAt": "2026-11-10",
-    "nextAction": "End-to-end multi-role and mobile visual replay of PRELIM-V2A/B/C. One dedicated local delivery commit only, no push or amend.",
+    "task": "PRELIM-V2D E2E multi-role validation and targeted corrections.",
+    "startedAt": "2026-11-11",
+    "nextAction": "M3 functionally complete for validated scope; broader browser/device acceptance as needed. Local commit only, no push/amend.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
-      "task": "PRELIM-V2B: Admin M3 backend-driven operational workflow integration.",
+      "task": "PRELIM-V2C: Portal M3 applicant workflow and safe API projection.",
       "startedAt": "2026-11-10",
-      "status": "Verified Admin 529/529 and API 992/992 without skips; typechecks/builds passed. See docs/technical/prelim-v2b.md.",
-      "nextAction": "Portal PRELIM-V2C and visual multi-role replay.",
+      "nextAction": "End-to-end multi-role and mobile visual replay of PRELIM-V2A/B/C. One dedicated local delivery commit only, no push or amend.",
+      "taskRecord": "tasks/current-task.md",
       "previousSession": {
-      "task": "Commit and push D3c admin unread/activity affordances after docs/cache updates.",
-      "startedAt": "2026-10-09",
-      "nextAction": "Run verification, commit D3c, push main, then do screen verification."
+        "task": "PRELIM-V2B: Admin M3 backend-driven operational workflow integration.",
+        "startedAt": "2026-11-10",
+        "status": "Verified Admin 529/529 and API 992/992 without skips; typechecks/builds passed. See docs/technical/prelim-v2b.md.",
+        "nextAction": "Portal PRELIM-V2C and visual multi-role replay.",
+        "previousSession": {
+          "task": "Commit and push D3c admin unread/activity affordances after docs/cache updates.",
+          "startedAt": "2026-10-09",
+          "nextAction": "Run verification, commit D3c, push main, then do screen verification."
+        }
       }
     }
   },
   "index": [
     {
+      "path": "06-workflows/PRELIM_V2D_VALIDATION.md",
+      "type": "validation",
+      "tags": [
+        "m3",
+        "prelim-v2d",
+        "browser",
+        "roles",
+        "deep-links"
+      ],
+      "summary": "Real-browser scenarios, role/file matrix, focused corrections and exact verification evidence"
+    },
+    {
       "path": "03-frontend/PORTAL_APP_MAP.md",
       "type": "frontend",
-      "tags": ["portal", "m3", "prelim-v2c", "source-map"],
+      "tags": [
+        "portal",
+        "m3",
+        "prelim-v2c",
+        "source-map"
+      ],
       "summary": "Active Portal routes, dossier composition, reusable components and applicant action deep links"
     },
     {
       "path": "06-workflows/PORTAL_REQUEST_WORKFLOW.md",
       "type": "workflow",
-      "tags": ["portal", "requests", "actions", "navigation"],
+      "tags": [
+        "portal",
+        "requests",
+        "actions",
+        "navigation"
+      ],
       "summary": "Applicant dossier navigation, phase bundles, safe next actions, uploads and refresh boundaries"
     },
     {
       "path": "06-workflows/PRELIM_V2C_PORTAL_WORKFLOW.md",
       "type": "workflow",
-      "tags": ["portal", "m3", "prelim-v2c", "projection", "security"],
+      "tags": [
+        "portal",
+        "m3",
+        "prelim-v2c",
+        "projection",
+        "security"
+      ],
       "summary": "Five applicant M3 sections, restricted projection, independent actions and closed-phase boundaries"
     },
     {
       "path": "03-frontend/ADMIN_APP_MAP.md",
       "type": "frontend",
-      "tags": ["admin", "m3", "prelim-v2b", "source-map"],
+      "tags": [
+        "admin",
+        "m3",
+        "prelim-v2b",
+        "source-map"
+      ],
       "summary": "Active Admin routes, M3 source paths, reusable components and legacy-cache caveats"
     },
     {
       "path": "06-workflows/PRELIM_V2B_ADMIN_WORKFLOW.md",
       "type": "workflow",
-      "tags": ["m3", "prelim-v2b", "capabilities", "readiness", "closure"],
+      "tags": [
+        "m3",
+        "prelim-v2b",
+        "capabilities",
+        "readiness",
+        "closure"
+      ],
       "summary": "Backend-derived M3 read model, seven business sections, role actions, evidence and closure boundaries"
     },
     {
       "path": "09-qa/BUILD_AND_TEST_COMMANDS.md",
       "type": "verification",
-      "tags": ["qa", "commands", "admin", "portal", "api", "prelim-v2b", "prelim-v2c"],
+      "tags": [
+        "qa",
+        "commands",
+        "admin",
+        "portal",
+        "api",
+        "prelim-v2b",
+        "prelim-v2c"
+      ],
       "summary": "Actual workspace typecheck, test, build and serial API commands; no inferred test results"
     },
     {
       "path": "tasks/current-task.md",
       "type": "session",
-      "tags": ["current", "m3", "prelim-v2c"],
+      "tags": [
+        "current",
+        "m3",
+        "prelim-v2c"
+      ],
       "summary": "Current PRELIM-V2C task handoff, with PRELIM-V2B history preserved; docs/TASKS.md remains the master backlog"
     },
     {
       "path": "index.md",
       "type": "navigation",
-      "tags": ["index", "overview", "navigation", "hardening"],
+      "tags": [
+        "index",
+        "overview",
+        "navigation",
+        "hardening"
+      ],
       "summary": "Human-readable index of the exploration cache"
     },
     {
       "path": "changelog.md",
       "type": "history",
-      "tags": ["git", "history", "requests", "d3c", "unread"],
+      "tags": [
+        "git",
+        "history",
+        "requests",
+        "d3c",
+        "unread"
+      ],
       "summary": "Commit-level history including the 2026-10-09 D3c admin unread/activity batch"
     },
     {
       "path": "active-session/current-task.md",
       "type": "session",
-      "tags": ["current", "post-m7", "requests", "d3c", "unread"],
+      "tags": [
+        "current",
+        "post-m7",
+        "requests",
+        "d3c",
+        "unread"
+      ],
       "summary": "Historical session notes preserved with a pointer to the current PRELIM-V2C task record"
     },
     {
       "path": "active-session/next-actions.md",
       "type": "session",
-      "tags": ["actions", "payments", "k5", "notifications", "analytics"],
+      "tags": [
+        "actions",
+        "payments",
+        "k5",
+        "notifications",
+        "analytics"
+      ],
       "summary": "Next actions: push K4, then K5 validation hardening, role replay, analytics, notifications"
     },
     {
       "path": "active-session/blockers.md",
       "type": "session",
-      "tags": ["blockers", "payments", "k5", "visual-qa", "bundle-size"],
+      "tags": [
+        "blockers",
+        "payments",
+        "k5",
+        "visual-qa",
+        "bundle-size"
+      ],
       "summary": "No K4 runtime blocker; K5 validation/certificate atomicity risks tracked"
     },
     {
       "path": "project/hardening-plan.md",
       "type": "project",
-      "tags": ["hardening", "phase-sidebar", "document-viewer", "notifications", "personnel-anac"],
+      "tags": [
+        "hardening",
+        "phase-sidebar",
+        "document-viewer",
+        "notifications",
+        "personnel-anac"
+      ],
       "summary": "Post-M7 workflow hardening plan; A, B-partial, C-V1 complete, D/E remaining"
     },
     {
       "path": "sessions/2026-07-28.md",
       "type": "session-log",
-      "tags": ["workflow-hardening", "document-viewer", "m4", "m5", "personnel-anac", "session-log"],
+      "tags": [
+        "workflow-hardening",
+        "document-viewer",
+        "m4",
+        "m5",
+        "personnel-anac",
+        "session-log"
+      ],
       "summary": "Cross-phase workflow summaries, M4 traceability, C-V1 integrated document viewer, Personnel ANAC users"
     },
     {
       "path": "sessions/2026-10-08-k4-payment-decisions.md",
       "type": "session-log",
-      "tags": ["payments", "k4", "transactions", "concurrency", "session-log"],
+      "tags": [
+        "payments",
+        "k4",
+        "transactions",
+        "concurrency",
+        "session-log"
+      ],
       "summary": "K4 payment rejection atomicity, validation race guards, shared dossier rejection wording"
     },
     {
       "path": "sessions/2026-10-09-d3a-audit-activity.md",
       "type": "session-log",
-      "tags": ["audit", "d3a", "activity", "migration", "session-log"],
+      "tags": [
+        "audit",
+        "d3a",
+        "activity",
+        "migration",
+        "session-log"
+      ],
       "summary": "D3a audit_logs.request_id, migration 0005, all-phase cockpit activity, and lastActivityAt"
     },
     {
       "path": "sessions/2026-10-09-d3b-request-views.md",
       "type": "session-log",
-      "tags": ["requests", "d3b", "unread", "migration", "session-log"],
+      "tags": [
+        "requests",
+        "d3b",
+        "unread",
+        "migration",
+        "session-log"
+      ],
       "summary": "D3b request_views, per-agent unread state, mark-viewed endpoint, and UTC timestamp fix"
     },
     {
       "path": "sessions/2026-10-09-d3c-admin-unread.md",
       "type": "session-log",
-      "tags": ["admin", "requests", "d3c", "unread", "session-log"],
+      "tags": [
+        "admin",
+        "requests",
+        "d3c",
+        "unread",
+        "session-log"
+      ],
       "summary": "D3c admin Non lues tab, activity sort, delayed read marking, and row flags"
     },
     {
       "path": "docs/TASKS.md",
       "type": "backlog",
-      "tags": ["tasks", "backlog", "post-m7"],
+      "tags": [
+        "tasks",
+        "backlog",
+        "post-m7"
+      ],
       "summary": "Master backlog; post-M7 hardening statuses updated"
     }
   ]

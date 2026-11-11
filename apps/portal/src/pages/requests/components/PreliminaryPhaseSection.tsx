@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHashScroll } from '../../../lib/useHashScroll';
 import { CalendarClock, FileText, Hourglass, CheckCircle2 } from 'lucide-react';
 import { apiErrorMessage } from '../../../lib/axios';
 import { notify } from '../../../lib/notify';
@@ -23,6 +24,7 @@ import { SectionCard } from '../../../components/request/SectionCard';
 import { MeetingDetails } from '../../../components/request/MeetingDetails';
 import {
   MeetingConfirmationPanel,
+  meetingConfirmationAnchor,
   usesConfirmationPanel,
 } from '../../../components/meetings/MeetingConfirmationPanel';
 import {
@@ -207,6 +209,9 @@ function ExternalMeeting({
   history?: PreliminaryMeetingHistory[];
 }) {
   const readOnly = useReadOnly();
+  const currentAnchor = meeting ? meetingConfirmationAnchor(meeting.id) : '';
+  const confirmationPanel = meeting ? usesConfirmationPanel(meeting) : false;
+  useHashScroll(confirmationPanel ? '' : currentAnchor);
   return (
     <section aria-label={title}>
       <SectionCard icon={CalendarClock} title={title}>
@@ -215,11 +220,11 @@ function ExternalMeeting({
             Le rendez-vous sera affiché ici dès qu’il sera proposé par l’ANAC.
           </p>
         ) : (
-          <>
+          <div id={confirmationPanel ? undefined : currentAnchor} className="scroll-mt-4">
             {history.length > 0 && (
               <p className="mt-3 text-sm font-medium text-anac-navy">Rendez-vous actuel</p>
             )}
-            {usesConfirmationPanel(meeting) ? (
+            {confirmationPanel ? (
               <MeetingConfirmationPanel meeting={meeting} readOnly={readOnly} />
             ) : (
               <>
@@ -247,7 +252,7 @@ function ExternalMeeting({
                 }}
               />
             )}
-          </>
+          </div>
         )}
         {history.length > 0 && (
           <details className="mt-3 border-t border-anac-border pt-3 text-sm">
@@ -256,18 +261,26 @@ function ExternalMeeting({
             </summary>
             <ul className="mt-2 space-y-2">
               {history.map((item) => (
-                <li key={item.id} className="text-anac-muted">
-                  {formatDateTime(item.scheduledAt)} ·{' '}
-                  {item.status === 'file_cancelled'
-                    ? 'Réunion annulée'
-                    : labelOf(MEETING_STATUS_LABELS, item.status)}
-                  {item.location ? ` · ${item.location}` : ''}
-                </li>
+                <HistoricalMeeting key={item.id} item={item} />
               ))}
             </ul>
           </details>
         )}
       </SectionCard>
     </section>
+  );
+}
+
+function HistoricalMeeting({ item }: { item: PreliminaryMeetingHistory }) {
+  const anchor = meetingConfirmationAnchor(item.id);
+  useHashScroll(anchor);
+  return (
+    <li id={anchor} className="scroll-mt-4 text-anac-muted">
+      {formatDateTime(item.scheduledAt)} ·{' '}
+      {item.status === 'file_cancelled'
+        ? 'Réunion annulée'
+        : labelOf(MEETING_STATUS_LABELS, item.status)}
+      {item.location ? ` · ${item.location}` : ''}
+    </li>
   );
 }

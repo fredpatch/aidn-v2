@@ -60,12 +60,12 @@ function fixture() {
   };
 }
 let bundle: ReturnType<typeof fixture>;
-function renderPhase(readOnly = false) {
+function renderPhase(readOnly = false, hash = '') {
   return renderWithProviders(
     <ReadOnlyProvider readOnly={readOnly}>
       <PreliminaryPhaseSection requestId={42} />
     </ReadOnlyProvider>,
-    { route: '/dossiers/42' }
+    { route: '/dossiers/42' + hash }
   );
 }
 function publish() {
@@ -89,6 +89,20 @@ beforeEach(() => {
   });
 });
 describe('PRELIM-V2C applicant workspace', () => {
+  it('opens a historical meeting deep link after the bundle loads without targeting the active meeting', async () => {
+    bundle.meetingHistory.orientation = [
+      { ...meeting(9), status: 'no_show', location: 'Ancienne salle' },
+    ];
+    renderPhase(false, '#rendez-vous-9');
+    await waitFor(() => {
+      const target = document.getElementById('rendez-vous-9');
+      expect(target).not.toBeNull();
+      expect(target).toHaveTextContent('Ancienne salle');
+      expect(target?.closest('details')).toHaveAttribute('open');
+    });
+    expect(document.getElementById('rendez-vous-10')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Confirmer le rendez-vous' })).toHaveLength(1);
+  });
   it('shows five external sections and distinguishes both meetings', async () => {
     bundle.preliminaryMeeting = meeting(20, 'preliminary');
     renderPhase();

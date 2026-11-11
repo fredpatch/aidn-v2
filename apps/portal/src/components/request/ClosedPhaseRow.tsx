@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Ban, CheckCircle2, ChevronDown } from 'lucide-react';
+import { useCurrentHash } from '../../lib/useHashScroll';
 
 /**
  * Collapsed row for a closed phase, or for the phase a rejection interrupted (native <details>: keyboard and screen
@@ -21,6 +22,9 @@ export function ClosedPhaseRow({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  // Mount possible targets for a deep link; the matching child's hash hook
+  // opens only its own details ancestors, even after a late query response.
+  const hasAnchor = useCurrentHash().length > 1;
 
   return (
     <details
@@ -37,7 +41,9 @@ export function ClosedPhaseRow({
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-anac-navy">
             {label}
-            {interrupted && <span className="ml-2 text-xs font-medium text-anac-danger">Interrompue</span>}
+            {interrupted && (
+              <span className="ml-2 text-xs font-medium text-anac-danger">Interrompue</span>
+            )}
           </span>
           {summary && <span className="block truncate text-xs text-anac-muted">{summary}</span>}
         </span>
@@ -47,7 +53,7 @@ export function ClosedPhaseRow({
           aria-hidden="true"
         />
       </summary>
-      {open && <div className="border-t border-anac-border p-4">{children}</div>}
+      {(open || hasAnchor) && <div className="border-t border-anac-border p-4">{children}</div>}
     </details>
   );
 }

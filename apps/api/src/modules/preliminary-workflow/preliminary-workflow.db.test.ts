@@ -606,6 +606,67 @@ describe(
         );
       }
     });
+    it('returns a French business conflict for applicant and staff meeting commands on closed M3', async () => {
+      const [{ default: express }, { default: cookieParser }, jwt, guards] = await Promise.all([
+        import('express'),
+        import('cookie-parser'),
+        import('../../shared/utils/jwt.js'),
+        import('../../shared/guards/auth.middleware.js'),
+      ]);
+      const model = await view.getPreliminaryWorkflow(requestId);
+      assert.equal(model.phase!.status, 'closed');
+      assert.equal(model.request.status, 'in_progress');
+      const meetingId = model.orientation!.id;
+      const before = await one('SELECT * FROM meetings WHERE id=$1', [meetingId]);
+      const app = express();
+      app.use(express.json());
+      app.use(cookieParser());
+      app.use('/api/meetings', (await import('../meetings/meetings.route.js')).default);
+      const server = app.listen(0);
+      await new Promise<void>((resolve) => server.once('listening', resolve));
+      const base = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`;
+      const applicantCookie = `${guards.APPLICANT_ACCESS_TOKEN_COOKIE}=${jwt.signApplicantAccessToken({ kind: 'applicant', applicantId: applicant, organisationId: 1, email: 'v2@t.local' })}`;
+      const staffCookie = `${guards.ACCESS_TOKEN_COOKIE}=${jwt.signAccessToken({ kind: 'staff', userId: supervisor, employeeCode: 'V2', roles: ['dn_supervisor'] })}`;
+      const commands = [
+        { method: 'POST', path: 'confirm', cookie: applicantCookie, body: {} },
+        {
+          method: 'POST',
+          path: 'propose-alternate',
+          cookie: applicantCookie,
+          body: { scheduledAt: '2037-01-01T10:00:00Z', remark: 'Autre disponibilité' },
+        },
+        { method: 'PATCH', path: 'status', cookie: staffCookie, body: { status: 'no_show' } },
+        {
+          method: 'POST',
+          path: 'reschedule',
+          cookie: staffCookie,
+          body: { newScheduledAt: '2037-01-02T10:00:00Z' },
+        },
+      ];
+      try {
+        for (const command of commands) {
+          const response = await fetch(`${base}/api/meetings/${meetingId}/${command.path}`, {
+            method: command.method,
+            headers: { Cookie: command.cookie, 'Content-Type': 'application/json' },
+            body: JSON.stringify(command.body),
+          });
+          assert.equal(response.status, 409, command.path);
+          assert.deepEqual(
+            await response.json(),
+            {
+              code: 'PRELIMINARY_NOT_OPEN',
+              message: 'La phase préliminaire doit être ouverte.',
+            },
+            command.path
+          );
+        }
+        assert.deepEqual(await one('SELECT * FROM meetings WHERE id=$1', [meetingId]), before);
+      } finally {
+        await new Promise<void>((resolve, reject) =>
+          server.close((error) => (error ? reject(error) : resolve()))
+        );
+      }
+    });
     it('supports on-site signatures, rescheduling failures, and evidence-based legacy recovery', async () => {
       const key = `${tag}-onsite`;
       const org = await one(

@@ -1,5 +1,15 @@
 # Build and test commands
 
+## PRELIM-V2D runtime delivery (2026-11-11)
+
+Real Chrome/Puppeteer replay and screenshots: `docs/technical/prelim-v2d.md`,
+`docs/qa/prelim-v2d/`. Final suites: Admin529/529, Portal201/201, API994/994;
+zero skips. Admin/Portal test runs use `--maxWorkers=2 --minWorkers=2`, retaining
+assertions/timeouts. API uses `--test-concurrency=1` on a separate disposable DB.
+All three typechecks/builds and targeted ESLint pass. Runtime and verification
+DBs were removed after evidence capture. No unit suite substitutes for the
+runtime results recorded in this delivery.
+
 Verified against package scripts: 2026-11-10. Run from repository root unless
 specified. Commands below are a reproducible checklist, not test results.
 PRELIM-V2B execution results are recorded in `docs/technical/prelim-v2b.md`.
