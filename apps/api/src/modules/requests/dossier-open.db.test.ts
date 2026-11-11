@@ -14,6 +14,7 @@ const skip = DATABASE_URL ? false : 'DATABASE_URL not set (needs a migrated, dis
 const WATCHED_TABLES = [
   'requests',
   'phases',
+  'phase_closure_circuits',
   'meetings',
   'meeting_negotiation_events',
   'payments',
@@ -126,7 +127,9 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       [request, `CERT-K7-${k}`]
     )).id;
     await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('intake_request', $1, 'submitted'), ('formal_request_letter', $1, 'submitted'), ('dn_director_annotation', $1, 'submitted')`, [request]);
-    return { user, applicant, request, phase, meeting, visit, evaluation, certificate };
+    const formalMeeting = (await one("INSERT INTO meetings(phase_id,meeting_type,dn_agent_id,scheduled_at,status,confirmation_status) VALUES($1,'formal',$2,now()+interval '2 days','scheduled','awaiting_applicant') RETURNING id", [phase.M4, user])).id;
+    const formalClosure = (await one("INSERT INTO phase_closure_circuits(phase_id,request_id,draft_document_url,created_by) VALUES($1,$2,'/api/files/k7-draft',$3) RETURNING id", [phase.M4, request, user])).id;
+    return { user, applicant, request, phase, meeting, visit, evaluation, certificate, formalMeeting, formalClosure };
   }
 
   function actions(d: Awaited<ReturnType<typeof dossierWithEverything>>): Array<[string, () => Promise<unknown>]> {
@@ -148,6 +151,8 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       ['M4 letter signed', () => formal.markLetterSigned(d.request, u)],
       ['M4 letter pending review', () => formal.markLetterPendingReview(d.request, u)],
       ['M4 document submitted', () => formal.submitDocument(d.request, 'quality_manual', attachment)],
+      ['M4 meeting authority recovery', () => meetings.recoverFormalMeetingAuthority(d.formalMeeting, u, 'Explicit review')],
+      ['M4 closure cancellation', () => closure.cancelPhaseClosure(d.formalClosure, u, 'Explicit review')],
       ['M4 closure courrier', () => closure.startPhaseClosure(d.phase.M4, u, attachment)],
       ['M5 open', () => deep.openDeepEvaluationPhase(d.request, u)],
       ['M5 invoice', () => deep.uploadInvoice(d.phase.M5, attachment, u)],
@@ -156,6 +161,7 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       ['M5 reject payment', () => deep.rejectPayment(d.phase.M5, u, 'request_new_proof', 'x')],
       ['M5 document verdict', () => deep.setVerdict(d.evaluation, 'validated', u)],
       ['M5 document resubmitted (applicant)', () => deep.resubmitDocument(d.evaluation, d.applicant, attachment)],
+      ['M5 missing document (applicant)', () => deep.submitMissingDocument(d.evaluation, d.applicant, attachment)],
       ['M5 closure courrier', () => closure.startPhaseClosure(d.phase.M5, u, attachment)],
       ['M6 open', () => site.openSiteInspectionPhase(d.request, u)],
       ['M6 invoice', () => site.uploadInvoice(d.phase.M6, attachment, u)],
@@ -223,7 +229,7 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       assert.deepEqual(failures, [], `\n  ${failures.join('\n  ')}`);
       // Every write route of the workflow modules (cross-checked route by route,
       // see TASKS.md K7a); openPreliminaryPhase already requires 'pending_review'.
-      assert.equal(list.length, 62);
+      assert.equal(list.length, 65);
     });
   }
 

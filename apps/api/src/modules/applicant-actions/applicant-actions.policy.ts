@@ -22,6 +22,7 @@ import {
 } from '../meetings/meeting-confirmation.js';
 import { isDossierClosed } from '../requests/dossier-open.js';
 import type { ApplicantActionRows } from './applicant-actions.rows.js';
+import { resolveFormalMeetingAuthority } from '../formal-request/formal-meeting-authority.js';
 
 export const ACTION_ANCHORS = {
   meeting: (meetingId: number) => `rendez-vous-${meetingId}`,
@@ -67,10 +68,16 @@ export function buildApplicantActions(rows: ApplicantActionRows, now: Date): App
   const phaseOf = (requestId: number, code: string) =>
     openPhases.find((p) => p.requestId === requestId && p.phaseCode === code);
   const out: ApplicantAction[] = [];
+  const frozenFormalIds = new Set((rows.closures ?? []).filter(c => ['submitted', 'in_signature_circuit'].includes(c.status)).map(c => c.phaseId));
+  const formalAuthorityIds = new Map(openPhases.filter(p => p.phaseCode === 'M4').map(p => {
+    const authority = resolveFormalMeetingAuthority(rows.meetings.filter(m => m.phaseId === p.id && m.meetingType === 'formal'), rows.formalMeetingAuthorities?.find(d => d.phaseId === p.id));
+    return [p.id, authority.blockerCode ? null : authority.meeting?.id ?? null];
+  }));
 
   for (const meeting of rows.meetings) {
     const phase = phaseById.get(meeting.phaseId);
     if (!phase || (phase.phaseCode === 'M3' && phase.status !== 'open') || !requiresApplicantConfirmation(meeting.meetingType)) continue;
+    if (phase.phaseCode === 'M4' && (phase.status !== 'open' || frozenFormalIds.has(phase.id) || formalAuthorityIds.get(phase.id) !== meeting.id)) continue;
     if (canApplicantRespond(meeting)) {
       out.push(action('meeting_confirmation', phase, meeting.id, ACTION_ANCHORS.meeting(meeting.id), now, { dueAt: meeting.scheduledAt }));
     }
@@ -86,6 +93,7 @@ export function buildApplicantActions(rows: ApplicantActionRows, now: Date): App
     }
   }
   for (const phase of openPhases.filter((p) => p.phaseCode === 'M4')) {
+    if (phase.status !== 'open' || frozenFormalIds.has(phase.id)) continue;
     const letter =
       rows.circuits.find((c) => c.requestId === phase.requestId && c.entityType === 'formal_request_letter') ?? null;
     if (expectsFormalLetter(phase, letter)) out.push(action('formal_letter', phase, phase.id, ACTION_ANCHORS.letter, now));
@@ -104,6 +112,10 @@ export function buildApplicantActions(rows: ApplicantActionRows, now: Date): App
     }
   }
   for (const m5 of openPhases.filter((p) => p.phaseCode === 'M5')) {
+    if (m5.status !== 'open') continue;
+    const m4 = phaseOf(m5.requestId, 'M4');
+    const missing = m4?.status === 'closed' ? rows.formalDocuments.filter(d => d.phaseId === m4.id && d.status === 'missing').length : 0;
+    if (missing) out.push(action('formal_missing_documents', m5, m5.id, ACTION_ANCHORS.corrections, now, { count: missing }));
     const evaluations = rows.evaluations.filter((e) => e.requestId === m5.requestId);
     if (!expectsDocumentCorrection(m5, evaluations)) continue;
     const toCorrect = evaluations.filter(canApplicantResubmit); // same rule as the resubmit route

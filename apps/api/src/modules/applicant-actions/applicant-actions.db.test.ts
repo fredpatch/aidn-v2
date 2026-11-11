@@ -169,7 +169,7 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     assert.deepEqual(await list(d.applicant), []);
   });
 
-  it('formal_missing_documents.count = 11 - completionRate; at 0 the closure gate no longer throws DOCUMENTS_INCOMPLETE', async () => {
+  it('formal_missing_documents.count follows checklist completeness independently of held-only core readiness', async () => {
     const d = await dossier(undefined, ['M4']);
     const agent = await user();
     await slots(d.phase.M4);
@@ -186,8 +186,9 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     const bundle = await formal.getBundleForRequest(d.request, 'applicant');
     const action = (await list(d.applicant)).find((a) => a.key === 'formal_missing_documents')!;
     assert.equal(action.count, 11 - bundle.completionRate);
-    // WORKFLOW-FOUNDATION-1B - the M4 readiness rule (closure courrier) agrees with the applicant's action.
-    await assert.rejects((await import('../phase-closure/phase-closure.policy.js')).assertPhaseReadyForClosure((await import('../../shared/db/index.js')).db, { id: d.phase.M4, requestId: d.request, phaseCode: 'M4' }), { message: 'DOCUMENTS_INCOMPLETE' });
+    await (await import('../../shared/testing/formal-fixtures.js')).seedVerifiedFormalReturn(pool, d.request);
+    // Supporting follow-up remains visible while the documented core is ready.
+    await (await import('../phase-closure/phase-closure.policy.js')).assertPhaseReadyForClosure((await import('../../shared/db/index.js')).db, { id: d.phase.M4, requestId: d.request, phaseCode: 'M4' });
 
     for (const slot of formal.ALL_SLOTS.slice(4)) await formal.submitDocument(d.request, slot, await asset(d.applicant));
     assert.equal((await list(d.applicant)).find((a) => a.key === 'formal_missing_documents'), undefined);
@@ -217,6 +218,8 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     const d = await dossier(undefined, ['M4', 'M5']);
     await slots(d.phase.M4);
     const [doc] = (await pool.query(`SELECT id FROM formal_request_documents WHERE phase_id = $1 ORDER BY id LIMIT 1`, [d.phase.M4])).rows;
+    await pool.query(`UPDATE phases SET status='closed' WHERE id=$1`, [d.phase.M4]);
+    await pool.query(`UPDATE formal_request_documents SET status='submitted', file_url='/historical-original.pdf', submitted_at=now() WHERE id=$1`, [doc.id]);
     const evaluation = (await one(
       `INSERT INTO document_evaluations (formal_request_document_id, verdict, correction_deadline)
        VALUES ($1, 'needs_correction', now() + interval '30 days') RETURNING id`,
@@ -225,7 +228,7 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     const action = (await list(d.applicant)).find((a) => a.key === 'document_correction')!;
     assert.deepEqual([action.count, action.anchor, action.urgent], [1, 'corrections', false]);
     assert.notEqual(action.dueAt, null);
-    await deep.resubmitDocument(evaluation, d.applicant, await asset(d.applicant));
+    await deep.resubmitDocument(evaluation, d.applicant, await asset(d.applicant, true));
     assert.equal((await list(d.applicant)).find((a) => a.key === 'document_correction'), undefined);
   });
 
@@ -300,7 +303,7 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     assert.equal(new Set(both.map((x) => x.id)).size, both.length);
   });
 
-  it('issues exactly 8 queries whatever the number of dossiers', async () => {
+  it('issues exactly 10 queries whatever the number of dossiers', async () => {
     const agent = await user();
     const countQueries = async <T>(run: () => Promise<T>): Promise<number> => {
       const original = appPool.query.bind(appPool);
@@ -325,10 +328,10 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
       await meeting(d.phase.M3, agent, { offsetHours: 240 + i });
     }
 
-    assert.equal(await countQueries(() => rowsModule.loadApplicantActionRows({ applicantId: single.applicant })), 8);
-    assert.equal(await countQueries(() => rowsModule.loadApplicantActionRows({ applicantId: owner.applicant })), 8);
-    assert.equal(await countQueries(() => service.listApplicantActions(single.applicant)), 8);
-    assert.equal(await countQueries(() => service.listApplicantActions(owner.applicant)), 8);
+    assert.equal(await countQueries(() => rowsModule.loadApplicantActionRows({ applicantId: single.applicant })), 10);
+    assert.equal(await countQueries(() => rowsModule.loadApplicantActionRows({ applicantId: owner.applicant })), 10);
+    assert.equal(await countQueries(() => service.listApplicantActions(single.applicant)), 10);
+    assert.equal(await countQueries(() => service.listApplicantActions(owner.applicant)), 10);
     assert.equal((await list(owner.applicant)).length, 3);
   });
 });

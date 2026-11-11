@@ -10,6 +10,20 @@ type PrefixHandler = { prefix: string; status: number; message: (id: string) => 
 
 /** K7 - refusals any workflow module can raise, mapped once for all of them. */
 const COMMON_ERRORS: ErrorMap = {
+  FORMAL_MEETING_ACTIVE_EXISTS: { status: 409, message: 'Une réunion formelle est déjà en cours. Terminez ou replanifiez cette tentative.' },
+  FORMAL_MEETING_RECOVERY_REQUIRED: { status: 409, message: 'Plusieurs tentatives de réunion formelle nécessitent une réconciliation explicite.' },
+  FORMAL_MEETING_NOT_AUTHORITATIVE: { status: 409, message: 'Cette tentative de réunion formelle a été remplacée. Cette action n’est plus disponible.' },
+  FORMAL_MEETING_RECOVERY_REASON_REQUIRED: { status: 400, message: 'Le motif de réconciliation de la réunion formelle est requis.' },
+  FORMAL_MEETING_REQUIRED: { status: 409, message: 'Une réunion formelle doit être planifiée.' },
+  FORMAL_MEETING_NOT_HELD: { status: 409, message: 'La réunion formelle de référence doit avoir été tenue avant la clôture.' },
+  FORMAL_CLOSURE_IN_PROGRESS: { status: 409, message: 'Une tentative de clôture de la phase formelle est déjà en cours.' },
+  FORMAL_WORKFLOW_FROZEN: { status: 409, message: 'La phase formelle est figée pendant le circuit de clôture. Annulez explicitement cette tentative pour reprendre le traitement.' },
+  PHASE_CLOSURE_CANCEL_REASON_REQUIRED: { status: 400, message: 'Le motif d’annulation de la clôture est requis.' },
+  PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED: { status: 409, message: 'Cette tentative de clôture ne peut plus être annulée.' },
+  PHASE_CLOSURE_CANCELLED: { status: 409, message: 'Cette tentative de clôture a été annulée. Utilisez la tentative courante.' },
+  M5_SUPPORTING_EVIDENCE_REQUIRED: { status: 409, message: 'Un document courant, déposé et accessible est requis pour rendre un avis.' },
+  M5_NOT_OPEN: { status: 409, message: 'La phase d’évaluation approfondie doit être ouverte pour cette action.' },
+  SUPPORTING_DOCUMENT_ALREADY_SUBMITTED: { status: 409, message: 'Ce document a déjà été déposé. Utilisez la demande de correction si nécessaire.' },
   FORMAL_PHASE_NOT_OPEN: { status: 409, message: 'La phase de demande formelle est clôturée. Cette action n’est plus disponible.' },
   FORMAL_RETURN_EVIDENCE_REQUIRED: { status: 409, message: 'Le retour signé du courrier de demande formelle doit être enregistré avec son document.' },
   FORMAL_LETTER_RETURN_WORKFLOW_REQUIRED: { status: 410, message: 'Cette action est retirée. Utilisez le circuit courrier et le dépôt du retour signé.' },

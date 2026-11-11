@@ -28,6 +28,27 @@ const docs = (phaseId: number, missing: number, total = 11) =>
   Array.from({ length: total }, (_, i) => ({ id: phaseId * 100 + i, phaseId, status: i < missing ? 'missing' : 'submitted' }));
 
 describe('buildApplicantActions', () => {
+  it('M4 confirmation remains in parallel with missing pieces, but frozen and closed M4 have no writes', () => {
+    const data = rows({ phases: [phase(4, 1, 'M4')], meetings: [meeting({ phaseId: 4, meetingType: 'formal' })], formalDocuments: docs(4, 11) });
+    assert.deepEqual(buildApplicantActions(data, NOW).map(a => a.key), ['meeting_confirmation', 'formal_letter', 'formal_missing_documents']);
+    for (const status of ['submitted', 'in_signature_circuit']) {
+      assert.deepEqual(buildApplicantActions({ ...data, closures: [{ phaseId: 4, status }] }, NOW), []);
+    }
+    assert.deepEqual(buildApplicantActions({ ...data, phases: [phase(4, 1, 'M4', 'closed')] }, NOW), []);
+  });
+
+  it('ambiguous historical M4 meeting IDs never advertise a confirmation or report mutation', () => {
+    const data = rows({ phases: [phase(4, 1, 'M4')], meetings: [meeting({ phaseId: 4, meetingType: 'formal' }), meeting({ id: 13, phaseId: 4, meetingType: 'formal', status: 'held', crDocumentUrl: '/history' })] });
+    assert.equal(buildApplicantActions(data, NOW).some(a => ['meeting_confirmation', 'signed_meeting_report'].includes(a.key)), false);
+    const out = buildApplicantActions({ ...data, formalMeetingAuthorities: [{ phaseId: 4, authoritativeMeetingId: 12, coveredMeetingIds: [12, 13], reason: 'Staff selection', recovery: true }] }, NOW);
+    assert.equal(out.filter(a => a.key === 'meeting_confirmation').length, 1);
+    assert.equal(out.some(a => a.key === 'signed_meeting_report'), false);
+  });
+
+  it('actual missing M4 slots become a legitimate M5 first-submission follow-up', () => {
+    const out = buildApplicantActions(rows({ phases: [phase(4, 1, 'M4', 'closed'), phase(5, 1, 'M5')], formalDocuments: docs(4, 3, 7) }), NOW);
+    assert.deepEqual(out.map(a => [a.key, a.phaseCode, a.count]), [['formal_missing_documents', 'M5', 3]]);
+  });
   it('meeting awaiting the applicant: one action, anchor rendez-vous-<id>, dueAt = scheduledAt', () => {
     const out = buildApplicantActions(rows({ phases: [phase(3, 1, 'M3')], meetings: [meeting()] }), NOW);
     assert.deepEqual(out, [{

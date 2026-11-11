@@ -1,6 +1,6 @@
-/** SESSION1-UX-1 - the rows the applicant-actions policy reads. Exactly eight
+/** SESSION1-UX-1 - the rows the applicant-actions policy reads. Exactly ten
  *  queries in one round, whatever the number of dossiers (pinned by the DB test). */
-import { and, eq, notInArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, notInArray } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import {
   certificates,
@@ -12,8 +12,11 @@ import {
   phases,
   preliminaryEvaluationForms,
   requests,
+  auditLogs,
+  phaseClosureCircuits,
 } from '../../shared/db/schema.js';
 import { CLOSED_DOSSIER_STATUSES } from '../requests/dossier-open.js';
+import { FORMAL_MEETING_AUTHORITY_ACTION, type FormalMeetingAuthorityDecision } from '../formal-request/formal-meeting-authority.js';
 
 export interface ApplicantActionRows {
   phases: Array<{ id: number; requestId: number; requestReference: string; requestStatus: string; phaseCode: string; status: string }>;
@@ -29,6 +32,8 @@ export interface ApplicantActionRows {
   payments: Array<{ id: number; phaseId: number; status: string; invoiceFileUrl: string | null; rejectionReason: string | null }>;
   evaluations: Array<{ id: number; requestId: number; formalRequestDocumentId: number; verdict: string | null; correctionDeadline: Date | null }>;
   certificates: Array<{ id: number; requestId: number; status: string }>;
+  closures?: Array<{ phaseId: number; status: string }>;
+  formalMeetingAuthorities?: FormalMeetingAuthorityDecision[];
 }
 
 export interface ApplicantActionScope {
@@ -46,14 +51,14 @@ function scoped({ applicantId, includeClosedDossiers = false }: ApplicantActionS
   return conditions.length ? and(...conditions) : undefined;
 }
 
-/** Exactly 8 queries, whatever the number of dossiers. Open dossiers only,
+/** Exactly 10 queries, whatever the number of dossiers. Open dossiers only,
  *  unless includeClosedDossiers (Demandes cockpit, which also lists terminal
  *  dossiers and reuses these rows instead of re-reading the tables).
  *  applicantId undefined = every applicant. buildApplicantActions skips closed
  *  dossiers itself. */
 export async function loadApplicantActionRows(scope: ApplicantActionScope): Promise<ApplicantActionRows> {
   const where = scoped(scope);
-  const [phaseRows, meetingRows, formRows, formalDocumentRows, circuitRows, paymentRows, evaluationRows, certificateRows] =
+  const [phaseRows, meetingRows, formRows, formalDocumentRows, circuitRows, paymentRows, evaluationRows, certificateRows, closureRows, authorityRows] =
     await Promise.all([
       db
         .select({
@@ -145,6 +150,17 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
         .from(certificates)
         .innerJoin(requests, eq(requests.id, certificates.requestId))
         .where(where),
+      db.select({ phaseId: phaseClosureCircuits.phaseId, status: phaseClosureCircuits.status })
+        .from(phaseClosureCircuits)
+        .innerJoin(phases, eq(phases.id, phaseClosureCircuits.phaseId))
+        .innerJoin(requests, eq(requests.id, phases.requestId))
+        .where(and(where, inArray(phaseClosureCircuits.status, ['submitted', 'in_signature_circuit']))),
+      db.selectDistinctOn([phases.id], { details: auditLogs.details })
+        .from(auditLogs)
+        .innerJoin(phases, eq(phases.id, auditLogs.entityId))
+        .innerJoin(requests, eq(requests.id, phases.requestId))
+        .where(and(where, eq(auditLogs.action, FORMAL_MEETING_AUTHORITY_ACTION), eq(auditLogs.module, 'M4'), eq(phases.phaseCode, 'M4')))
+        .orderBy(phases.id, desc(auditLogs.id)),
     ]);
   return {
     phases: phaseRows,
@@ -155,5 +171,7 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
     payments: paymentRows,
     evaluations: evaluationRows,
     certificates: certificateRows,
+    closures: closureRows,
+    formalMeetingAuthorities: authorityRows.map(row => row.details as FormalMeetingAuthorityDecision),
   };
 }

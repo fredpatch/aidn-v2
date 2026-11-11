@@ -1,6 +1,6 @@
-import { eq, and, inArray } from 'drizzle-orm';
+import { eq, and, inArray, isNull } from 'drizzle-orm';
 import { canApplicantResubmit } from '@aidn/shared';
-import { db } from '../../shared/db/index.js';
+import { db, type DbTx } from '../../shared/db/index.js';
 import {
   phases,
   requests,
@@ -8,6 +8,7 @@ import {
   formalRequestDocuments,
   documentEvaluations,
   documentVersions,
+  uploadAssets,
 } from '../../shared/db/schema.js';
 import { logAudit } from '../auth/auth.service.js';
 import {
@@ -27,7 +28,9 @@ import type {
   DeepEvaluationBundle,
 } from './deep-evaluation.types.js';
 import { rejectPhasePayment, validatePhasePayment } from '../payments/payment-decisions.js';
-import { assertDossierOpen, assertEvaluationDossierOpen } from '../requests/dossier-open.js';
+import { assertDossierOpen, isDossierClosed } from '../requests/dossier-open.js';
+import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
+import { storedFileExistsIn } from '../files/stored-file.js';
 import { closureInProgress } from '../phase-closure/phase-closure.service.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
@@ -219,116 +222,118 @@ export async function setVerdict(
   actorUserId: number,
   correctionDays?: number
 ): Promise<DocumentEvaluationView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertEvaluationDossierOpen(db, evaluationId);
-  const [evalRow] = await db
-    .select()
-    .from(documentEvaluations)
-    .where(eq(documentEvaluations.id, evaluationId));
-  if (!evalRow) throw new Error('EVALUATION_NOT_FOUND');
-
-  const [formalDoc] = await db
-    .select()
-    .from(formalRequestDocuments)
-    .where(eq(formalRequestDocuments.id, evalRow.formalRequestDocumentId));
-  if (!formalDoc) throw new Error('EVALUATION_NOT_FOUND');
-
-  let correctionDeadline: Date | null = null;
-  if (verdict !== 'validated' && correctionDays) {
-    correctionDeadline = new Date();
-    correctionDeadline.setDate(correctionDeadline.getDate() + correctionDays);
-  }
-
-  const [updated] = await db
-    .update(documentEvaluations)
-    .set({
-      verdict,
-      evaluatedBy: actorUserId,
-      evaluatedAt: new Date(),
-      correctionDeadline,
-    })
-    .where(eq(documentEvaluations.id, evaluationId))
-    .returning();
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'DOCUMENT_VERDICT_SET',
-    module: 'M5',
-    entityId: evaluationId,
-    details: { verdict, slot: formalDoc.slot },
+  return db.transaction(async (tx) => {
+    const { evalRow, formalDoc } = await lockEvaluationContext(tx, evaluationId);
+    // All verdicts review a submitted document; missing slots remain pending.
+    await assertCurrentSupportingEvidence(tx, formalDoc, evalRow);
+    let correctionDeadline: Date | null = null;
+    if (verdict !== 'validated' && correctionDays) {
+      correctionDeadline = new Date();
+      correctionDeadline.setDate(correctionDeadline.getDate() + correctionDays);
+    }
+    const [updated] = await tx.update(documentEvaluations).set({
+      verdict, evaluatedBy: actorUserId, evaluatedAt: new Date(), correctionDeadline,
+    }).where(eq(documentEvaluations.id, evaluationId)).returning();
+    await logAudit({ userId: actorUserId, action: 'DOCUMENT_VERDICT_SET', module: 'M5',
+      entityId: evaluationId, details: { verdict, slot: formalDoc.slot } }, tx);
+    return toEvalView(updated, formalDoc);
   });
-
-  return toEvalView(updated, formalDoc);
 }
 
-// ── Resubmit corrected document ────────────────────────────────────────────
-/** Applicant only (route: requireApplicant). The evaluation must belong to
- *  this applicant's dossier (D6) - otherwise "not found". */
-export async function resubmitDocument(
-  evaluationId: number,
-  applicantId: number,
-  attachment: PreparedAttachment
-): Promise<DocumentEvaluationView> {
+async function evaluationContext(evaluationId: number, executor: Pick<DbTx, 'select'> = db) {
+  const [context] = await executor.select({ requestId: requests.id, applicantId: requests.applicantId,
+    m4Id: phases.id, documentId: formalRequestDocuments.id })
+    .from(documentEvaluations)
+    .innerJoin(formalRequestDocuments, eq(formalRequestDocuments.id, documentEvaluations.formalRequestDocumentId))
+    .innerJoin(phases, eq(phases.id, formalRequestDocuments.phaseId))
+    .innerJoin(requests, eq(requests.id, phases.requestId))
+    .where(and(eq(documentEvaluations.id, evaluationId), eq(phases.phaseCode, 'M4')));
+  return context;
+}
+
+export async function assertApplicantEvaluationOwnership(evaluationId: number, applicantId: number): Promise<void> {
+  const context = await evaluationContext(evaluationId);
+  if (!context || context.applicantId !== applicantId) throw new Error('EVALUATION_NOT_FOUND');
+}
+
+/** Ownership precedes state. Lock order: request -> M4 -> M5 -> slot -> evaluation -> asset. */
+async function lockEvaluationContext(tx: DbTx, evaluationId: number, applicantId?: number) {
+  const context = await evaluationContext(evaluationId, tx);
+  if (!context || (applicantId !== undefined && context.applicantId !== applicantId)) throw new Error('EVALUATION_NOT_FOUND');
+  const [request] = await tx.select().from(requests).where(eq(requests.id, context.requestId)).for('update');
+  if (!request || (applicantId !== undefined && request.applicantId !== applicantId)) throw new Error('EVALUATION_NOT_FOUND');
+  if (isDossierClosed(request.status)) throw new Error('DOSSIER_CLOSED');
+  const [m4] = await tx.select().from(phases).where(eq(phases.id, context.m4Id)).for('update');
+  if (m4.status !== 'closed') throw new Error('M4_NOT_CLOSED');
+  const [m5] = await tx.select().from(phases).where(and(eq(phases.requestId, context.requestId), eq(phases.phaseCode, 'M5'))).for('update');
+  if (!m5 || m5.status !== 'open') throw new Error('M5_NOT_OPEN');
+  const [formalDoc] = await tx.select().from(formalRequestDocuments).where(eq(formalRequestDocuments.id, context.documentId)).for('update');
+  const [evalRow] = await tx.select().from(documentEvaluations).where(eq(documentEvaluations.id, evaluationId)).for('update');
+  if (!formalDoc || !evalRow || evalRow.formalRequestDocumentId !== formalDoc.id) throw new Error('EVALUATION_NOT_FOUND');
+  return { formalDoc, evalRow, requestId: request.id };
+}
+
+async function assertCurrentSupportingEvidence(tx: DbTx, doc: typeof formalRequestDocuments.$inferSelect, evaluation: typeof documentEvaluations.$inferSelect) {
+  const expectedUrl = evaluation.resubmittedFileUrl ?? doc.fileUrl;
+  if (doc.status !== 'submitted' || !expectedUrl) throw new Error('M5_SUPPORTING_EVIDENCE_REQUIRED');
+  const current = await tx.select().from(documentVersions).where(and(
+    eq(documentVersions.ownerType, 'formal_request_document'), eq(documentVersions.ownerId, doc.id),
+    eq(documentVersions.isCurrent, true), isNull(documentVersions.trashedAt),
+  ));
+  if (current.length !== 1 || current[0].fileUrl !== expectedUrl) throw new Error('M5_SUPPORTING_EVIDENCE_REQUIRED');
+  const assets = await tx.select().from(uploadAssets).where(and(
+    eq(uploadAssets.fileUrl, expectedUrl), eq(uploadAssets.linkedOwnerType, 'formal_request_document'),
+    eq(uploadAssets.linkedOwnerId, doc.id), isNull(uploadAssets.orphanedAt),
+  )).for('update');
+  if (assets.length !== 1 || !storedFileExistsIn(UPLOADS_ROOT, assets[0].storageKey)) throw new Error('M5_SUPPORTING_EVIDENCE_REQUIRED');
+}
+
+/** First submission through M5, without reopening M4. Slot URL/date preserve
+ * the first submission; a single current document version owns corrections. */
+export async function submitMissingDocument(evaluationId: number, applicantId: number, attachment: PreparedAttachment): Promise<DocumentEvaluationView> {
+  return attachEvaluationDocument(evaluationId, applicantId, attachment, true);
+}
+
+export async function resubmitDocument(evaluationId: number, applicantId: number, attachment: PreparedAttachment): Promise<DocumentEvaluationView> {
+  return attachEvaluationDocument(evaluationId, applicantId, attachment, false);
+}
+
+async function attachEvaluationDocument(evaluationId: number, applicantId: number, attachment: PreparedAttachment, firstSubmission: boolean): Promise<DocumentEvaluationView> {
   let target: RelocationTarget | undefined;
   const { updated, formalDoc } = await db.transaction(async (tx) => {
-    // Target first: the evaluation row, then the upload asset.
-    const [evalRow] = await tx
-      .select()
-      .from(documentEvaluations)
-      .where(eq(documentEvaluations.id, evaluationId))
-      .for('update');
-    if (!evalRow) throw new Error('EVALUATION_NOT_FOUND');
-
-    const [owner] = await tx
-      .select({ formalDoc: formalRequestDocuments, applicantId: requests.applicantId })
-      .from(formalRequestDocuments)
-      .innerJoin(phases, eq(phases.id, formalRequestDocuments.phaseId))
-      .innerJoin(requests, eq(requests.id, phases.requestId))
-      .where(eq(formalRequestDocuments.id, evalRow.formalRequestDocumentId));
-    if (!owner || owner.applicantId !== applicantId) throw new Error('EVALUATION_NOT_FOUND');
-    // K7 - closed dossier: read-only (requests/dossier-open.ts).
-    await assertEvaluationDossierOpen(tx, evaluationId);
-
-    target = { ownerType: 'formal_request_document', ownerId: owner.formalDoc.id };
+    const context = await lockEvaluationContext(tx, evaluationId, applicantId);
+    const { evalRow } = context;
+    let { formalDoc } = context;
+    if (attachment.actor.kind !== 'applicant' || attachment.actor.applicantId !== applicantId) throw new Error('UPLOAD_ASSET_NOT_OWNED');
+    target = { ownerType: 'formal_request_document', ownerId: formalDoc.id };
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') {
-      return { updated: evalRow, formalDoc: owner.formalDoc };
+      if ((evalRow.resubmittedFileUrl ?? formalDoc.fileUrl) !== attachment.fileUrl) throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
+      return { updated: evalRow, formalDoc };
     }
-    if (!canApplicantResubmit(evalRow)) throw new Error('RESUBMISSION_NOT_ALLOWED');
-
-    // VERSION-CURRENT-DISCIPLINE - the corrected document supersedes the
-    // original submission for this slot, never coexists as a second current row.
-    await trashCurrentVersions(tx, 'formal_request_document', owner.formalDoc.id);
-    await tx.insert(documentVersions).values(versionValues(attachment, 'formal_request_document', owner.formalDoc.id));
+    if (firstSubmission) {
+      if (formalDoc.status !== 'missing' || formalDoc.fileUrl || evalRow.resubmittedFileUrl) throw new Error('SUPPORTING_DOCUMENT_ALREADY_SUBMITTED');
+    } else if (formalDoc.status !== 'submitted' || !formalDoc.fileUrl || !canApplicantResubmit(evalRow)) {
+      throw new Error('RESUBMISSION_NOT_ALLOWED');
+    }
+    const [asset] = await tx.select().from(uploadAssets).where(eq(uploadAssets.id, attachment.assetId));
+    if (!asset || !storedFileExistsIn(UPLOADS_ROOT, asset.storageKey)) throw new Error('UPLOAD_FILE_MISSING');
+    await trashCurrentVersions(tx, 'formal_request_document', formalDoc.id);
+    await tx.insert(documentVersions).values(versionValues(attachment, 'formal_request_document', formalDoc.id));
     await linkLockedAsset(tx, attachment.assetId, target);
-
-    const [saved] = await tx
-      .update(documentEvaluations)
-      .set({
-        resubmittedFileUrl: attachment.fileUrl,
-        resubmittedAt: new Date(),
-        verdict: null,
-        evaluatedAt: null,
-        correctionDeadline: null,
-      })
-      .where(eq(documentEvaluations.id, evaluationId))
-      .returning();
-
-    await logAudit(
-      {
-        action: 'DOCUMENT_RESUBMITTED',
-        module: 'M5',
-        entityId: evaluationId,
-        details: { slot: owner.formalDoc.slot },
-      },
-      tx
-    );
-    return { updated: saved, formalDoc: owner.formalDoc };
+    const now = new Date();
+    if (firstSubmission) {
+      [formalDoc] = await tx.update(formalRequestDocuments).set({ status: 'submitted', fileUrl: attachment.fileUrl, submittedAt: now }).where(eq(formalRequestDocuments.id, formalDoc.id)).returning();
+    }
+    const [updated] = await tx.update(documentEvaluations).set({
+      ...(firstSubmission ? {} : { resubmittedFileUrl: attachment.fileUrl, resubmittedAt: now }),
+      verdict: null, evaluatedBy: null, evaluatedAt: null, correctionDeadline: null,
+    }).where(eq(documentEvaluations.id, evaluationId)).returning();
+    await logAudit({ action: firstSubmission ? 'FORMAL_DOCUMENT_SUBMITTED' : 'DOCUMENT_RESUBMITTED', module: 'M5',
+      applicantId, requestId: context.requestId,
+      entityId: firstSubmission ? formalDoc.id : evaluationId,
+      details: { slot: formalDoc.slot, formalRequestDocumentId: formalDoc.id, firstSubmission } }, tx);
+    return { updated, formalDoc };
   });
-
-  // STORAGE-2A - synchronous, post-commit, best-effort: never affects the
-  // response above (fresh link and 'attached_here' retry both relocate).
   if (target) await relocateDossierAssetAfterCommit(attachment.assetId, target);
-
   return toEvalView(updated, formalDoc);
 }
-

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { parseFileAddress } from '@aidn/shared';
 import { db, type DbExecutor } from '../../shared/db/index.js';
 import {
@@ -98,7 +98,7 @@ export async function loadPreliminaryArtifactsForRequests(
     await executor
       .select()
       .from(phaseClosureCircuits)
-      .where(inArray(phaseClosureCircuits.requestId, requestIds)),
+      .where(and(inArray(phaseClosureCircuits.requestId, requestIds), ne(phaseClosureCircuits.status, 'cancelled'))),
     await executor
       .select({
         requestId: dossierTeams.requestId,

@@ -211,15 +211,15 @@ describe('resolveCockpitNextAction - open phase (D9)', () => {
     assert.equal(r.nextActionDescription, 'Nouvelle preuve de paiement attendue du postulant (M5).');
   });
 
-  it('step 1: missing M4 pieces → {n} pièce(s) attendue(s) du postulant', () => {
+  it('missing M4 pieces remain parallel and never replace core DN workflow', () => {
     const r = resolveCockpitNextAction(
       facts({
         phases: phases({ M3: 'closed', M4: 'open' }),
         applicantActions: [act('formal_missing_documents', 'M4', { count: 3 })],
       })
     );
-    assert.equal(r.nextActionLabel, 'En attente du postulant');
-    assert.equal(r.nextActionDescription, '3 pièce(s) attendue(s) du postulant.');
+    assert.equal(r.nextActionLabel, 'Traiter Demande formelle');
+    assert.deepEqual(r.nextActionOwner, DN);
   });
 
   it('step 1: the first action of the open phase is used, other phases are ignored', () => {
@@ -358,6 +358,18 @@ describe('resolveCockpitNextAction - open phase (D9)', () => {
 });
 
 describe('resolveCockpitNextAction - closure courrier (WORKFLOW-FOUNDATION-1B)', () => {
+  it('M4 missing pieces cannot mask DG work, meeting confirmation or held-only closure readiness', () => {
+    const base = facts({ phases: phases({ M3: 'closed', M4: 'open' }), applicantActions: [act('formal_missing_documents', 'M4', { count: 11 })] });
+    assert.equal(resolveCockpitNextAction({ ...base, openPhaseCircuitStatus: 'submitted' }).nextActionLabel, 'Impression et mise en circuit DG');
+    assert.equal(resolveCockpitNextAction({ ...base, openPhaseClosureReady: true }).nextActionLabel, 'Courrier de clôture à déposer');
+    assert.equal(resolveCockpitNextAction({ ...base, applicantActions: [...base.applicantActions, act('meeting_confirmation', 'M4')] }).nextActionDescription, 'Confirmation du rendez-vous attendue du postulant.');
+  });
+
+  it('M4 ambiguous meeting history advertises recovery rather than readiness', () => {
+    const out = resolveCockpitNextAction(facts({ phases: phases({ M4: 'open' }), formalRecoveryRequired: true, openPhaseClosureReady: true }));
+    assert.equal(out.nextActionLabel, 'Réunion formelle à réconcilier');
+    assert.deepEqual(out.nextActionOwner, DN);
+  });
   for (const code of ['M3', 'M4', 'M5'] as const) {
     it(`${code}: ready → Chef de service DN deposits; submitted → Réception; in circuit → Assistant DG waiting`, () => {
       const open = phases({ ...(code !== 'M3' && { M3: 'closed' }), ...(code === 'M5' && { M4: 'closed' }), [code]: 'open' });

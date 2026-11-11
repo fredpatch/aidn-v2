@@ -22,5 +22,6 @@ router.post(
   phaseClosureController.markInCircuit
 );
 router.post('/:id/return', authenticate, requireRole('reception', 'assistant_dg', 'SU'), phaseClosureController.recordReturn);
+router.post('/:id/cancel', authenticate, requireRole('dn_supervisor', 'SU'), phaseClosureController.cancel);
 
 export default router;

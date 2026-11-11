@@ -1,5 +1,8 @@
 import type { BundleMeeting } from '../meetings/bundle-meeting.js';
 export interface FormalDocumentView {
+  /** First actual submission, possibly supplied later in M5. */
+  originalFileUrl?: string | null;
+  originalSubmittedAt?: Date | null;
   id: number | null;
   slot: string;
   label: string;
@@ -25,6 +28,8 @@ export interface FormalLetterCircuitView {
 }
 
 export interface FormalPhaseBundle {
+  /** Ambiguous historical attempts require an explicit staff decision. */
+  meetingRecoveryRequired?: boolean;
   phase: {
     id: number;
     status: string;

@@ -54,6 +54,7 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'deep-evaluation POST /phases/:phaseId/payment/reject': 'guarded',
   'deep-evaluation PATCH /evaluations/:evaluationId/verdict': 'guarded',
   'deep-evaluation POST /evaluations/:evaluationId/resubmit': 'guarded',
+  'deep-evaluation POST /evaluations/:evaluationId/submit': 'request/M4/M5 locks; closed dossier DB matrix',
   'deep-evaluation POST /phases/:phaseId/close': 'WORKFLOW-FOUNDATION-1B retired: always 409, reads and writes nothing',
   'site-inspection POST /requests/:requestId/start-site-inspection': 'guarded',
   'site-inspection POST /phases/:phaseId/invoice': 'guarded',
@@ -86,6 +87,7 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'meetings POST /:id/confirm': 'guarded',
   'meetings POST /:id/propose-alternate': 'guarded',
   'meetings POST /:id/signed-report': 'guarded',
+  'meetings POST /:id/recover-formal-authority': 'formal guard and closed dossier DB matrix',
   'courrier-tasks POST /:taskId/confirm-printed-for-signature': 'guarded',
   'courrier-tasks POST /:taskId/return-signed': 'guarded',
   'requests POST /': 'creates a new dossier (one-active rule)',
@@ -99,6 +101,7 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'phase-closure POST /phases/:phaseId': 'guarded',
   'phase-closure POST /:id/in-circuit': 'guarded',
   'phase-closure POST /:id/return': 'guarded',
+  'phase-closure POST /:id/cancel': 'formal closure guard and closed dossier DB matrix',
   'requests POST /:id/view': 'D3b consultation record (unread per agent): viewing stays allowed on a closed dossier',
 };
 

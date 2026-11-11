@@ -1,4 +1,40 @@
-# Current task — FORMAL-V2B1
+# Current task — FORMAL-V2B2
+
+2026-11-11. User explicitly authorized the limited cancellation migration after
+the preflight stop. B2 implemented against accepted B1 `1e0bf59`: authoritative
+formal attempts and explicit recovery, held-only documentary readiness,
+nonblocking supporting checklist, safe M5 first submission/evidence verdicts,
+closure freeze/cancel/final revalidation. No B3 endpoint/UI or meeting constraint.
+
+Report with23 requested points and historical preflight:
+`docs/technical/formal-v2b2.md`; handoff:
+`exploration-cache/06-workflows/FORMAL_V2B2_POLICY.md`.
+
+Verified: API1067/1067,221 suites,zero skips; Admin529/529,Portal201/201;
+all three typechecks/builds pass, targeted ESLint and diff check pass. Disposable
+databases removed. Two approved migrations0017/0018 and matching metadata included,
+not applied to any existing development/staging/production database. No schema
+drift from generator check. One local commit only, no push/amend. Next separate
+recommendation FORMAL-V2B3; stop before implementing it.
+
+## Historical preflight stop — resolved by user approval (preserved)
+
+2026-11-11. Accepted B1 commit `1e0bf59`. Source preflight found the explicit
+Task14/migration-policy stop condition: closure has only submitted/in-signature/
+signed-returned states, one unique circuit per phase and no cancellation/recovery
+representation. Retaining an aborted attempt and creating another requires a
+schema extension. No B2 command, migration or data mutation was implemented.
+
+Concrete minimal proposal and exact sources:
+`docs/technical/formal-v2b2.md`. Proposed cancelled enum value, partial closure
+uniqueness excluding cancelled rows, and adjusted signature coherence check;
+existing audit records reason/actor/time, no new table/column required. No formal
+meeting uniqueness constraint. Await explicit authorization of this migration
+scope before implementing the interacting B2 changes. Do not start B3, push or
+amend. Documentation-only changes remain uncommitted while implementation is
+stopped; no new test/build success claim.
+
+## Previous task — FORMAL-V2B1 (accepted, preserved)
 
 2026-11-11, accepted audit baseline `b06fddc`. First bounded backend safeguards
 only: read-only anomaly inventory, retired status-only DG shortcuts, documentary

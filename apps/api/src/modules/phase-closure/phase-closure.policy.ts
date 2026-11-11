@@ -1,6 +1,8 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { missingFormalDocumentCount, type PhaseClosureReadiness } from '@aidn/shared';
+import { type PhaseClosureReadiness } from '@aidn/shared';
 import type { DbExecutor } from '../../shared/db/index.js';
+import { hasVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
+import { loadAuthoritativeFormalMeeting } from '../formal-request/formal-meeting-policy.js';
 import {loadPreliminaryArtifacts,preliminaryReadinessBlocker,type PreliminaryArtifacts} from '../preliminary-workflow/preliminary-workflow.facts.js';
 import {
   dgCircuitDocuments,
@@ -13,7 +15,8 @@ import {
 
 /** WORKFLOW-FOUNDATION-1A - business readiness of a phase: is its substantive
  *  work done, so its closure courrier may start? M3 uses the validated V2
- *  artifact sequence; M4/M5 retain their previous rules. Readiness is computed,
+ *  artifact sequence; M4 requires verified return and authoritative held meeting;
+ *  M5 retains its rules. Readiness is computed,
  *  never stored.
  *
  *  WORKFLOW-FOUNDATION-1B - the rules are pure functions of the phase's
@@ -29,6 +32,7 @@ export interface ClosurePhase {
 
 /** What the readiness rules read. Each phase uses its own fields. */
 export interface ClosureFacts {
+  formal?: FormalCoreReadinessFacts;
   preliminary?:PreliminaryArtifacts;
   /** The phase's meetings (all of them; the current one is chosen here). */
   meetings: Array<{ status: string; scheduledAt: Date }>;
@@ -46,30 +50,33 @@ export interface ClosureFacts {
   m4EvaluationVerdicts: Array<string | null>;
 }
 
-/** The current meeting: the latest (by date) that was not rescheduled. */
-function currentMeeting(list: ClosureFacts['meetings']) {
-  return list
-    .filter((meeting) => meeting.status !== 'rescheduled')
-    .sort((a, b) => b.scheduledAt.getTime() - a.scheduledAt.getTime())[0];
-}
-
-/** The current meeting is held, absent or cancelled - not still scheduled. */
-function meetingBlocker(facts: ClosureFacts): string | null {
-  const meeting = currentMeeting(facts.meetings);
-  return !meeting || meeting.status === 'scheduled' ? 'MEETING_NOT_RESOLVED' : null;
-}
-
 /** M3 - all V2 artifacts, including the final preliminary meeting held. */
 function preliminaryBlocker(facts: ClosureFacts): string | null {
   return facts.preliminary?preliminaryReadinessBlocker(facts.preliminary):'ORIENTATION_NOT_HELD';
 }
 
-/** M4 - letter circuit back (pending_review), no missing document, formal
- *  meeting resolved. */
+/** Core M4 facts, shared by commands and read projections. */
+export interface FormalCoreReadinessFacts {
+  verifiedFormalReturn: boolean;
+  authoritativeMeeting: { status: string } | null;
+  meetingBlockerCode?: string | null;
+  closureInProgress?: boolean;
+}
+
+/** Artifact authority shared by closure commands and B3 projections. Supporting
+ * slots deliberately do not participate in this policy. */
+export function formalCoreReadiness(facts: FormalCoreReadinessFacts): PhaseClosureReadiness {
+  const code = !facts.verifiedFormalReturn ? 'FORMAL_RETURN_EVIDENCE_REQUIRED'
+    : facts.meetingBlockerCode ? facts.meetingBlockerCode
+    : !facts.authoritativeMeeting ? 'FORMAL_MEETING_REQUIRED'
+    : facts.authoritativeMeeting.status !== 'held' ? 'FORMAL_MEETING_NOT_HELD'
+    : facts.closureInProgress ? 'FORMAL_CLOSURE_IN_PROGRESS'
+    : null;
+  return { ready: code === null, blockerCode: code, blockerMessage: code ? READINESS_BLOCKER_MESSAGES[code] : null };
+}
+
 function formalBlocker(facts: ClosureFacts): string | null {
-  if (facts.letterCircuitStatus !== 'pending_review') return 'LETTER_NOT_TRANSMITTED';
-  if (missingFormalDocumentCount(facts.formalDocuments) > 0) return 'DOCUMENTS_INCOMPLETE';
-  return meetingBlocker(facts);
+  return formalCoreReadiness(facts.formal ?? { verifiedFormalReturn: false, authoritativeMeeting: null }).blockerCode;
 }
 
 /** M5 - payment validated, every evaluation of the M4 documents validated
@@ -102,6 +109,11 @@ export function closureBlocker(phaseCode: string, facts: ClosureFacts): string |
 /** WORKFLOW-FOUNDATION-1B - the French wording of every readiness refusal,
  *  one place for the error responses and the read model's blocker. */
 export const READINESS_BLOCKER_MESSAGES: Record<string, string> = {
+  FORMAL_RETURN_EVIDENCE_REQUIRED: 'Le retour signé du courrier de demande formelle doit être enregistré avec son document.',
+  FORMAL_MEETING_REQUIRED: 'Une réunion formelle faisant autorité est requise.',
+  FORMAL_MEETING_NOT_HELD: 'La réunion formelle doit avoir été tenue.',
+  FORMAL_MEETING_RECOVERY_REQUIRED: 'Les tentatives de réunion formelle nécessitent une sélection explicite de la réunion faisant autorité.',
+  FORMAL_CLOSURE_IN_PROGRESS: 'Un courrier de clôture formelle est déjà en cours.',
   ORIENTATION_NOT_HELD:'La réunion d’orientation doit être tenue.',
   ORIENTATION_FINAL_REPORT_REQUIRED:'Le CR final d’orientation signé par les deux parties est requis.',
   PRE_EVALUATION_DN_RETURN_REQUIRED:'Le retour de l’annotation Directeur DN sur la pré-évaluation est requis.',
@@ -162,8 +174,10 @@ export async function loadClosureFacts(executor: DbExecutor, phase: ClosurePhase
     };
   }
   if (phase.phaseCode === 'M4') {
+    const authority = await loadAuthoritativeFormalMeeting(executor, phase.id);
     return {
       ...NO_FACTS,
+      formal: { verifiedFormalReturn: await hasVerifiedFormalReturn(executor, phase.requestId), authoritativeMeeting: authority.meeting, meetingBlockerCode: authority.blockerCode },
       meetings: await phaseMeetings(executor, phase.id),
       letterCircuitStatus: await circuitStatus(executor, phase.requestId, 'formal_request_letter'),
       formalDocuments: await executor

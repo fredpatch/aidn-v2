@@ -7,7 +7,6 @@ import {
   documentVersions,
   applicants,
   organisations,
-  phaseClosureCircuits,
   phases,
   requestViews,
   siteInspections,
@@ -50,6 +49,8 @@ import { resolveRequestActivityPresentation } from './request-activity-labels.js
 import { closureBlocker, type ClosureFacts } from '../phase-closure/phase-closure.policy.js';
 import { loadPreliminaryArtifactsForRequests } from '../preliminary-workflow/preliminary-workflow.facts.js';
 import { derivePreliminaryWorkflow } from '../preliminary-workflow/preliminary-workflow.view.js';
+import { loadVerifiedFormalReturns } from '../formal-request/formal-letter-evidence.js';
+import { resolveFormalMeetingAuthority } from '../formal-request/formal-meeting-authority.js';
 
 export type { SubmitRequestParams, RequestView } from './requests.types.js';
 export { effectiveRequestStatus } from './request-labels.js';
@@ -314,7 +315,7 @@ export function isUnread(params: {
 
 export async function listRequestCockpit(viewerUserId?: number): Promise<RequestCockpitSummary> {
   // SESSION1-UX-1 - one read per domain per cockpit request: the applicant
-  // action rows (8 queries, closed dossiers included) are the cockpit's
+  // action rows (10 queries, closed dossiers included) are the cockpit's
   // phases, DG circuits (all entity types), formal documents, evaluations,
   // meetings and payments; only the site inspections are read on top.
   const [
@@ -324,7 +325,6 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
     activityResult,
     lastActivityRows,
     viewRows,
-    closureRows,
   ] = await Promise.all([
     db
       .select({
@@ -366,17 +366,14 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
     viewerUserId === undefined
       ? Promise.resolve([] as Array<typeof requestViews.$inferSelect>)
       : db.select().from(requestViews).where(eq(requestViews.userId, viewerUserId)),
-    // WORKFLOW-FOUNDATION-1B - the closure courriers in progress (one read, always).
-    db
-      .select({ phaseId: phaseClosureCircuits.phaseId, status: phaseClosureCircuits.status })
-      .from(phaseClosureCircuits)
-      .where(inArray(phaseClosureCircuits.status, ['submitted', 'in_signature_circuit'])),
   ]);
 
   const phaseRowsByRequestId = groupBy(actionRows.phases, (phase) => phase.requestId);
-  const preliminaryFacts = await loadPreliminaryArtifactsForRequests(db,
-    actionRows.phases.filter((phase) => phase.phaseCode === 'M3').map((phase) => phase.requestId));
-  const closureStatusByPhaseId = new Map(closureRows.map((row) => [row.phaseId, row.status]));
+  const [preliminaryFacts, verifiedFormalReturns] = await Promise.all([
+    loadPreliminaryArtifactsForRequests(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M3').map((phase) => phase.requestId)),
+    loadVerifiedFormalReturns(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M4').map((phase) => phase.requestId)),
+  ]);
+  const closureStatusByPhaseId = new Map((actionRows.closures ?? []).map((row) => [row.phaseId, row.status]));
   const circuitsOfType = (entityType: string) =>
     new Map(actionRows.circuits.filter((row) => row.entityType === entityType).map((row) => [row.requestId, row]));
   const circuitByRequestId = circuitsOfType('intake_request');
@@ -385,6 +382,9 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
   const letterCircuitByRequestId = circuitsOfType('formal_request_letter');
   const declarationCircuitByRequestId = circuitsOfType('pre_evaluation');
   const meetingsByPhaseId = groupBy(actionRows.meetings, (meeting) => meeting.phaseId);
+  const authorityByPhaseId = new Map(actionRows.phases.filter(phase => phase.phaseCode === 'M4').map(phase => [phase.id,
+    resolveFormalMeetingAuthority((meetingsByPhaseId.get(phase.id) ?? []).filter(meeting => meeting.meetingType === 'formal'), actionRows.formalMeetingAuthorities?.find(decision => decision.phaseId === phase.id)),
+  ]));
   const paymentByPhaseId = new Map(actionRows.payments.map((payment) => [payment.phaseId, payment]));
   const inspectedPhaseIds = new Set(inspectionRows.map((row) => row.phaseId));
   const formByPhaseId = new Map(actionRows.forms.map((form) => [form.phaseId, form]));
@@ -396,6 +396,11 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
     const m4DocumentIds = new Set((m4 ? formalDocsByPhaseId.get(m4.id) ?? [] : []).map((document) => document.id));
     return {
       preliminary: preliminaryFacts.get(requestId),
+      formal: {
+        verifiedFormalReturn: verifiedFormalReturns.get(requestId) ?? false,
+        authoritativeMeeting: authorityByPhaseId.get(phaseId)?.meeting ?? null,
+        meetingBlockerCode: authorityByPhaseId.get(phaseId)?.blockerCode ?? null,
+      },
       meetings: meetingsByPhaseId.get(phaseId) ?? [],
       declarationFileUrl: formByPhaseId.get(phaseId)?.submittedFileUrl ?? null,
       preEvaluationCircuitStatus: declarationCircuitByRequestId.get(requestId)?.status ?? null,
@@ -526,7 +531,9 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
           ? declarationCircuitByRequestId.get(requestId)
           : undefined;
     return {
-      meetingAwaitingDn: phaseMeetings.some((meeting) => meeting.status === 'scheduled' && isAwaitingDn(meeting)),
+      meetingAwaitingDn: (open.phaseCode === 'M4' ? [authorityByPhaseId.get(row.id)?.meeting].filter(meeting => meeting !== null && meeting !== undefined) : phaseMeetings)
+        .some((meeting) => meeting.status === 'scheduled' && isAwaitingDn(meeting)),
+      formalRecoveryRequired: open.phaseCode === 'M4' && authorityByPhaseId.get(row.id)?.blockerCode === 'FORMAL_MEETING_RECOVERY_REQUIRED',
       openPhasePayment: payment ? { status: payment.status, invoiceFileUrl: payment.invoiceFileUrl } : null,
       m6VisitHeldWithoutVerdict:
         open.phaseCode === 'M6' &&

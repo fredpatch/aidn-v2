@@ -1,5 +1,16 @@
 # Current Task
 
+> **FORMAL-V2B2 delivered, 2026-11-11:** migration scope explicitly approved by
+> user after preflight. See [current task](../tasks/current-task.md) and
+> `docs/technical/formal-v2b2.md`. API1067,Admin529,Portal201 tests pass; no skips;
+> all typechecks/builds and targeted lint/diff pass. No B3 or deployment/push.
+> Earlier stop instructions below are preserved pre-approval history.
+
+> **FORMAL-V2B2 preflight stop, 2026-11-11:** closure recovery cannot be represented
+> by the current enum and one-circuit-per-phase constraint. The user explicitly
+> requires stopping if migration is needed. See `docs/technical/formal-v2b2.md`
+> and [current task](../tasks/current-task.md). No B2 business/migration edits.
+
 > **2026-11-11 FORMAL-V2B1:** active implementation record is
 > [current task](../tasks/current-task.md); report `docs/technical/formal-v2b1.md`.
 > Evidence/closed-phase safeguards only; no B2/B3, migration or frontend change.

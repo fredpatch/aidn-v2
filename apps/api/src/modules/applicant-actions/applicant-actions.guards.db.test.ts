@@ -187,7 +187,7 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
     await assert.rejects(formal.submitFormalLetter(other.request, await asset(other.applicant)), { message: 'FORMAL_PHASE_NOT_OPEN' });
   });
 
-  it('M4 closure with one missing piece → DOCUMENTS_INCOMPLETE; all 11 submitted → passes gate 2', async () => {
+  it('M4 core closure readiness stays valid with one missing supporting piece', async () => {
     const d = await dossier();
     const agent = await user();
     await slots(d.phase.M4);
@@ -204,8 +204,8 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
     for (const slot of formal.ALL_SLOTS.slice(0, 10)) {
       await formal.submitDocument(d.request, slot, await asset(d.applicant));
     }
-    // WORKFLOW-FOUNDATION-1B - readiness for the closure courrier (no direct close any more).
-    await assert.rejects((await import('../phase-closure/phase-closure.policy.js')).assertPhaseReadyForClosure((await import('../../shared/db/index.js')).db, { id: d.phase.M4, requestId: d.request, phaseCode: 'M4' }), { message: 'DOCUMENTS_INCOMPLETE' });
+    await (await import('../../shared/testing/formal-fixtures.js')).seedVerifiedFormalReturn(pool, d.request);
+    await (await import('../phase-closure/phase-closure.policy.js')).assertPhaseReadyForClosure((await import('../../shared/db/index.js')).db, { id: d.phase.M4, requestId: d.request, phaseCode: 'M4' });
 
     await formal.submitDocument(d.request, formal.ALL_SLOTS[10], await asset(d.applicant));
     await (await import('../phase-closure/phase-closure.policy.js')).assertPhaseReadyForClosure((await import('../../shared/db/index.js')).db, { id: d.phase.M4, requestId: d.request, phaseCode: 'M4' });
@@ -238,6 +238,9 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
     const d = await dossier();
     await slots(d.phase.M4);
     const doc = await slotStatus(d.phase.M4, formal.ALL_SLOTS[0]);
+    // M5 corrections follow a completed M4 and an original submission.
+    await pool.query(`UPDATE phases SET status='closed' WHERE id=$1`, [d.phase.M4]);
+    await pool.query(`UPDATE formal_request_documents SET status='submitted', file_url='/historical-original.pdf', submitted_at=now() WHERE id=$1`, [doc.id]);
     const evaluation = (await one(
       `INSERT INTO document_evaluations (formal_request_document_id, verdict) VALUES ($1, 'validated') RETURNING id`,
       [doc.id]
@@ -247,7 +250,7 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
 
     for (const verdict of ['needs_correction', 'rejected']) {
       await pool.query(`UPDATE document_evaluations SET verdict = $1 WHERE id = $2`, [verdict, evaluation]);
-      const copy = await asset(d.applicant);
+      const copy = await asset(d.applicant, true);
       const view = await deep.resubmitDocument(evaluation, d.applicant, copy);
       assert.equal(view.verdict, null, verdict);
       assert.equal(view.resubmittedFileUrl, copy.fileUrl, verdict);

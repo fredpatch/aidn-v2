@@ -4,9 +4,9 @@
   "repo": "fredpatch/aidn-v2",
   "branch": "main",
   "lastUpdated": "2026-11-11T00:00:00+01:00",
-  "currentSprint": "FORMAL-V2B1 evidence and closed-phase safeguards",
-  "currentSprintFocus": "Read-only inventory, real returned-letter evidence, shared M4 locking, atomic opening and safe historical ownership. Preserve B2/B3 boundaries.",
-  "status": "FORMAL-V2B1 verified: API1029/1029, 218 suites, zero skips; API typecheck/build, targeted ESLint and diff pass. No migrations, frontend integration or B2/B3. See docs/technical/formal-v2b1.md.",
+  "currentSprint": "FORMAL-V2B2 authoritative meeting and closure policy",
+  "currentSprintFocus": "Authoritative attempts, held-only documentary readiness, parallel checklist/M5 safety, closure freeze/recovery and final validation. Limited cancellation migration explicitly authorized.",
+  "status": "FORMAL-V2B2 verified: API1067/1067,221 suites,zero skips; Admin529/529,Portal201/201; typechecks/builds, targeted ESLint and diff pass. Approved0017/0018 migrations tested only on disposable DBs. Report docs/technical/formal-v2b2.md.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,9 +14,9 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "FORMAL-V2B1 Formal evidence and closed-phase command safeguards.",
+    "task": "FORMAL-V2B2 authoritative meeting, checklist/M5 safety and recoverable signed closure.",
     "startedAt": "2026-11-11",
-    "nextAction": "B1 verified; one dedicated local commit only, no push/amend. Next recommendation FORMAL-V2B2, not implemented in this task.",
+    "nextAction": "B2 verified; one dedicated local commit only. Next separate task FORMAL-V2B3 compact safe read model. No B3 implementation, push or amend in B2.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
       "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",
@@ -39,6 +39,12 @@
     }
   },
   "index": [
+    {
+      "path": "06-workflows/FORMAL_V2B2_POLICY.md",
+      "type": "workflow",
+      "tags": ["m4", "m5", "formal-v2b2", "authority", "closure-recovery"],
+      "summary": "Authoritative meeting, held-only nonblocking checklist policy, closure freeze/cancel/revalidation and safe later supporting evidence"
+    },
     {
       "path": "06-workflows/FORMAL_V2B1_SAFEGUARDS.md",
       "type": "workflow",

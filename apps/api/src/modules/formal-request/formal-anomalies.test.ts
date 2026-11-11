@@ -78,6 +78,50 @@ test('rescheduled meeting history does not create duplicate formal meeting findi
   assert.deepEqual(classifyFormalAnomalies(snapshot), []);
 });
 
+test('B2 exact latest authority decision accepts terminal meeting history and rejects stale coverage', () => {
+  const snapshot = healthy();
+  snapshot.meetings.push(...['no_show', 'held'].map((status, id) => ({ id: id + 1, phase_id: 1, status, confirmation_status: 'confirmed', cr_document_url: null, signed_cr_document_url: null })));
+  const details = { phaseId: 1, authoritativeMeetingId: 2, coveredMeetingIds: [1, 2], reason: 'Replacement after absence', recovery: false };
+  snapshot.authorities = [{ id: 8, entity_id: 1, request_id: 2, details }, { id: 3, entity_id: 1, request_id: 2, details: { ...details, coveredMeetingIds: [2] } }];
+  assert.deepEqual(classifyFormalAnomalies(snapshot), []);
+  snapshot.authorities.push({ id: 9, entity_id: 1, request_id: 2, details: { ...details, coveredMeetingIds: [2] } });
+  assert.ok(classifyFormalAnomalies(snapshot).some((i) => i.issueCode === 'MULTIPLE_NON_RESCHEDULED_FORMAL_MEETINGS'));
+});
+
+test('B2 authority decision cannot hide multiple active formal meetings', () => {
+  const snapshot = healthy();
+  snapshot.meetings.push(...[1, 2].map((id) => ({ id, phase_id: 1, status: 'scheduled', confirmation_status: 'awaiting_applicant', cr_document_url: null, signed_cr_document_url: null })));
+  snapshot.authorities = [{ id: 8, entity_id: 1, request_id: 2, details: { phaseId: 1, authoritativeMeetingId: 2, coveredMeetingIds: [1, 2], reason: 'Invalid selection', recovery: true } }];
+  assert.ok(classifyFormalAnomalies(snapshot).some((i) => i.issueCode === 'MULTIPLE_NON_RESCHEDULED_FORMAL_MEETINGS'));
+});
+
+test('B2 cancelled draft history and replacement closure use separate retained and current evidence', () => {
+  const snapshot = healthy();
+  const now = new Date();
+  snapshot.closures.push({ id: 50, phase_id: 1, request_id: 2, status: 'cancelled', draft_document_url: '/api/files/39', signed_document_url: null, signed_at: null });
+  snapshot.versions.push({ id: 51, owner_type: 'phase_closure_document', owner_id: 1, file_url: '/api/files/39', is_current: true, trashed_at: null, uploaded_at: now });
+  snapshot.assets.push({ id: 39, file_url: '/api/files/39', storage_key: 'cancelled.pdf', linked_owner_type: 'phase_closure_document', linked_owner_id: 1, orphaned_at: null, physically_present: true });
+  assert.deepEqual(classifyFormalAnomalies(snapshot), []);
+  snapshot.versions[0].is_current = false;
+  snapshot.versions[0].trashed_at = now;
+  snapshot.phases[0].status = 'closed';
+  snapshot.phases[0].closure_document_url = '/api/files/40';
+  snapshot.closures.push({ id: 52, phase_id: 1, request_id: 2, status: 'signed_returned', draft_document_url: '/api/files/38', signed_document_url: '/api/files/40', signed_at: now });
+  snapshot.versions.push({ id: 53, owner_type: 'phase_closure_document', owner_id: 1, file_url: '/api/files/40', is_current: true, trashed_at: null, uploaded_at: now });
+  snapshot.assets.push({ id: 40, file_url: '/api/files/40', storage_key: 'signed.pdf', linked_owner_type: 'phase_closure_document', linked_owner_id: 1, orphaned_at: null, physically_present: true });
+  assert.deepEqual(classifyFormalAnomalies(snapshot), []);
+  snapshot.versions.splice(0, 1);
+  assert.ok(classifyFormalAnomalies(snapshot).some((i) => i.issueCode === 'CLOSURE_EVIDENCE_INCONSISTENT'), 'cancelled draft must remain versioned');
+});
+
+test('B2 active replacement missing its own current evidence remains inconsistent', () => {
+  const snapshot = healthy();
+  snapshot.closures.push({ id: 50, phase_id: 1, request_id: 2, status: 'cancelled', draft_document_url: '/api/files/39', signed_document_url: null, signed_at: null }, { id: 52, phase_id: 1, request_id: 2, status: 'submitted', draft_document_url: '/api/files/40', signed_document_url: null, signed_at: null });
+  snapshot.versions.push({ id: 51, owner_type: 'phase_closure_document', owner_id: 1, file_url: '/api/files/39', is_current: true, trashed_at: null, uploaded_at: new Date() });
+  snapshot.assets.push({ id: 39, file_url: '/api/files/39', storage_key: 'cancelled.pdf', linked_owner_type: 'phase_closure_document', linked_owner_id: 1, orphaned_at: null, physically_present: true });
+  assert.ok(classifyFormalAnomalies(snapshot).some((i) => i.issueCode === 'CLOSURE_EVIDENCE_INCONSISTENT'));
+});
+
 test('inspector always rolls back its repeatable-read read-only transaction on failure', async () => {
   const statements: string[] = [];
   const client = { query: async (sql: string) => { statements.push(sql); if (sql.startsWith('SELECT')) throw new Error('injected'); return { rows: [] }; } };

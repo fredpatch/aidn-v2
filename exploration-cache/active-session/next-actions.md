@@ -1,5 +1,10 @@
 # Next Actions
 
+> **FORMAL-V2B2, 2026-11-11:** verified implementation and authorized migration
+> artifacts; one local commit only, no push/amend. Next recommendation B3 compact
+> Formal read contract, separately commissioned. Do not resume historical stops
+> or earlier push instructions. [B2 policy](../06-workflows/FORMAL_V2B2_POLICY.md).
+
 > **2026-11-11 FORMAL-V2B1:** finish verification/report and one dedicated local
 > commit, without push/amend. Next recommendation is FORMAL-V2B2, separately
 > commissioned. See [B1 safeguards](../06-workflows/FORMAL_V2B1_SAFEGUARDS.md).

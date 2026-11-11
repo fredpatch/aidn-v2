@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../shared/db/index.js';
 import { auditLogs, dgCircuitDocuments, documentVersions, requests, uploadAssets } from '../../shared/db/schema.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
@@ -11,50 +11,54 @@ import { storedFileExistsIn } from '../files/stored-file.js';
  * Ambiguous legacy/status-only records fail closed and require explicit recovery.
  */
 export async function hasVerifiedFormalReturn(executor: DbExecutor, requestId: number): Promise<boolean> {
-  const [found] = await executor.select({ circuit: dgCircuitDocuments })
-    .from(dgCircuitDocuments)
+  return (await loadVerifiedFormalReturns(executor, [requestId])).get(requestId) ?? false;
+}
+
+/** One documentary policy for commands and bulk cockpit facts. Four SQL reads
+ * for populated inputs, regardless of dossier count; filesystem checks stay local.
+ * No workflow stage or new evidence is persisted by this loader. */
+export async function loadVerifiedFormalReturns(executor: DbExecutor, requestIds: number[]): Promise<Map<number, boolean>> {
+  const result = new Map(requestIds.map(id => [id, false]));
+  if (!requestIds.length) return result;
+  const circuitRows = await executor.select({ circuit: dgCircuitDocuments }).from(dgCircuitDocuments)
     .innerJoin(requests, eq(requests.id, dgCircuitDocuments.requestId))
-    .where(and(eq(dgCircuitDocuments.requestId, requestId), eq(dgCircuitDocuments.entityType, 'formal_request_letter')));
-  const circuit = found?.circuit;
-  if (!circuit || circuit.status !== 'pending_review' || !circuit.signatureSentAt) return false;
-
+    .where(and(inArray(dgCircuitDocuments.requestId, requestIds), eq(dgCircuitDocuments.entityType, 'formal_request_letter')));
+  const ids = circuitRows.map(row => row.circuit.id);
+  if (!ids.length) return result;
   const versions = await executor.select().from(documentVersions)
-    .where(and(eq(documentVersions.ownerType, 'dg_circuit_document'), eq(documentVersions.ownerId, circuit.id)));
-  const current = versions.find((version) => version.isCurrent && !version.trashedAt);
-  if (!current) return false;
-  // A second, distinct file is necessary even when an audit claims a return.
-  // Order versions using their DB sequence/default timestamp. Signature dates
-  // come from the application clock and may precede earlier DB writes by a few
-  // milliseconds, so comparing the two clocks would reject legitimate returns.
-  const original = versions.find((version) => version.id < current.id && !version.isCurrent && version.trashedAt
-    && version.fileUrl !== current.fileUrl && version.uploadedAt <= current.uploadedAt);
-  if (!original) return false;
-
-  const assets = await executor.select().from(uploadAssets).where(and(
-    eq(uploadAssets.fileUrl, current.fileUrl), eq(uploadAssets.linkedOwnerType, 'dg_circuit_document'),
-    eq(uploadAssets.linkedOwnerId, circuit.id), isNull(uploadAssets.orphanedAt),
-  ));
-  // Ambiguous duplicate addresses cannot establish which upload was returned.
-  if (assets.length !== 1 || !storedFileExistsIn(UPLOADS_ROOT, assets[0].storageKey)) return false;
-  const asset = assets[0];
-  const originalAssets = await executor.select({ storageKey: uploadAssets.storageKey }).from(uploadAssets)
-    .where(eq(uploadAssets.fileUrl, original.fileUrl));
-  if (originalAssets.some((previous) => previous.storageKey === asset.storageKey)) return false;
-
-  const audits = await executor.select({ details: auditLogs.details,
-    sameTransaction: sql<boolean>`${auditLogs.createdAt} = ${documentVersions.uploadedAt}`,
-  }).from(auditLogs)
-    .innerJoin(documentVersions, eq(documentVersions.id, current.id))
-    .where(and(eq(auditLogs.entityId, circuit.id), eq(auditLogs.requestId, requestId),
-      eq(auditLogs.module, 'M4'), eq(auditLogs.action, 'COURRIER_SIGNED_RETURNED')));
-  return audits.some(({ details, sameTransaction }) => {
-    const proof = details as Record<string, unknown> | null;
-    if (proof?.requestId !== requestId || proof.entityType !== 'formal_request_letter') return false;
-    if ('returnedVersionId' in proof || 'returnedAssetId' in proof) {
-      return proof.returnedVersionId === current.id && proof.returnedAssetId === asset.id;
-    }
-    return sameTransaction;
-  });
+    .where(and(eq(documentVersions.ownerType, 'dg_circuit_document'), inArray(documentVersions.ownerId, ids)));
+  const addresses = [...new Set(versions.map(row => row.fileUrl))];
+  const assets = addresses.length ? await executor.select().from(uploadAssets).where(inArray(uploadAssets.fileUrl, addresses)) : [];
+  const audits = await executor.select({ entityId: auditLogs.entityId, requestId: auditLogs.requestId, details: auditLogs.details,
+    versionId: documentVersions.id, sameTransaction: sql<boolean>`${auditLogs.createdAt} = ${documentVersions.uploadedAt}`,
+  }).from(auditLogs).innerJoin(documentVersions, and(eq(documentVersions.ownerType, 'dg_circuit_document'),
+    eq(documentVersions.ownerId, auditLogs.entityId), eq(documentVersions.isCurrent, true), isNull(documentVersions.trashedAt)))
+    .where(and(inArray(auditLogs.requestId, requestIds), eq(auditLogs.module, 'M4'), eq(auditLogs.action, 'COURRIER_SIGNED_RETURNED')));
+  for (const { circuit } of circuitRows) {
+    if (circuit.status !== 'pending_review' || !circuit.signatureSentAt) continue;
+    const own = versions.filter(version => version.ownerId === circuit.id);
+    const current = own.find(version => version.isCurrent && !version.trashedAt);
+    if (!current) continue;
+    // Both dates originate in PostgreSQL. Never compare to the application clock.
+    const original = own.find(version => version.id < current.id && !version.isCurrent && version.trashedAt
+      && version.fileUrl !== current.fileUrl && version.uploadedAt <= current.uploadedAt);
+    if (!original) continue;
+    const linked = assets.filter(asset => asset.fileUrl === current.fileUrl && asset.linkedOwnerType === 'dg_circuit_document'
+      && asset.linkedOwnerId === circuit.id && !asset.orphanedAt);
+    if (linked.length !== 1 || !storedFileExistsIn(UPLOADS_ROOT, linked[0].storageKey)) continue;
+    const asset = linked[0];
+    if (assets.some(previous => previous.fileUrl === original.fileUrl && previous.storageKey === asset.storageKey)) continue;
+    const verified = audits.some(audit => {
+      if (audit.entityId !== circuit.id || audit.requestId !== circuit.requestId || audit.versionId !== current.id) return false;
+      const proof = audit.details as Record<string, unknown> | null;
+      if (proof?.requestId !== circuit.requestId || proof.entityType !== 'formal_request_letter') return false;
+      return 'returnedVersionId' in proof || 'returnedAssetId' in proof
+        ? proof.returnedVersionId === current.id && proof.returnedAssetId === asset.id
+        : audit.sameTransaction;
+    });
+    result.set(circuit.requestId, verified);
+  }
+  return result;
 }
 
 export async function assertVerifiedFormalReturn(executor: DbExecutor, requestId: number): Promise<void> {

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import {
   COURRIER_BUCKETS,
   OPERATIONAL_OWNERS,
@@ -253,7 +253,7 @@ async function loadClosureRows(closureId?: number): Promise<ClosureEntry[]> {
         eq(documentVersions.isCurrent, true)
       )
     )
-    .where(closureId === undefined ? undefined : eq(phaseClosureCircuits.id, closureId))
+    .where(and(ne(phaseClosureCircuits.status, 'cancelled'), closureId === undefined ? undefined : eq(phaseClosureCircuits.id, closureId)))
     .orderBy(desc(phaseClosureCircuits.submittedAt));
 }
 

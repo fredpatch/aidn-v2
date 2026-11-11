@@ -5,6 +5,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import { seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
 
 describe('effectiveRequestStatus (D2)', () => {
   it('terminal statuses are kept; a closed M7 completes the dossier', async () => {
@@ -256,9 +257,8 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
   it('terminal dossiers are still listed with their phases and labels (shared rows include closed dossiers)', async () => {
     const id = await dossier('rejected', { M3: 'closed', M4: 'open' });
     const item = await cockpitItem(id);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     assert.deepEqual(
-      item.phases.map((phase: any) => phase.status),
+      item.phases.map((phase: { status: string }) => phase.status),
       ['closed', 'open', 'not_started', 'not_started', 'not_started']
     );
     assert.equal(item.currentPhaseLabel, 'Demande formelle');
@@ -267,7 +267,19 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     assert.equal(item.nextActionOwner, null);
   });
 
-  it('fixed query count (no N+1) with batched M3 artifact projection', async () => {
+  it('M4 cockpit uses held authoritative meeting and returned evidence despite missing pieces', async () => {
+    const d = await seeded('in_progress', { M3: 'closed', M4: 'open' });
+    await seedVerifiedFormalReturn(pool, d.request);
+    await pool.query("INSERT INTO formal_request_documents(phase_id,slot,status) VALUES($1,'quality_manual','missing')", [d.phase.M4]);
+    const held = await one("INSERT INTO meetings(phase_id,meeting_type,dn_agent_id,scheduled_at,status,confirmation_status,confirmed_at) VALUES($1,'formal',$2,now(),'held','confirmed',now()) RETURNING id", [d.phase.M4, await agent()]);
+    assert.equal((await cockpitItem(d.request)).nextActionLabel, 'Courrier de clôture à déposer');
+    await pool.query("UPDATE meetings SET status='no_show' WHERE id=$1", [held.id]);
+    assert.notEqual((await cockpitItem(d.request)).nextActionLabel, 'Courrier de clôture à déposer');
+    await pool.query("INSERT INTO meetings(phase_id,meeting_type,dn_agent_id,scheduled_at,status,confirmation_status) VALUES($1,'formal',$2,now()+interval '100 days','scheduled','awaiting_applicant')", [d.phase.M4, await agent()]);
+    assert.equal((await cockpitItem(d.request)).nextActionLabel, 'Réunion formelle à réconcilier');
+  });
+
+  it('fixed query count (no N+1) with batched M3/formal artifact projection', async () => {
     const dbModule = await import('../../shared/db/index.js');
     const appPool = dbModule.db.$client as pg.Pool;
     const capture = async (viewerUserId?: number): Promise<string[]> => {
@@ -294,6 +306,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
         M5: 'closed',
         M6: 'open',
       });
+      await seedVerifiedFormalReturn(pool, d.request);
       await pool.query(
         `INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('intake_request', $1, 'pending_review')`,
         [d.request]
@@ -333,25 +346,26 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
       withOne.length,
       `same query count with 1 and 4 seeded dossiers (${withOne.length})`
     );
-    // Absolute count without a viewer, 26 statements (12 batched M3 artifact reads):
+    // Absolute count without a viewer, 31 statements (12 M3 +4 formal evidence reads):
     //   1  requests ⋈ organisations ⋈ applicants
-    //   8  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
-    //      formal_request_documents, dg_circuit_documents, payments, document_evaluations, certificates
+    //  10  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
+    //      formal_request_documents, dg_circuit_documents, payments, document_evaluations, certificates,
+    //      active closures and latest formal meeting authority decisions
     //   1  site_inspections
     //   2  audit_logs (activity window + last activity per request, by design)
     //   1  document_versions of the returned DN circuits (conditional; seeded above, so always issued here)
-    //   1  phase_closure_circuits in progress
     //  12  M3 artifact projection, including current circuit versions (constant for any dossier count)
+    //   4  documentary returned formal-letter proof, shared with command policy
     assert.equal(
       withFour.length,
-      26,
+      31,
       `fixed cockpit query count without a viewer (got ${withFour.length})`
     );
     // With a viewer: + request_views.
     const withViewer = await capture(await agent());
     assert.equal(
       withViewer.length,
-      27,
+      32,
       `fixed cockpit query count with a viewer (got ${withViewer.length})`
     );
 
@@ -376,8 +390,9 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
         'document_versions',
         'phase_closure_circuits',
       ]) {
+        const formalEvidenceBudget = ['dg_circuit_documents', 'document_versions'].includes(table) ? 3 : undefined;
         assert.ok(
-          readsOf(table) <=
+          readsOf(table) <= (formalEvidenceBudget ??
             ([
               'requests',
               'phases',
@@ -388,15 +403,15 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
               'document_versions',
             ].includes(table)
               ? 2
-              : 1),
+              : 1)),
           `${table} stays within its fixed primary-table read budget (got ${readsOf(table)})`
         );
       }
-      // Pre-existing, by design: activity window + last activity. A third read is caught.
+      // Activity window + last activity + authority decisions + documentary return provenance.
       assert.equal(
         readsOf('audit_logs'),
-        2,
-        `audit_logs read exactly twice (got ${readsOf('audit_logs')})`
+        4,
+        `audit_logs read exactly four times (got ${readsOf('audit_logs')})`
       );
       // Every captured statement is attributed to a known table.
       assert.ok(

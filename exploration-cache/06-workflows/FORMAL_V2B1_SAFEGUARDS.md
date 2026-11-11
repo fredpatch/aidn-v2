@@ -1,5 +1,8 @@
 # FORMAL-V2B1 — evidence and closed-phase safeguards
 
+> Subsequent [B2 policy](FORMAL_V2B2_POLICY.md) now implements the interacting
+> meeting/closure/checklist rules deferred below. This B1 page is its baseline.
+
 2026-11-11. Report and exact verification:
 [`docs/technical/formal-v2b1.md`](../../docs/technical/formal-v2b1.md).
 Accepted audit: FORMAL-V2A, baseline `b06fddc`.

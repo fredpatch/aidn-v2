@@ -1,5 +1,15 @@
 # Build and test commands
 
+## FORMAL-V2B2 policy verification (2026-11-11)
+
+Final API1067/1067,221 suites,0 skipped/failed/cancelled, serial Node24 test run
+on new migrated disposable loopback PostgreSQL; removed afterward. Admin529/529,
+Portal201/201 (both2workers); all three typechecks/builds pass. Targeted API/shared
+ESLint and diff checks pass. Migrations0017/18 approved explicitly, fresh replay
+only; snapshots validated by generator reporting no schema changes. Detailed
+commands, targeted regressions, first-run route-inventory failure and deployment
+limits: `docs/technical/formal-v2b2.md` section19. No browser replay claim.
+
 ## FORMAL-V2B1 backend safeguards (2026-11-11)
 
 Fresh final serial API suite1029/1029, 218 suites, zero skipped/failed/cancelled;

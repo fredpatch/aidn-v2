@@ -120,6 +120,20 @@
       "when": 1793947053343,
       "tag": "0016_prelim_v2a_artifacts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794387600000,
+      "tag": "0017_formal_v2b2_closure_cancelled_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794387600001,
+      "tag": "0018_formal_v2b2_closure_recovery",
+      "breakpoints": true
     }
   ]
 }

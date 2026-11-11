@@ -123,6 +123,7 @@ export async function setVerdict(req: Request, res: Response): Promise<void> {
 
 export async function resubmitDocument(req: Request, res: Response): Promise<void> {
   try {
+    await evalService.assertApplicantEvaluationOwnership(Number(req.params.evaluationId), req.applicant!.applicantId);
     const { uploadAssetId } = req.body ?? {};
     const attachment = await prepareUploadAttachment(parseUploadAssetId(uploadAssetId), actorFromRequest(req));
     const evaluation = await evalService.resubmitDocument(
@@ -131,6 +132,17 @@ export async function resubmitDocument(req: Request, res: Response): Promise<voi
       attachment
     );
     res.json(evaluation);
+  } catch (error) {
+    handleDeepEvaluationError(res, error);
+  }
+}
+
+export async function submitMissingDocument(req: Request, res: Response): Promise<void> {
+  try {
+    const evaluationId = Number(req.params.evaluationId);
+    await evalService.assertApplicantEvaluationOwnership(evaluationId, req.applicant!.applicantId);
+    const attachment = await prepareUploadAttachment(parseUploadAssetId(req.body?.uploadAssetId), actorFromRequest(req));
+    res.json(await evalService.submitMissingDocument(evaluationId, req.applicant!.applicantId, attachment));
   } catch (error) {
     handleDeepEvaluationError(res, error);
   }

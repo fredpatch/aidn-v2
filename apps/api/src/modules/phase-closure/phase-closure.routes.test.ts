@@ -79,6 +79,15 @@ describe('phase closure routes - RBAC', () => {
     }
   });
 
+  it('cancel is restricted to DN supervisors and SU and requires a reason', async () => {
+    for (const role of ['dn_agent', 'reception', 'assistant_dg']) assert.equal((await post('/12/cancel', [role])).status, 403);
+    for (const role of ['dn_supervisor', 'SU']) {
+      const response = await post('/12/cancel', [role]);
+      assert.equal(response.status, 400);
+      assert.equal(((await response.json()) as {code:string}).code, 'PHASE_CLOSURE_CANCEL_REASON_REQUIRED');
+    }
+  });
+
   it('unauthenticated: 401', async () => {
     const response = await fetch(`${baseUrl}/api/phase-closures/phases/12`);
     assert.equal(response.status, 401);

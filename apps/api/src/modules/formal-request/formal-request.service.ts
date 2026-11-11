@@ -1,4 +1,4 @@
-import { eq, and, ne, desc, inArray } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import {
   canApplicantSubmitFormalDocument,
   canApplicantSubmitLetter,
@@ -11,7 +11,6 @@ import {
   formalRequestDocuments,
   formalDocumentSlotEnum,
   documentVersions,
-  meetings,
 } from '../../shared/db/schema.js';
 import { logAudit } from '../auth/auth.service.js';
 import {
@@ -28,10 +27,11 @@ import type {
   FormalPhaseBundle,
 } from './formal-request.types.js';
 import { assertDossierOpen } from '../requests/dossier-open.js';
-import { lockFormalPhase } from './formal-phase-guard.js';
+import { assertFormalWorkflowUnfrozen, lockFormalPhase } from './formal-phase-guard.js';
 import { FORMAL_DOCUMENT_SLOT_LABELS } from '../../shared/statuses.js';
 import { toBundleMeeting, type BundleAudience } from '../meetings/bundle-meeting.js';
 import { closureInProgress } from '../phase-closure/phase-closure.service.js';
+import { loadAuthoritativeFormalMeeting } from './formal-meeting-policy.js';
 
 // ── Slot labels (French) ───────────────────────────────────────────────────
 export const SLOT_LABELS: Record<string, string> = FORMAL_DOCUMENT_SLOT_LABELS;
@@ -137,6 +137,7 @@ export async function submitFormalLetter(
     let created: typeof dgCircuitDocuments.$inferSelect | undefined;
     if (!existing) {
       if (phase.status !== 'open') throw new Error('FORMAL_PHASE_NOT_OPEN');
+      await assertFormalWorkflowUnfrozen(tx, phase.id);
       [created] = await tx.insert(dgCircuitDocuments).values({
         requestId, entityType: 'formal_request_letter', status: 'submitted',
       }).returning();
@@ -154,6 +155,7 @@ export async function submitFormalLetter(
       return existing;
     }
     if (phase.status !== 'open') throw new Error('FORMAL_PHASE_NOT_OPEN');
+    await assertFormalWorkflowUnfrozen(tx, phase.id);
     if (!canApplicantSubmitLetter(phase, existing ?? null)) throw new Error('LETTER_ALREADY_SUBMITTED');
 
     if (!created) throw new Error('LETTER_ALREADY_SUBMITTED');
@@ -233,6 +235,7 @@ export async function submitDocument(
       return { doc: { ...slotRow, fileUrl: null }, updated: slotRow };
     }
     if (phase.status !== 'open') throw new Error('FORMAL_PHASE_NOT_OPEN');
+    await assertFormalWorkflowUnfrozen(tx, phase.id);
     if (!canApplicantSubmitFormalDocument(phase, slotRow)) throw new Error('DOCUMENT_ALREADY_SUBMITTED');
 
     await tx.insert(documentVersions).values(versionValues(attachment, 'formal_request_document', slotRow.id));
@@ -335,13 +338,15 @@ export async function getBundleForRequest(
   const documents: FormalDocumentView[] = ALL_SLOTS.map((slot) => {
     const found = docs.find((d) => d.slot === slot);
     const versions = found ? (versionsByOwnerId.get(found.id) ?? []) : [];
-    const currentVersion = versions.find((version) => version.isCurrent) ?? null;
+    const currentVersion = versions.find((version) => version.isCurrent && !version.trashedAt) ?? null;
     return {
       id: found?.id ?? null,
       slot,
       label: SLOT_LABELS[slot] ?? slot,
       status: found?.status ?? 'missing',
-      fileUrl: found?.fileUrl ?? null,
+      fileUrl: currentVersion?.fileUrl ?? found?.fileUrl ?? null,
+      originalFileUrl: found?.fileUrl ?? null,
+      originalSubmittedAt: found?.submittedAt ?? null,
       submittedAt: found?.submittedAt ?? null,
       currentVersionUploadedAt: currentVersion?.uploadedAt ?? found?.submittedAt ?? null,
       versionCount: versions.length,
@@ -351,11 +356,8 @@ export async function getBundleForRequest(
 
   const completionRate = documents.filter((d) => d.status === 'submitted').length;
 
-  const [meetingRow] = await db
-    .select()
-    .from(meetings)
-    .where(and(eq(meetings.phaseId, phase.id), ne(meetings.status, 'rescheduled')))
-    .orderBy(desc(meetings.scheduledAt));
+  const authority = await loadAuthoritativeFormalMeeting(db, phase.id);
+  const meetingRow = authority.meeting;
 
   return {
     phase: {
@@ -368,6 +370,7 @@ export async function getBundleForRequest(
     },
     letterCircuit: circuit ? { ...toCircuitView(circuit, letterVersionRows), compatibilityRecoveryRequired } : null,
     documents,
+    meetingRecoveryRequired: !!authority.blockerCode,
     // SESSION1-MEET-1 - negotiation part depends on who reads the bundle.
     meeting: meetingRow ? await toBundleMeeting(meetingRow, requestId, audience) : null,
     completionRate,

@@ -270,6 +270,149 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
     return { status: response.status, json };
   }
 
+  it('B2 cancellation preserves the draft and allows a new attempt while stale return refuses', async () => {
+    const d = await dossier(['M4']);
+    await prepareM4(d, { missingSlot: true });
+    const draft = await asset(d.actor, true);
+    const first = await closure.startPhaseClosure(d.phase.M4, d.actor, draft);
+    assert.equal((await closure.startPhaseClosure(d.phase.M4, d.actor, draft)).id, first.id);
+    await assert.rejects(closure.startPhaseClosure(d.phase.M4, d.actor, await asset(d.actor)), { message: 'FORMAL_CLOSURE_IN_PROGRESS' });
+    await closure.markPhaseClosureInCircuit(first.id, d.actor);
+    const cancelled = await closure.cancelPhaseClosure(first.id, d.actor, 'Erreur dans le courrier');
+    assert.equal(cancelled.status, 'cancelled');
+    assert.ok(cancelled.signatureSentAt);
+    assert.equal((await closure.cancelPhaseClosure(first.id, d.actor, 'Nouvel appel')).id, first.id);
+    assert.equal(await closure.closureInProgress(d.phase.M4), false);
+    const state = await closure.getPhaseClosureState(d.phase.M4);
+    assert.equal(state.closure, null);
+    assert.equal(state.history[0].id, first.id);
+    assert.equal((await http('GET', `/api/files/${draft.assetId}`, { userId: d.actor, roles: ['dn_supervisor'] })).status, 200);
+    assert.equal((await http('GET', `/api/files/${draft.assetId}`, { userId: d.actor, roles: ['s5_agent'] })).status, 404);
+    const tasks = await http('GET', '/api/courrier-tasks', { userId: d.actor, roles: ['reception'] });
+    assert.equal(tasks.status, 200);
+    assert.ok(!tasks.json?.items.some((item: { id: string }) => item.id === `phase_closure:${first.id}`));
+    await assert.rejects(closure.recordPhaseClosureReturn(first.id, d.actor, await asset(d.actor)), { message: 'PHASE_CLOSURE_CANCELLED' });
+    const next = await closure.startPhaseClosure(d.phase.M4, d.actor, await asset(d.actor));
+    assert.notEqual(next.id, first.id);
+    assert.equal((await one(`SELECT count(*)::int AS n FROM audit_logs WHERE request_id=$1 AND action='FORMAL_CLOSURE_CANCELLED'`, [d.request])).n, 1);
+    assert.equal((await phaseRow(d.phase.M4)).status, 'open');
+    assert.equal((await one(`SELECT count(*)::int AS n FROM document_versions WHERE owner_type='phase_closure_document' AND owner_id=$1`, [d.phase.M4])).n, 2);
+    await closure.markPhaseClosureInCircuit(next.id, d.actor);
+    await closure.recordPhaseClosureReturn(next.id, d.actor, await asset(d.actor));
+    await assert.rejects(closure.cancelPhaseClosure(next.id, d.actor, 'Trop tard'), { message: 'PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED' });
+  });
+
+  it('B2 final return revalidates held outcome before asset linking and success audit', async () => {
+    for (const invalid of ['no_show', 'file_cancelled', 'scheduled']) {
+      const d = await dossier(['M4']);
+      await prepareM4(d, { missingSlot: true });
+      const first = await closure.startPhaseClosure(d.phase.M4, d.actor, await asset(d.actor));
+      await closure.markPhaseClosureInCircuit(first.id, d.actor);
+      await pool.query(`UPDATE meetings SET status=$1 WHERE phase_id=$2`, [invalid, d.phase.M4]);
+      const signed = await asset(d.actor);
+      await assert.rejects(closure.recordPhaseClosureReturn(first.id, d.actor, signed), { message: 'FORMAL_MEETING_NOT_HELD' });
+      assert.equal((await phaseRow(d.phase.M4)).status, 'open');
+      assert.equal((await closureRows(d.phase.M4))[0].status, 'in_signature_circuit');
+      assert.equal((await one(`SELECT linked_owner_id FROM upload_assets WHERE id=$1`, [signed.assetId])).linked_owner_id, null);
+      assert.equal((await one(`SELECT count(*)::int AS n FROM audit_logs WHERE request_id=$1 AND action='PHASE_CLOSURE_RETURNED'`, [d.request])).n, 0);
+    }
+  });
+
+  it('B2 final return refuses lost formal evidence without committing completion', async () => {
+    const d = await dossier(['M4']);
+    await prepareM4(d);
+    const first = await closure.startPhaseClosure(d.phase.M4, d.actor, await asset(d.actor));
+    await closure.markPhaseClosureInCircuit(first.id, d.actor);
+    await pool.query(`UPDATE dg_circuit_documents SET status='in_signature_circuit' WHERE request_id=$1 AND entity_type='formal_request_letter'`, [d.request]);
+    const signed = await asset(d.actor);
+    await assert.rejects(closure.recordPhaseClosureReturn(first.id, d.actor, signed), { message: 'FORMAL_RETURN_EVIDENCE_REQUIRED' });
+    assert.equal((await phaseRow(d.phase.M4)).status, 'open');
+    assert.equal((await closureRows(d.phase.M4))[0].status, 'in_signature_circuit');
+    assert.equal((await one(`SELECT linked_owner_id FROM upload_assets WHERE id=$1`, [signed.assetId])).linked_owner_id, null);
+  });
+
+  it('B2 deposited closure freezes every substantive M4 command without asset, history or audit changes', async () => {
+    const d = await dossier(['M4']);
+    await prepareM4(d, { missingSlot: true });
+    const [meetingsService, negotiation, signedReports] = await Promise.all([
+      import('../meetings/meetings.service.js'),
+      import('../meetings/meeting-negotiation.service.js'),
+      import('../meetings/meeting-signed-report.service.js'),
+    ]);
+    const meetingId = (await one(`SELECT id FROM meetings WHERE phase_id=$1`, [d.phase.M4])).id;
+    const applicantId = (await one(`SELECT applicant_id FROM requests WHERE id=$1`, [d.request])).applicant_id;
+    const report = await asset(d.actor);
+    const applicantUpload = await asset(d.actor);
+    await pool.query(`UPDATE upload_assets SET uploaded_by_user_id=NULL,uploaded_by_applicant_id=$1,uploaded_from_app='portal' WHERE id=$2`, [applicantId, applicantUpload.assetId]);
+    const applicantAttachment: PreparedAttachment = { ...applicantUpload, uploadedByUserId: null, actor: { kind: 'applicant', applicantId } };
+    await closure.startPhaseClosure(d.phase.M4, d.actor, await asset(d.actor));
+    const snapshot = () => one(`SELECT
+      (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM meetings m WHERE phase_id=$1) AS meetings,
+      (SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM formal_request_documents s WHERE phase_id=$1) AS slots,
+      (SELECT jsonb_agg(to_jsonb(c) ORDER BY id) FROM dg_circuit_documents c WHERE request_id=$2) AS circuits,
+      (SELECT jsonb_agg(to_jsonb(c) ORDER BY id) FROM phase_closure_circuits c WHERE phase_id=$1) AS closures,
+      (SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM phases p WHERE id=$1) AS phase,
+      (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM upload_assets a WHERE id=ANY($3)) AS assets,
+      (SELECT count(*) FROM document_versions) AS versions,
+      (SELECT count(*) FROM audit_logs) AS audits,
+      (SELECT count(*) FROM meeting_negotiation_events) AS negotiations`, [d.phase.M4, d.request, [report.assetId, applicantUpload.assetId]]);
+    const before = await snapshot();
+    const future = new Date(Date.now() + 10 * 86400000).toISOString();
+    const commands: Array<[string, () => Promise<unknown>]> = [
+      ['schedule', () => meetingsService.scheduleMeeting({ phaseId: d.phase.M4, meetingType: 'formal', actorUserId: d.actor, dnAgentId: d.actor, scheduledAt: future })],
+      ['replan', () => meetingsService.rescheduleMeeting(meetingId, d.actor, future)],
+      ['outcome', () => meetingsService.markMeetingStatus(meetingId, d.actor, 'no_show')],
+      ['confirm', () => negotiation.confirmMeeting(meetingId, applicantId)],
+      ['counter-propose', () => negotiation.proposeAlternate(meetingId, applicantId, { scheduledAt: future, remark: 'Autre date' })],
+      ['accept alternate', () => negotiation.acceptAlternate(meetingId, d.actor)],
+      ['refuse alternate', () => negotiation.refuseAlternate(meetingId, d.actor, 'Indisponible')],
+      ['offline confirmation', () => negotiation.confirmOnBehalf(meetingId, d.actor, 'Confirmation par téléphone')],
+      ['DN report', () => meetingsService.attachMeetingReport(meetingId, d.actor, report)],
+      ['signed report', () => signedReports.submitSignedMeetingReport(meetingId, applicantId, applicantAttachment)],
+      ['supporting submission', () => formal.submitDocument(d.request, SLOTS[0], applicantAttachment)],
+      ['formal letter new asset', () => formal.submitFormalLetter(d.request, applicantAttachment)],
+    ];
+    for (const [name, command] of commands) {
+      await assert.rejects(command, { message: 'FORMAL_WORKFLOW_FROZEN' }, name);
+      assert.deepEqual(await snapshot(), before, name);
+    }
+  });
+
+  it('B2 concurrent cancellation and signed return commit exactly one coherent outcome', async () => {
+    for (const returnFirst of [false, true]) {
+      const d = await dossier(['M4']);
+      await prepareM4(d, { missingSlot: true });
+      const draft = await asset(d.actor);
+      const first = await closure.startPhaseClosure(d.phase.M4, d.actor, draft);
+      await closure.markPhaseClosureInCircuit(first.id, d.actor);
+      const signed = await asset(d.actor);
+      const cancel = () => closure.cancelPhaseClosure(first.id, d.actor, 'Correction nécessaire');
+      const complete = () => closure.recordPhaseClosureReturn(first.id, d.actor, signed);
+      const outcomes = await Promise.allSettled(returnFirst ? [complete(), cancel()] : [cancel(), complete()]);
+      assert.equal(outcomes.filter((o) => o.status === 'fulfilled').length, 1);
+      const loser = outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult;
+      const circuit = (await closureRows(d.phase.M4))[0];
+      const phase = await phaseRow(d.phase.M4);
+      const assetLink = await one(`SELECT linked_owner_id FROM upload_assets WHERE id=$1`, [signed.assetId]);
+      const audits = await one(`SELECT count(*) FILTER (WHERE action='FORMAL_CLOSURE_CANCELLED')::int AS cancelled,count(*) FILTER (WHERE action='PHASE_CLOSURE_RETURNED')::int AS returned FROM audit_logs WHERE request_id=$1`, [d.request]);
+      if (circuit.status === 'cancelled') {
+        assert.equal(loser.reason.message, 'PHASE_CLOSURE_CANCELLED');
+        assert.equal(phase.status, 'open');
+        assert.equal(circuit.signed_document_url, null);
+        assert.equal(assetLink.linked_owner_id, null);
+        assert.deepEqual(audits, { cancelled: 1, returned: 0 });
+      } else {
+        assert.equal(circuit.status, 'signed_returned');
+        assert.equal(loser.reason.message, 'PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED');
+        assert.equal(phase.status, 'closed');
+        assert.equal(circuit.signed_document_url, signed.fileUrl);
+        assert.equal(assetLink.linked_owner_id, d.phase.M4);
+        assert.deepEqual(audits, { cancelled: 0, returned: 1 });
+      }
+      assert.equal((await one(`SELECT count(*)::int AS n FROM document_versions WHERE owner_type='phase_closure_document' AND owner_id=$1 AND file_url=$2`, [d.phase.M4, draft.fileUrl])).n, 1);
+    }
+  });
+
   /** M3, M4 and M5 all business-ready (M5 evaluations of the M4 documents validated). */
   async function readyM3M4M5() {
     const d = await dossier(['M3', 'M4', 'M5']);
@@ -518,12 +661,12 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
       }
     });
 
-    it('M4: letter transmitted, no missing document, formal meeting resolved', async () => {
+    it('M4: verified return and authoritative held meeting, checklist nonblocking', async () => {
       const cases: Array<[Parameters<typeof prepareM4>[1], string | null]> = [
-        [{ letter: null }, 'LETTER_NOT_TRANSMITTED'],
-        [{ letter: 'signed' }, 'LETTER_NOT_TRANSMITTED'],
-        [{ missingSlot: true }, 'DOCUMENTS_INCOMPLETE'],
-        [{ meeting: 'scheduled' }, 'MEETING_NOT_RESOLVED'],
+        [{ letter: null }, 'FORMAL_RETURN_EVIDENCE_REQUIRED'],
+        [{ letter: 'signed' }, 'FORMAL_RETURN_EVIDENCE_REQUIRED'],
+        [{ missingSlot: true }, null],
+        [{ meeting: 'scheduled' }, 'FORMAL_MEETING_NOT_HELD'],
         [{}, null],
       ];
       for (const [options, error] of cases) {
@@ -578,19 +721,20 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
   describe('WORKFLOW-FOUNDATION-1B - read model', () => {
     it('readiness comes from the policy: blocker wording while not ready, then the courrier replaces it', async () => {
       const d = await dossier(['M4']);
-      await prepareM4(d, { missingSlot: true });
+      await prepareM4(d, { meeting: 'scheduled' });
       const blocked = await closure.getPhaseClosureState(d.phase.M4);
       assert.deepEqual(blocked, {
         phaseId: d.phase.M4,
         phaseStatus: 'open',
         closure: null,
+        history: [],
         readiness: {
           ready: false,
-          blockerCode: 'DOCUMENTS_INCOMPLETE',
-          blockerMessage: 'Les 11 documents doivent tous être soumis avant de clôturer la phase.',
+          blockerCode: 'FORMAL_MEETING_NOT_HELD',
+          blockerMessage: 'La réunion formelle doit avoir été tenue.',
         },
       });
-      await pool.query(`UPDATE formal_request_documents SET status = 'submitted' WHERE phase_id = $1`, [d.phase.M4]);
+      await pool.query(`UPDATE meetings SET status = 'held' WHERE phase_id = $1`, [d.phase.M4]);
       assert.deepEqual((await closure.getPhaseClosureState(d.phase.M4)).readiness, { ready: true, blockerCode: null, blockerMessage: null });
       await closure.startPhaseClosure(d.phase.M4, d.actor, await asset(d.actor));
       const deposited = await closure.getPhaseClosureState(d.phase.M4);

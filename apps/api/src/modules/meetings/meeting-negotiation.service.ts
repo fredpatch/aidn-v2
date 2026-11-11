@@ -10,6 +10,7 @@
 import { eq } from 'drizzle-orm';
 import { db, type DbTx } from '../../shared/db/index.js';
 import { meetings } from '../../shared/db/schema.js';
+import { recordFormalMeetingAuthority } from '../formal-request/formal-meeting-policy.js';
 import { logAudit } from '../auth/auth.service.js';
 import { isAwaitingApplicant, isAwaitingDn } from './meeting-confirmation.js';
 import { appendNegotiationEvent } from './meeting-negotiation.events.js';
@@ -142,6 +143,7 @@ export async function acceptAlternate(
     });
     // Superseded row: frozen as it was (awaiting_dn + the accepted proposal).
     await tx.update(meetings).set({ status: 'rescheduled' }).where(eq(meetings.id, meetingId));
+    if (meeting.meetingType === 'formal') await recordFormalMeetingAuthority(tx, meeting.phaseId, replacement.id, actorUserId, 'alternate_accepted');
 
     await appendNegotiationEvent(tx, {
       meetingId,

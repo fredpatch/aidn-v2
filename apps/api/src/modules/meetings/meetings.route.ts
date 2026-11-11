@@ -10,6 +10,8 @@ import * as meetingsController from './meetings.controller.js';
 
 const router = Router();
 
+router.post('/:id/recover-formal-authority', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), meetingsController.recoverFormalAuthority);
+
 // Scheduling and status changes: dn_agent/dn_supervisor only (per Sprint 2
 // decision - reception/assistant_dg's role stays scoped to the M1 parapheur).
 router.post(

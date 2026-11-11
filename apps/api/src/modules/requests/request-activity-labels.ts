@@ -51,6 +51,8 @@ export const ACTIVITY_LABELS: Record<string, RequestActivityPresentation> = {
   FORMAL_LETTER_SIGNED: { title: 'Lettre formelle signée', tone: 'success' },
   FORMAL_LETTER_TRANSMITTED: { title: 'Lettre formelle transmise', tone: 'success' },
   FORMAL_DOCUMENT_SUBMITTED: { title: 'Document de la demande formelle déposé', tone: 'info' },
+  FORMAL_MEETING_AUTHORITY_SELECTED: { title: 'Réunion formelle de référence définie', tone: 'info' },
+  FORMAL_CLOSURE_CANCELLED: { title: 'Tentative de clôture formelle annulée', tone: 'warning' },
   PRELIMINARY_EVALUATION_MADE_AVAILABLE: {
     title: 'Formulaire de pré-évaluation mis à disposition',
     tone: 'info',

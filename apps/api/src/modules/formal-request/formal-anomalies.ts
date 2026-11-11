@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { formalDocumentSlotEnum } from '../../shared/db/schema.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
+import { resolveFormalMeetingAuthority, type FormalMeetingAuthorityDecision } from './formal-meeting-authority.js';
 
 type Phase = { id: number; request_id: number; status: string; closure_document_url: string | null };
 type Slot = { id: number; phase_id: number; slot: string; status: string };
@@ -16,6 +17,8 @@ export interface FormalInventorySnapshot {
   phases: Phase[]; slots: Slot[]; meetings: Meeting[]; circuits: Circuit[];
   closures: Closure[]; versions: Version[]; assets: Asset[];
   returns: { entity_id: number; request_id: number; version_id: number; same_transaction: boolean; details: Record<string, unknown> | null }[];
+  /** Optional for older/offline snapshots; omission fails closed for ambiguity. */
+  authorities?: { id: number; entity_id: number; request_id: number; details: FormalMeetingAuthorityDecision | null }[];
 }
 
 export interface FormalAnomaly {
@@ -36,8 +39,11 @@ export function classifyFormalAnomalies(snapshot: FormalInventorySnapshot): Form
     const slots = snapshot.slots.filter((s) => s.phase_id === phase.id);
     const missing = formalDocumentSlotEnum.enumValues.filter((expected) => !slots.some((s) => s.slot === expected));
     if (missing.length) add('MISSING_FIXED_SLOT_ROWS', 'P2', { slots: slots.map((s) => s.id) }, `Missing fixed slots: ${missing.join(', ')}.`);
-    const meetings = snapshot.meetings.filter((m) => m.phase_id === phase.id && m.status !== 'rescheduled');
-    if (meetings.length > 1) add('MULTIPLE_NON_RESCHEDULED_FORMAL_MEETINGS', 'P1', { meetings: meetings.map((m) => m.id) }, 'More than one non-rescheduled formal meeting; reconcile manually before any future constraint.');
+    const meetingHistory = snapshot.meetings.filter((m) => m.phase_id === phase.id);
+    const meetings = meetingHistory.filter((m) => m.status !== 'rescheduled');
+    const decision = snapshot.authorities?.filter((a) => a.entity_id === phase.id && a.request_id === phase.request_id).sort((a, b) => b.id - a.id)[0]?.details;
+    const authority = resolveFormalMeetingAuthority(meetingHistory.map((m) => ({ ...m, phaseId: m.phase_id, meetingType: 'formal' })), decision);
+    if (authority.blockerCode) add('MULTIPLE_NON_RESCHEDULED_FORMAL_MEETINGS', 'P1', { meetings: meetings.map((m) => m.id) }, 'Formal meeting history lacks an exact authoritative decision or retains competing active attempts; reconcile explicitly before progression.');
     const circuits = snapshot.circuits.filter((c) => c.request_id === phase.request_id);
     for (const circuit of circuits) {
       const versions = current('dg_circuit_document', circuit.id);
@@ -67,8 +73,15 @@ export function classifyFormalAnomalies(snapshot: FormalInventorySnapshot): Form
       }
     }
     const closures = snapshot.closures.filter((c) => c.phase_id === phase.id);
-    let closureInvalid = phase.status === 'closed' && closures.length !== 1;
-    for (const closure of closures) {
+    const activeClosures = closures.filter((c) => c.status !== 'cancelled');
+    let closureInvalid = activeClosures.length > 1 || (phase.status === 'closed' && activeClosures.length !== 1);
+    for (const closure of closures.filter((c) => c.status === 'cancelled')) {
+      // A cancelled draft can remain current until replacement deposit. Once
+      // replaced it is retained history, not the replacement's current evidence.
+      const retained = snapshot.versions.filter((v) => v.owner_type === 'phase_closure_document' && v.owner_id === phase.id && v.file_url === closure.draft_document_url);
+      if (closure.request_id !== phase.request_id || closure.signed_at || closure.signed_document_url || !retained.length || !retained.some(linked)) closureInvalid = true;
+    }
+    for (const closure of activeClosures) {
       const versions = current('phase_closure_document', phase.id);
       const returned = closure.status === 'signed_returned';
       const expected = returned ? closure.signed_document_url : closure.draft_document_url;
@@ -79,7 +92,7 @@ export function classifyFormalAnomalies(snapshot: FormalInventorySnapshot): Form
       const writableMeetings = meetings.filter((m) => m.status === 'scheduled' || (m.status === 'held' && (!m.cr_document_url || !m.signed_cr_document_url)));
       const writableSlots = slots.filter((s) => s.status === 'missing');
       const writableCircuits = circuits.filter((c) => c.status !== 'pending_review');
-      const writableClosures = closures.filter((c) => c.status !== 'signed_returned');
+      const writableClosures = activeClosures.filter((c) => c.status !== 'signed_returned');
       if (writableMeetings.length || writableSlots.length || writableCircuits.length || writableClosures.length) add('CLOSED_M4_WRITABLE_LOOKING_ARTIFACTS', 'P2', { slots: writableSlots.map((s) => s.id), meetings: writableMeetings.map((m) => m.id), circuits: writableCircuits.map((c) => c.id), closures: writableClosures.map((c) => c.id) }, 'Closed M4 retains unfinished or attachable-looking artifacts. This is a review signal, not permission to mutate; optional reports and later M5 corrections may be legitimate.');
     }
   }
@@ -103,7 +116,8 @@ export async function inspectFormalAnomalies(client: InventoryClient, fileExists
     const versions = await read<Version>(`SELECT id, owner_type, owner_id, file_url, is_current, trashed_at, uploaded_at FROM document_versions WHERE owner_type IN ('dg_circuit_document', 'formal_request_document', 'phase_closure_document')`);
     const assets = await read<Asset>(`SELECT id, file_url, storage_key, linked_owner_type, linked_owner_id, orphaned_at FROM upload_assets WHERE linked_owner_type IN ('dg_circuit_document', 'formal_request_document', 'phase_closure_document') OR file_url IN (SELECT file_url FROM document_versions WHERE owner_type IN ('dg_circuit_document', 'formal_request_document', 'phase_closure_document')) OR id IN (SELECT substring(file_url from '^/api/files/([0-9]+)$')::integer FROM document_versions WHERE owner_type IN ('dg_circuit_document', 'formal_request_document', 'phase_closure_document'))`);
     const returns = await read<FormalInventorySnapshot['returns'][number]>(`SELECT a.entity_id, a.request_id, v.id AS version_id, a.created_at = v.uploaded_at AS same_transaction, a.details FROM audit_logs a JOIN document_versions v ON v.owner_type = 'dg_circuit_document' AND v.owner_id = a.entity_id AND v.is_current AND v.trashed_at IS NULL WHERE a.action = 'COURRIER_SIGNED_RETURNED' AND a.module = 'M4' AND a.details->>'entityType' = 'formal_request_letter'`);
-    return classifyFormalAnomalies({ phases, slots, meetings, circuits, closures, versions, assets: assets.map((a) => ({ ...a, physically_present: fileExists(a.storage_key) })), returns });
+    const authorities = await read<NonNullable<FormalInventorySnapshot['authorities']>[number]>(`SELECT DISTINCT ON (a.entity_id) a.id, a.entity_id, a.request_id, a.details FROM audit_logs a JOIN phases p ON p.id = a.entity_id WHERE a.action = 'FORMAL_MEETING_AUTHORITY_SELECTED' AND a.module = 'M4' AND p.phase_code = 'M4' ORDER BY a.entity_id, a.id DESC`);
+    return classifyFormalAnomalies({ phases, slots, meetings, circuits, closures, versions, assets: assets.map((a) => ({ ...a, physically_present: fileExists(a.storage_key) })), returns, authorities });
   } finally {
     await client.query('ROLLBACK');
   }

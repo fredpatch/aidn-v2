@@ -44,6 +44,8 @@ export interface CockpitFacts {
   openPhaseClosureStatus: string | null;
   /** No closure courrier yet and the readiness policy accepts one. */
   openPhaseClosureReady: boolean;
+  /** Ambiguous historical formal meetings require an explicit staff decision. */
+  formalRecoveryRequired?: boolean;
 }
 
 export interface CockpitNextAction {
@@ -239,6 +241,10 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
     );
   }
 
+  if (open.phaseCode === 'M4' && facts.formalRecoveryRequired) {
+    return result('Réunion formelle à réconcilier', 'La DN doit sélectionner explicitement la tentative faisant autorité dans l’historique.', href, 'warning', 'action_required', OWNERS.dn);
+  }
+
   // 0. DN work pending in parallel: the DN never reads « en attente » while it has something to do.
   if (open.phaseCode === 'M3' && facts.preliminaryWorkflow?.workflowStage !== 'closure') {
     const next = facts.preliminaryWorkflow?.nextAction;
@@ -268,7 +274,7 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
 
   // 1. Applicant expected (the shared policy). The signed meeting report never blocks (MEET-2).
   const awaited = facts.applicantActions.find(
-    (action) => action.phaseCode === open.phaseCode && action.key !== 'signed_meeting_report'
+    (action) => action.phaseCode === open.phaseCode && action.key !== 'signed_meeting_report' && !(open.phaseCode === 'M4' && action.key === 'formal_missing_documents')
   );
   if (awaited) {
     return result('En attente du postulant', awaitedFromApplicant(awaited), href, 'warning', 'waiting', OWNERS.applicant);

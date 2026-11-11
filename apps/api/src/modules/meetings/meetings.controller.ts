@@ -149,6 +149,17 @@ const proposeAlternateBody = z
   .strict();
 const refuseBody = z.object({ reason: text }).strict();
 const onBehalfBody = z.object({ note: text }).strict();
+const recoveryBody = z.object({ reason: text }).strict();
+
+export async function recoverFormalAuthority(req: Request, res: Response): Promise<void> {
+  try {
+    const body = parseBody(recoveryBody, req, res, 'Le motif de la reprise est obligatoire.');
+    if (!body) return;
+    res.json(await meetingsService.recoverFormalMeetingAuthority(Number(req.params.id), req.user!.userId, body.reason));
+  } catch (error) {
+    handleMeetingsError(res, error);
+  }
+}
 
 // SESSION1-MEET-2 - the applicant names only the uploaded file; the meeting is
 // the URL, the applicant the token.

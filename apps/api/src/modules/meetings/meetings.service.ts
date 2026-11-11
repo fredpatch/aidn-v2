@@ -15,6 +15,7 @@ import {
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
 import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
+import { loadAuthoritativeFormalMeeting, recordFormalMeetingAuthority } from '../formal-request/formal-meeting-policy.js';
 import { logAudit } from '../auth/auth.service.js';
 import { logoDataUri, renderHtmlToPdf } from '../../shared/pdf/html-pdf.js';
 import { toApplicantMeetingView, type ApplicantMeetingView } from './applicant-view.js';
@@ -415,6 +416,9 @@ export async function scheduleMeeting(
     }
 
     if (params.meetingType === 'formal') {
+      const authority = await loadAuthoritativeFormalMeeting(tx, phase.id);
+      if (authority.blockerCode) throw new Error(authority.blockerCode);
+      if (authority.meeting?.status === 'scheduled') throw new Error('FORMAL_MEETING_ACTIVE_EXISTS');
       const [letterCircuit] = await tx
         .select()
         .from(dgCircuitDocuments)
@@ -440,6 +444,7 @@ export async function scheduleMeeting(
       status: 'scheduled',
       confirmationStatus: initialConfirmationStatus(params.meetingType),
     });
+    if (params.meetingType === 'formal') await recordFormalMeetingAuthority(tx, phase.id, meeting.id, params.actorUserId, 'explicit_schedule');
     if (requiresApplicantConfirmation(params.meetingType)) {
       await appendNegotiationEvent(tx, {
         meetingId: meeting.id,
@@ -467,6 +472,30 @@ export async function scheduleMeeting(
 export interface MeetingActor {
   applicant?: { applicantId: number };
   user?: { roles?: string[] };
+}
+
+/** Staff explicitly resolves ambiguous legacy attempts. Terminal outcomes and
+ * all evidence remain historical; only competing live reservations are retired. */
+export async function recoverFormalMeetingAuthority(meetingId: number, actorUserId: number, reason: string): Promise<MeetingView> {
+  const explanation = reason.trim();
+  if (!explanation) throw new Error('FORMAL_MEETING_RECOVERY_REASON_REQUIRED');
+  return db.transaction(async tx => {
+    const [context] = await tx.select({ phase: phases, meeting: meetings }).from(meetings).innerJoin(phases, eq(phases.id, meetings.phaseId)).where(eq(meetings.id, meetingId));
+    if (!context) throw new Error('MEETING_NOT_FOUND');
+    if (context.phase.phaseCode !== 'M4' || context.meeting.meetingType !== 'formal') throw new Error('WRONG_MEETING_PHASE');
+    await lockFormalPhase(tx, context.phase.requestId);
+    const rows = await tx.select().from(meetings).where(and(eq(meetings.phaseId, context.phase.id), eq(meetings.meetingType, 'formal'))).for('update');
+    const selected = rows.find(row => row.id === meetingId)!;
+    if (selected.status === 'rescheduled') throw new Error('FORMAL_MEETING_NOT_AUTHORITATIVE');
+    const authority = await loadAuthoritativeFormalMeeting(tx, context.phase.id);
+    if (!authority.blockerCode) {
+      if (authority.meeting?.id !== meetingId) throw new Error('FORMAL_MEETING_NOT_AUTHORITATIVE');
+      return toMeetingView(selected);
+    }
+    await tx.update(meetings).set({ status: 'rescheduled' }).where(and(eq(meetings.phaseId, context.phase.id), eq(meetings.meetingType, 'formal'), ne(meetings.id, meetingId), eq(meetings.status, 'scheduled')));
+    await recordFormalMeetingAuthority(tx, context.phase.id, meetingId, actorUserId, explanation, true);
+    return toMeetingView(selected);
+  });
 }
 
 interface AuthorizedMeetingContext {
@@ -629,6 +658,7 @@ export async function rescheduleMeeting(
       confirmationStatus: initialConfirmationStatus(oldMeeting.meetingType),
     });
     await tx.update(meetings).set({ status: 'rescheduled' }).where(eq(meetings.id, meetingId));
+    if (module === 'M4') await recordFormalMeetingAuthority(tx, oldMeeting.phaseId, replacement.id, actorUserId, 'explicit_reschedule');
 
     if (requiresApplicantConfirmation(oldMeeting.meetingType)) {
       const actor = { userId: actorUserId };

@@ -84,6 +84,7 @@ export const phaseClosureStatusEnum = pgEnum('phase_closure_status', [
   'submitted',
   'in_signature_circuit',
   'signed_returned',
+  'cancelled',
 ]);
 
 /** Pattern "Reunion / Visite" - shared by M3, M4, M6 */
@@ -546,7 +547,7 @@ export const phaseClosureCircuits = pgTable(
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex('phase_closure_circuits_phase_idx').on(t.phaseId),
+    uniqueIndex('phase_closure_circuits_phase_idx').on(t.phaseId).where(sql`${t.status} <> 'cancelled'`),
     index('phase_closure_circuits_request_idx').on(t.requestId),
     index('phase_closure_circuits_status_idx').on(t.status),
     foreignKey({
@@ -556,7 +557,7 @@ export const phaseClosureCircuits = pgTable(
     }),
     check(
       'phase_closure_circuits_status_coherent_chk',
-      sql`(${t.signatureSentAt} IS NOT NULL) = (${t.status} IN ('in_signature_circuit', 'signed_returned'))
+      sql`(${t.status} = 'cancelled' OR (${t.signatureSentAt} IS NOT NULL) = (${t.status} IN ('in_signature_circuit', 'signed_returned')))
         AND (${t.signedAt} IS NOT NULL) = (${t.status} = 'signed_returned')
         AND (${t.signedDocumentUrl} IS NOT NULL) = (${t.status} = 'signed_returned')`
     ),

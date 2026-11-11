@@ -13,6 +13,7 @@ import { meetings, phases, requests } from '../../shared/db/schema.js';
 import { assertMeetingDossierOpen } from '../requests/dossier-open.js';
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
+import { assertAuthoritativeFormalMeeting } from '../formal-request/formal-meeting-policy.js';
 
 export type MeetingRow = typeof meetings.$inferSelect;
 export type NewMeetingRow = typeof meetings.$inferInsert;
@@ -38,6 +39,7 @@ export async function lockMeeting(tx: DbTx, meetingId: number): Promise<MeetingR
   else await assertMeetingDossierOpen(tx, meetingId);
   const [meeting] = await tx.select().from(meetings).where(eq(meetings.id, meetingId)).for('update');
   if (!meeting) throw new Error('MEETING_NOT_FOUND');
+  if (context.phaseCode === 'M4' && meeting.meetingType === 'formal') await assertAuthoritativeFormalMeeting(tx, meetingId);
   return meeting;
 }
 

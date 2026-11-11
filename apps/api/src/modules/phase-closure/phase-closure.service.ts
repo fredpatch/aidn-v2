@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
 import type { PhaseClosureState, PhaseClosureStatus, PhaseClosureView } from '@aidn/shared';
 import { db, type DbTx } from '../../shared/db/index.js';
 import { documentVersions, phaseClosureCircuits, phases } from '../../shared/db/schema.js';
@@ -68,7 +68,7 @@ async function lockClosureForMutation(tx: DbTx, closureId: number, allowClosed =
     .from(phaseClosureCircuits).innerJoin(phases, eq(phases.id, phaseClosureCircuits.phaseId))
     .where(eq(phaseClosureCircuits.id, closureId));
   if (!context) throw new Error('PHASE_CLOSURE_NOT_FOUND');
-  if (context.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId, !allowClosed);
+  if (context.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId, !allowClosed, true);
   return lockClosure(tx, closureId);
 }
 
@@ -82,12 +82,14 @@ export async function getPhaseClosure(phaseId: number): Promise<PhaseClosureView
 export async function getPhaseClosureState(phaseId: number): Promise<PhaseClosureState> {
   const [phase] = await db.select().from(phases).where(eq(phases.id, phaseId));
   if (!phase) throw new Error('PHASE_NOT_FOUND');
-  const [closure] = await db.select().from(phaseClosureCircuits).where(eq(phaseClosureCircuits.phaseId, phaseId));
+  const circuits = await db.select().from(phaseClosureCircuits).where(eq(phaseClosureCircuits.phaseId, phaseId)).orderBy(desc(phaseClosureCircuits.id));
+  const closure = circuits.find((row) => row.status !== 'cancelled');
   const open = phase.status === 'open';
   return {
     phaseId,
     phaseStatus: open ? 'open' : 'closed',
     closure: closure ? toPhaseClosureView(closure) : null,
+    history: circuits.filter((row) => row.status === 'cancelled').map(toPhaseClosureView),
     readiness: open && !closure ? await phaseClosureReadiness(db, phase) : null,
   };
 }
@@ -102,7 +104,7 @@ export async function closureInProgress(phaseId: number): Promise<boolean> {
   const [row] = await db
     .select({ status: phaseClosureCircuits.status })
     .from(phaseClosureCircuits)
-    .where(eq(phaseClosureCircuits.phaseId, phaseId));
+    .where(and(eq(phaseClosureCircuits.phaseId, phaseId), ne(phaseClosureCircuits.status, 'cancelled')));
   return isClosureInProgress(row);
 }
 
@@ -117,18 +119,17 @@ export async function startPhaseClosure(
   const { closure, attached } = await db.transaction(async (tx) => {
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
     const [context] = await tx.select().from(phases).where(eq(phases.id, phaseId));
-    if (context?.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId);
+    if (context?.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId, true, true);
     else await assertPhaseDossierOpen(tx, phaseId);
     const phase = await lockPhase(tx, phaseId);
     if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
-    await assertPhaseReadyForClosure(tx, phase);
-    if (phase.phaseCode === 'M4') await assertVerifiedFormalReturn(tx, phase.requestId);
-
-    const [existing] = await tx.select().from(phaseClosureCircuits).where(eq(phaseClosureCircuits.phaseId, phaseId));
+    const [existing] = await tx.select().from(phaseClosureCircuits).where(and(eq(phaseClosureCircuits.phaseId, phaseId), ne(phaseClosureCircuits.status, 'cancelled')));
     if (existing) {
       if (existing.draftDocumentUrl === attachment.fileUrl) return { closure: existing, attached: false };
-      throw new Error('PHASE_CLOSURE_ALREADY_EXISTS');
+      throw new Error(phase.phaseCode === 'M4' ? 'FORMAL_CLOSURE_IN_PROGRESS' : 'PHASE_CLOSURE_ALREADY_EXISTS');
     }
+    await assertPhaseReadyForClosure(tx, phase);
+    if (phase.phaseCode === 'M4') await assertVerifiedFormalReturn(tx, phase.requestId);
     // Already on this phase's closure owner without a circuit: an old
     // closure file, never the draft of a new courrier.
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
@@ -164,6 +165,7 @@ export async function startPhaseClosure(
 export async function markPhaseClosureInCircuit(closureId: number, actorUserId: number): Promise<PhaseClosureView> {
   const updated = await db.transaction(async (tx) => {
     const closure = await lockClosureForMutation(tx, closureId);
+    if (closure.status === 'cancelled') throw new Error('PHASE_CLOSURE_CANCELLED');
     await assertPhaseDossierOpen(tx, closure.phaseId);
     if (closure.status !== 'submitted') throw new Error('INVALID_PHASE_CLOSURE_TRANSITION');
     const [phase] = await tx.select().from(phases).where(eq(phases.id, closure.phaseId));
@@ -200,6 +202,7 @@ export async function recordPhaseClosureReturn(
 ): Promise<PhaseClosureView> {
   const { closure, attached } = await db.transaction(async (tx) => {
     const locked = await lockClosureForMutation(tx, closureId, true);
+    if (locked.status === 'cancelled') throw new Error('PHASE_CLOSURE_CANCELLED');
     await assertPhaseDossierOpen(tx, locked.phaseId);
     const phase = await lockPhase(tx, locked.phaseId);
     if (locked.status === 'signed_returned' && locked.signedDocumentUrl === attachment.fileUrl) {
@@ -207,6 +210,7 @@ export async function recordPhaseClosureReturn(
     }
     if (locked.status !== 'in_signature_circuit') throw new Error('INVALID_PHASE_CLOSURE_TRANSITION');
     if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
+    if (phase.phaseCode === 'M4') await assertPhaseReadyForClosure(tx, phase);
 
     const target = closureTarget(phase.id);
     // Already on this owner: the draft (or an old closure file) sent again
@@ -255,4 +259,22 @@ export async function recordPhaseClosureReturn(
 
   if (attached) await relocateDossierAssetAfterCommit(attachment.assetId, closureTarget(closure.phaseId));
   return toPhaseClosureView(closure);
+}
+
+/** Explicit M4 recovery: preserve all dates and evidence; the cancellation
+ * reason/actor live in the dedicated audit. Only an unsigned attempt can end. */
+export async function cancelPhaseClosure(closureId: number, actorUserId: number, reason: string): Promise<PhaseClosureView> {
+  const trimmed = typeof reason === 'string' ? reason.trim() : '';
+  if (!trimmed) throw new Error('PHASE_CLOSURE_CANCEL_REASON_REQUIRED');
+  return db.transaction(async (tx) => {
+    const closure = await lockClosureForMutation(tx, closureId, true);
+    const phase = await lockPhase(tx, closure.phaseId);
+    if (phase.phaseCode !== 'M4') throw new Error('PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED');
+    if (closure.status === 'cancelled') return toPhaseClosureView(closure);
+    if (closure.status === 'signed_returned' || phase.status !== 'open') throw new Error('PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED');
+    const [cancelled] = await tx.update(phaseClosureCircuits).set({ status: 'cancelled', updatedAt: new Date() }).where(eq(phaseClosureCircuits.id, closureId)).returning();
+    await logAudit({ userId: actorUserId, action: 'FORMAL_CLOSURE_CANCELLED', module: 'M4', entityId: closureId,
+      requestId: phase.requestId, details: { ...auditDetails(phase), reason: trimmed, previousStatus: closure.status } }, tx);
+    return toPhaseClosureView(cancelled);
+  });
 }

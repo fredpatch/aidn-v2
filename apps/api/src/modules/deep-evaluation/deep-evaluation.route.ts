@@ -67,6 +67,13 @@ router.patch(
 
 // Resubmit corrected doc - either auth
 router.post(
+  '/evaluations/:evaluationId/submit',
+  authenticateEither,
+  requireApplicant,
+  evalController.submitMissingDocument
+);
+
+router.post(
   '/evaluations/:evaluationId/resubmit',
   authenticateEither,
   requireApplicant,

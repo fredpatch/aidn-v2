@@ -47,6 +47,16 @@ export async function recordReturn(req: Request, res: Response): Promise<void> {
   }
 }
 
+export async function cancel(req: Request, res: Response): Promise<void> {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (!reason) throw new Error('PHASE_CLOSURE_CANCEL_REASON_REQUIRED');
+    res.json(await phaseClosureService.cancelPhaseClosure(pathId(req.params.id, 'PHASE_CLOSURE_NOT_FOUND'), req.user!.userId, reason));
+  } catch (error) {
+    handlePhaseClosureError(res, error);
+  }
+}
+
 /** WORKFLOW-FOUNDATION-1B - the retired direct close routes (M3
  *  /phases/:id/close, M4 and M5 /phases/:phaseId/close): a phase closes only
  *  through its closure courrier. Nothing is read or written. */
