@@ -10,6 +10,9 @@ type PrefixHandler = { prefix: string; status: number; message: (id: string) => 
 
 /** K7 - refusals any workflow module can raise, mapped once for all of them. */
 const COMMON_ERRORS: ErrorMap = {
+  FORMAL_PHASE_NOT_OPEN: { status: 409, message: 'La phase de demande formelle est clôturée. Cette action n’est plus disponible.' },
+  FORMAL_RETURN_EVIDENCE_REQUIRED: { status: 409, message: 'Le retour signé du courrier de demande formelle doit être enregistré avec son document.' },
+  FORMAL_LETTER_RETURN_WORKFLOW_REQUIRED: { status: 410, message: 'Cette action est retirée. Utilisez le circuit courrier et le dépôt du retour signé.' },
   PRELIMINARY_NOT_OPEN: { status: 409, message: 'La phase préliminaire doit être ouverte.' },
   ORIENTATION_NOT_HELD: {status:409,message:'La réunion d’orientation doit être tenue.'},
   ORIENTATION_FINAL_REPORT_REQUIRED: {status:409,message:'Le CR final d’orientation signé par les deux parties est requis.'},

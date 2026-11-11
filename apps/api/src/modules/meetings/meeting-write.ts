@@ -12,6 +12,7 @@ import type { DbTx } from '../../shared/db/index.js';
 import { meetings, phases, requests } from '../../shared/db/schema.js';
 import { assertMeetingDossierOpen } from '../requests/dossier-open.js';
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
+import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
 
 export type MeetingRow = typeof meetings.$inferSelect;
 export type NewMeetingRow = typeof meetings.$inferInsert;
@@ -32,7 +33,9 @@ export function parseSlot(value: string): Date {
 export async function lockMeeting(tx: DbTx, meetingId: number): Promise<MeetingRow> {
   const [context]=await tx.select({requestId:phases.requestId,phaseCode:phases.phaseCode}).from(meetings).innerJoin(phases,eq(phases.id,meetings.phaseId)).where(eq(meetings.id,meetingId));
   if(!context)throw new Error('MEETING_NOT_FOUND');
-  if(context.phaseCode==='M3')await lockOpenPreliminary(tx,context.requestId);else await assertMeetingDossierOpen(tx, meetingId);
+  if (context.phaseCode === 'M3') await lockOpenPreliminary(tx, context.requestId);
+  else if (context.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId);
+  else await assertMeetingDossierOpen(tx, meetingId);
   const [meeting] = await tx.select().from(meetings).where(eq(meetings.id, meetingId)).for('update');
   if (!meeting) throw new Error('MEETING_NOT_FOUND');
   return meeting;

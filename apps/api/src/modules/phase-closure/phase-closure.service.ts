@@ -13,6 +13,8 @@ import {
 import { relocateDossierAssetAfterCommit, type RelocationTarget } from '../files/relocate-asset.js';
 import { assertPhaseDossierOpen } from '../requests/dossier-open.js';
 import { assertPhaseReadyForClosure, phaseClosureReadiness } from './phase-closure.policy.js';
+import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
+import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
 
 /** WORKFLOW-FOUNDATION-1A - the one workflow that closes a phase: the
  *  closure courrier is deposited (business readiness checked), goes into the
@@ -59,6 +61,17 @@ async function lockClosure(tx: DbTx, closureId: number): Promise<ClosureRow> {
   return closure;
 }
 
+/** M4 closure follows the same request → phase → artifact order as uploads
+ * and meetings. Other phases retain their established locking behavior. */
+async function lockClosureForMutation(tx: DbTx, closureId: number, allowClosed = false): Promise<ClosureRow> {
+  const [context] = await tx.select({ requestId: phases.requestId, phaseCode: phases.phaseCode })
+    .from(phaseClosureCircuits).innerJoin(phases, eq(phases.id, phaseClosureCircuits.phaseId))
+    .where(eq(phaseClosureCircuits.id, closureId));
+  if (!context) throw new Error('PHASE_CLOSURE_NOT_FOUND');
+  if (context.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId, !allowClosed);
+  return lockClosure(tx, closureId);
+}
+
 export async function getPhaseClosure(phaseId: number): Promise<PhaseClosureView | null> {
   return (await getPhaseClosureState(phaseId)).closure;
 }
@@ -103,10 +116,13 @@ export async function startPhaseClosure(
   const target = closureTarget(phaseId);
   const { closure, attached } = await db.transaction(async (tx) => {
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
-    await assertPhaseDossierOpen(tx, phaseId);
+    const [context] = await tx.select().from(phases).where(eq(phases.id, phaseId));
+    if (context?.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId);
+    else await assertPhaseDossierOpen(tx, phaseId);
     const phase = await lockPhase(tx, phaseId);
     if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
     await assertPhaseReadyForClosure(tx, phase);
+    if (phase.phaseCode === 'M4') await assertVerifiedFormalReturn(tx, phase.requestId);
 
     const [existing] = await tx.select().from(phaseClosureCircuits).where(eq(phaseClosureCircuits.phaseId, phaseId));
     if (existing) {
@@ -147,7 +163,7 @@ export async function startPhaseClosure(
  *  in_signature_circuit. The phase stays open. */
 export async function markPhaseClosureInCircuit(closureId: number, actorUserId: number): Promise<PhaseClosureView> {
   const updated = await db.transaction(async (tx) => {
-    const closure = await lockClosure(tx, closureId);
+    const closure = await lockClosureForMutation(tx, closureId);
     await assertPhaseDossierOpen(tx, closure.phaseId);
     if (closure.status !== 'submitted') throw new Error('INVALID_PHASE_CLOSURE_TRANSITION');
     const [phase] = await tx.select().from(phases).where(eq(phases.id, closure.phaseId));
@@ -183,7 +199,7 @@ export async function recordPhaseClosureReturn(
   attachment: PreparedAttachment
 ): Promise<PhaseClosureView> {
   const { closure, attached } = await db.transaction(async (tx) => {
-    const locked = await lockClosure(tx, closureId);
+    const locked = await lockClosureForMutation(tx, closureId, true);
     await assertPhaseDossierOpen(tx, locked.phaseId);
     const phase = await lockPhase(tx, locked.phaseId);
     if (locked.status === 'signed_returned' && locked.signedDocumentUrl === attachment.fileUrl) {

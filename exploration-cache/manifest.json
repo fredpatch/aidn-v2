@@ -4,9 +4,9 @@
   "repo": "fredpatch/aidn-v2",
   "branch": "main",
   "lastUpdated": "2026-11-11T00:00:00+01:00",
-  "currentSprint": "FORMAL-V2A M4 audit and target architecture",
-  "currentSprintFocus": "Read-only active M4 audit, legacy boundary, evidence/meeting/closure integrity and bounded implementation roadmap.",
-  "status": "FORMAL-V2A documented: Option C bounded command hardening; active fixed slots differ from legacy OMA-FORMAL. Focused tests Admin38/38, Portal33/33, API114/114, zero skips. No source changes or migrations. See docs/technical/formal-v2a-audit.md.",
+  "currentSprint": "FORMAL-V2B1 evidence and closed-phase safeguards",
+  "currentSprintFocus": "Read-only inventory, real returned-letter evidence, shared M4 locking, atomic opening and safe historical ownership. Preserve B2/B3 boundaries.",
+  "status": "FORMAL-V2B1 verified: API1029/1029, 218 suites, zero skips; API typecheck/build, targeted ESLint and diff pass. No migrations, frontend integration or B2/B3. See docs/technical/formal-v2b1.md.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,11 +14,12 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "FORMAL-V2A current-state audit and target architecture for M4; documentation only.",
+    "task": "FORMAL-V2B1 Formal evidence and closed-phase command safeguards.",
     "startedAt": "2026-11-11",
-    "nextAction": "Audit complete; stop without implementing V2B. Recommended separate task: FORMAL-V2B1 evidence and closed-phase safeguards. Local documentation commit only, no push/amend.",
+    "nextAction": "B1 verified; one dedicated local commit only, no push/amend. Next recommendation FORMAL-V2B2, not implemented in this task.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
+      "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",
       "completedTask": "PRELIM-V2D: real Chrome scenarios A-J; Admin529/529, Portal201/201, API994/994. Report docs/technical/prelim-v2d.md.",
       "task": "PRELIM-V2C: Portal M3 applicant workflow and safe API projection.",
       "startedAt": "2026-11-10",
@@ -38,6 +39,12 @@
     }
   },
   "index": [
+    {
+      "path": "06-workflows/FORMAL_V2B1_SAFEGUARDS.md",
+      "type": "workflow",
+      "tags": ["m4", "formal-v2b1", "evidence", "locking", "inventory"],
+      "summary": "Retired DG status shortcuts, transactional M4 guards, atomic opening, safe ownership and read-only diagnostic"
+    },
     {
       "path": "06-workflows/FORMAL_V2A_AUDIT.md",
       "type": "audit",

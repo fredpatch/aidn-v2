@@ -1,5 +1,10 @@
 # Legacy AIDN phase 2 courrier audit
 
+> FORMAL-V2B1 (2026-11-11): status-only formal-letter mutation is now retired410;
+> physical DG return uses verified version/asset/file/audit evidence and M4 phase
+> serialization. See [B1 safeguards](../06-workflows/FORMAL_V2B1_SAFEGUARDS.md).
+> The audit note below is preserved history, not the post-B1 command contract.
+
 > 2026-11-11 clarification: this is historical reference analysis. The active
 > PostgreSQL M4 uses eleven fixed slots, not the legacy generic Mongoose
 > requirements/submissions. Its physical courrier path exists, but status-only

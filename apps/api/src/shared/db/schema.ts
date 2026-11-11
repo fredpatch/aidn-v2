@@ -15,6 +15,7 @@ import {
   foreignKey,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
+import { FORMAL_DOCUMENT_SLOTS } from '../statuses.js';
 
 // ── Enums ────────────────────────────────────────────────────────────────
 // Kept aligned with packages/shared/src/statuses.ts - update both together.
@@ -113,20 +114,8 @@ export const meetingNegotiationEventKindEnum = pgEnum('meeting_negotiation_event
   'dn_rescheduled',
 ]);
 
-/** M4 - the 10 named documents besides the official letter (11th item) */
-export const formalDocumentSlotEnum = pgEnum('formal_document_slot', [
-  'form_dn_air_r2_3_f_e_010',
-  'form_dn_air_r2_3_f_e_012_personnel',
-  'certification_personnel_list',
-  'maintenance_procedures_manual',
-  'quality_manual',
-  'sms_manual',
-  'capability_list',
-  'training_program',
-  'subcontractor_contracts',
-  'technical_documents',
-  'compliance_statement_011',
-]);
+/** M4 - eleven supporting slots; the official formal letter is separate. */
+export const formalDocumentSlotEnum = pgEnum('formal_document_slot', FORMAL_DOCUMENT_SLOTS);
 
 export const documentSubmissionStatusEnum = pgEnum('document_submission_status', [
   'missing',

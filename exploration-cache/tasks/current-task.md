@@ -1,4 +1,24 @@
-# Current task — FORMAL-V2A
+# Current task — FORMAL-V2B1
+
+2026-11-11, accepted audit baseline `b06fddc`. First bounded backend safeguards
+only: read-only anomaly inventory, retired status-only DG shortcuts, documentary
+returned-letter proof, shared M4 phase guard/lock order, atomic eleven-slot opening,
+closed-phase upload/meeting refusal, and removal of unproven numeric legacy fallback.
+
+Report: `docs/technical/formal-v2b1.md`; workflow handoff:
+`exploration-cache/06-workflows/FORMAL_V2B1_SAFEGUARDS.md`.
+Existing generic closure participates in the M4 lock order; its readiness policy
+is unchanged. Same committed supporting/letter replay remains supported.
+Proof uses database version order and documentary audit, tolerating app/DB clock
+skew. No migration, frontend source, B2/B3 feature, push or amend.
+
+Verified: API1029/1029, 218 suites, zero skips/failures; API typecheck/build,
+targeted ESLint and diff check pass. Independent final review found no material
+issue. Disposable databases removed. One dedicated local commit, no push/amend.
+Remaining next slice: FORMAL-V2B2 authoritative
+meetings and interacting closure policy; do not implement it in B1.
+
+## Previous task — FORMAL-V2A (accepted, preserved)
 
 2026-11-11: audit/design only, against baseline `39c2e901`. Complete report:
 `docs/technical/formal-v2a-audit.md`; compact source map:

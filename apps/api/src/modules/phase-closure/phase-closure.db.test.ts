@@ -1,4 +1,5 @@
 import { seedOrientationFinal, seedPreliminaryPostDgArtifacts } from '../../shared/testing/preliminary-fixtures.js';
+import { seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
 /** WORKFLOW-FOUNDATION-1A - the closure courrier is the one way a phase
  *  closes: deposited on a business-ready open phase, sent to the DG circuit,
  *  and its signed return closes the phase atomically (closure, phase,
@@ -210,7 +211,8 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
   /** M4 readiness pieces; defaults to ready. Returns the document ids. */
   async function prepareM4(d: { request: number; phase: Record<PhaseCode, number>; actor: number }, o: { letter?: string | null; missingSlot?: boolean; meeting?: 'held' | 'scheduled' } = {}) {
     const letter = o.letter === undefined ? 'pending_review' : o.letter;
-    if (letter) await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('formal_request_letter', $1, $2)`, [d.request, letter]);
+    if (letter === 'pending_review') await seedVerifiedFormalReturn(pool, d.request);
+    else if (letter) await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('formal_request_letter', $1, $2)`, [d.request, letter]);
     const ids: number[] = [];
     for (const [i, slot] of SLOTS.entries()) {
       const missing = o.missingSlot && i === 0;

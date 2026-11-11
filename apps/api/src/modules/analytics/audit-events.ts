@@ -33,8 +33,9 @@ export const AUDIT_EVENT_CATALOGUE: Record<RoleAnalyticsEventKey, AuditEventDefi
     actor: 'staff',
   },
   'courrier.dg_return_recorded': {
-    current: ['DG_ANNOTATION_RETURNED', 'COURRIER_SIGNED_RETURNED', 'FORMAL_LETTER_SIGNED'],
-    legacy: ['DG_CIRCUIT_SIGNED', 'DG_CIRCUIT_SIGNED_RETURNED'],
+    current: ['DG_ANNOTATION_RETURNED', 'COURRIER_SIGNED_RETURNED'],
+    // FORMAL-V2B1 retired the status-only shortcut; retain historical counts.
+    legacy: ['FORMAL_LETTER_SIGNED', 'DG_CIRCUIT_SIGNED', 'DG_CIRCUIT_SIGNED_RETURNED'],
     actor: 'staff',
   },
   'dn_circuit.sent_to_director': { current: ['DN_ANNOTATION_SENT_TO_DIRECTOR'], legacy: [], actor: 'staff' },

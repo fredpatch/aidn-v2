@@ -13,6 +13,8 @@ import {
   legalDecisionTasks,
 } from '../../shared/db/schema.js';
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
+import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
+import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
 import { logAudit } from '../auth/auth.service.js';
 import { logoDataUri, renderHtmlToPdf } from '../../shared/pdf/html-pdf.js';
 import { toApplicantMeetingView, type ApplicantMeetingView } from './applicant-view.js';
@@ -397,6 +399,7 @@ export async function scheduleMeeting(
     const [phase] = await tx.select().from(phases).where(eq(phases.id, params.phaseId));
     if (!phase) throw new Error('PHASE_NOT_FOUND');
     if(phase.phaseCode==='M3') await lockOpenPreliminary(tx,phase.requestId);
+    else if (phase.phaseCode === 'M4') await lockFormalPhase(tx, phase.requestId);
     else await assertPhaseDossierOpen(tx, params.phaseId);
     if (phase.status !== 'open') throw new Error('PHASE_NOT_OPEN');
     const expected=phase.phaseCode==='M3'?['orientation','preliminary']:phase.phaseCode==='M4'?['formal']:phase.phaseCode==='M6'?['site_visit']:[];
@@ -424,6 +427,7 @@ export async function scheduleMeeting(
       if (!letterCircuit || letterCircuit.status !== 'pending_review') {
         throw new Error('FORMAL_LETTER_RETURN_REQUIRED');
       }
+      await assertVerifiedFormalReturn(tx, phase.requestId);
     }
 
     const softOverlapWarning = await hasSameDayMeeting(tx, params.dnAgentId, scheduledAt);

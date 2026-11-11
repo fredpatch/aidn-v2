@@ -17,6 +17,7 @@ import {
   phaseClosureCircuits,
   phases,
   requests,
+  uploadAssets,
 } from '../../shared/db/schema.js';
 import { logAudit } from '../auth/auth.service.js';
 import {
@@ -43,6 +44,10 @@ import { getPublicHolidays } from '../system-parameters/system-parameters.servic
 import { loadThresholds } from '../operational/thresholds.js';
 import { calendarDaysSince } from '../operational/aging.js';
 import { markPhaseClosureInCircuit, recordPhaseClosureReturn } from '../phase-closure/phase-closure.service.js';
+import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
+import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
+import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
+import { storedFileExistsIn } from '../files/stored-file.js';
 
 /** The reception-family circuits (Courriers cockpit; ROLE-ANALYTICS-1C history). */
 /** The DG circuit sources (dg_circuit_documents.entity_type). */
@@ -432,6 +437,24 @@ export async function confirmPrintedForSignature(
     return closureTaskView(closureId);
   }
   const circuit = await getCircuitForTask(taskId);
+  if (circuit.entityType === 'formal_request_letter') {
+    const updated = await db.transaction(async (tx) => {
+      await lockFormalPhase(tx, circuit.requestId);
+      const [locked] = await tx.select().from(dgCircuitDocuments)
+        .where(and(eq(dgCircuitDocuments.id, circuit.id), eq(dgCircuitDocuments.requestId, circuit.requestId),
+          eq(dgCircuitDocuments.entityType, 'formal_request_letter'))).for('update');
+      if (!locked || locked.status !== 'submitted') throw new Error('INVALID_CIRCUIT_TRANSITION');
+      const [saved] = await tx.update(dgCircuitDocuments)
+        .set({ status: 'in_signature_circuit', signatureSentAt: new Date() })
+        .where(eq(dgCircuitDocuments.id, locked.id)).returning();
+      await logAudit({ userId: actorUserId, requestId: saved.requestId, action: 'COURRIER_SENT_TO_SIGNATURE',
+        module: 'M4', entityId: saved.id, details: { requestId: saved.requestId, entityType: saved.entityType } }, tx);
+      return saved;
+    });
+    const task = buildTaskView(updated, await loadTaskContext([updated]));
+    if (!task) throw new Error('COURRIER_TASK_NOT_FOUND');
+    return task;
+  }
   if (['pre_evaluation', 'pre_evaluation_proposal'].includes(circuit.entityType)) {
     const updated = await db.transaction(async (tx) => {
       const phase = await lockOpenPreliminary(tx, circuit.requestId);
@@ -483,7 +506,7 @@ export async function returnSigned(
     return closureTaskView(closureId);
   }
   const found = await getCircuitForTask(taskId);
-  await ensureTaskCanMutate(found);
+  if (found.entityType !== 'formal_request_letter') await ensureTaskCanMutate(found);
 
   // SESSION1-M1-1 - the DG-annotated intake return has one implementation,
   // shared with requests.returnSignedFromDg: it creates the Directeur DN circuit
@@ -505,19 +528,43 @@ export async function returnSigned(
     const task=await buildTaskView(updated,await loadTaskContext([updated]));if(!task)throw new Error('COURRIER_TASK_NOT_FOUND');return task;
   }
   const updated = await db.transaction(async (tx) => {
-    // STORAGE-0B - target row locked first, then the upload asset.
+    // FORMAL-V2B1: request -> M4 phase -> circuit -> upload asset/version.
+    await lockFormalPhase(tx, found.requestId);
     const [circuit] = await tx
       .select()
       .from(dgCircuitDocuments)
-      .where(eq(dgCircuitDocuments.id, found.id))
+      .where(and(eq(dgCircuitDocuments.id, found.id), eq(dgCircuitDocuments.requestId, found.requestId),
+        eq(dgCircuitDocuments.entityType, 'formal_request_letter')))
       .for('update');
-    if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') return circuit;
+    if (!circuit) throw new Error('COURRIER_TASK_NOT_FOUND');
+    if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') {
+      // The original deposit is linked to the same circuit too: it is never a
+      // successful returned-scan replay. Only the committed returned asset is.
+      await assertVerifiedFormalReturn(tx, circuit.requestId);
+      const [current] = await tx.select().from(documentVersions).where(and(
+        eq(documentVersions.ownerType, 'dg_circuit_document'), eq(documentVersions.ownerId, circuit.id),
+        eq(documentVersions.isCurrent, true),
+      ));
+      if (current?.fileUrl !== attachment.fileUrl) throw new Error('FORMAL_RETURN_EVIDENCE_REQUIRED');
+      return circuit;
+    }
     if (circuit.status !== 'in_signature_circuit') throw new Error('INVALID_CIRCUIT_TRANSITION');
 
+    const [asset] = await tx.select().from(uploadAssets).where(eq(uploadAssets.id, attachment.assetId));
+    const previous = await tx.select({ version: documentVersions, storageKey: uploadAssets.storageKey })
+      .from(documentVersions).leftJoin(uploadAssets, eq(uploadAssets.fileUrl, documentVersions.fileUrl))
+      .where(and(eq(documentVersions.ownerType, 'dg_circuit_document'), eq(documentVersions.ownerId, circuit.id)));
+    if (!asset || asset.fileUrl !== attachment.fileUrl || asset.mimeType !== attachment.mimeType
+      || !storedFileExistsIn(UPLOADS_ROOT, asset.storageKey)
+      || !previous.some(({ version }) => version.isCurrent && !version.trashedAt)
+      || previous.some(({ version, storageKey }) => version.fileUrl === asset.fileUrl || storageKey === asset.storageKey)) {
+      throw new Error('FORMAL_RETURN_EVIDENCE_REQUIRED');
+    }
+
     await trashCurrentVersions(tx, 'dg_circuit_document', circuit.id);
-    await tx
+    const [returnedVersion] = await tx
       .insert(documentVersions)
-      .values(versionValues(attachment, 'dg_circuit_document', circuit.id));
+      .values(versionValues(attachment, 'dg_circuit_document', circuit.id)).returning();
     await linkLockedAsset(tx, attachment.assetId, target);
 
     const now = new Date();
@@ -533,10 +580,13 @@ export async function returnSigned(
         action: 'COURRIER_SIGNED_RETURNED',
         module: moduleForEntityType(signed.entityType),
         entityId: signed.id,
-        details: { requestId: signed.requestId, entityType: signed.entityType },
+        requestId: signed.requestId,
+        details: { requestId: signed.requestId, entityType: signed.entityType,
+          returnedVersionId: returnedVersion.id, returnedAssetId: attachment.assetId },
       },
       tx
     );
+    await assertVerifiedFormalReturn(tx, signed.requestId);
     return signed;
   });
 

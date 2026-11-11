@@ -12,6 +12,8 @@ export interface FormalDocumentView {
 }
 
 export interface FormalLetterCircuitView {
+  /** Historical evidence ownership needs explicit recovery review. */
+  compatibilityRecoveryRequired?: boolean;
   id: number;
   status: string;
   fileUrl: string | null;

@@ -1,5 +1,10 @@
 # Current Task
 
+> **2026-11-11 FORMAL-V2B1:** active implementation record is
+> [current task](../tasks/current-task.md); report `docs/technical/formal-v2b1.md`.
+> Evidence/closed-phase safeguards only; no B2/B3, migration or frontend change.
+> One local commit, no push/amend. Older task/stop instructions below are history.
+
 > **2026-11-11 FORMAL-V2A:** current record is
 > [M4 audit and architecture recommendation](../tasks/current-task.md).
 > Audit-only report: `docs/technical/formal-v2a-audit.md`. Option C is bounded

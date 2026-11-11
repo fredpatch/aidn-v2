@@ -214,7 +214,9 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
           outcome = (error as Error).message;
         }
         const afterState = await snapshot();
-        if (outcome !== 'DOSSIER_CLOSED') failures.push(`${label}: ${outcome.slice(0, 80)}`);
+        const expected = ['M4 letter signed', 'M4 letter pending review'].includes(label)
+          ? 'FORMAL_LETTER_RETURN_WORKFLOW_REQUIRED' : 'DOSSIER_CLOSED';
+        if (outcome !== expected) failures.push(`${label}: ${outcome.slice(0, 80)}`);
         const changed = WATCHED_TABLES.filter((_, i) => beforeState[i] !== afterState[i]);
         if (changed.length) failures.push(`${label}: wrote to ${changed.join(', ')}`);
       }

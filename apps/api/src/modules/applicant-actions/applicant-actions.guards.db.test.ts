@@ -153,7 +153,7 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
     await prelim.submit(d.phase.M3, first);
   });
 
-  it('M4: same slot twice → DOCUMENT_ALREADY_SUBMITTED; closed phase → PHASE_NOT_OPEN', async () => {
+  it('M4: same slot twice → DOCUMENT_ALREADY_SUBMITTED; closed phase → FORMAL_PHASE_NOT_OPEN', async () => {
     const d = await dossier();
     await slots(d.phase.M4);
     const slot = formal.ALL_SLOTS[0];
@@ -166,12 +166,12 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
     await formal.submitDocument(d.request, slot, first);
 
     await pool.query(`UPDATE phases SET status = 'closed' WHERE id = $1`, [d.phase.M4]);
-    await assert.rejects(formal.submitDocument(d.request, formal.ALL_SLOTS[1], await asset(d.applicant)), { message: 'PHASE_NOT_OPEN' });
-    // PHASE_NOT_OPEN wins over an already-submitted slot
-    await assert.rejects(formal.submitDocument(d.request, slot, await asset(d.applicant)), { message: 'PHASE_NOT_OPEN' });
+    await assert.rejects(formal.submitDocument(d.request, formal.ALL_SLOTS[1], await asset(d.applicant)), { message: 'FORMAL_PHASE_NOT_OPEN' });
+    // FORMAL_PHASE_NOT_OPEN wins over an already-submitted slot
+    await assert.rejects(formal.submitDocument(d.request, slot, await asset(d.applicant)), { message: 'FORMAL_PHASE_NOT_OPEN' });
   });
 
-  it('M4: letter twice → LETTER_ALREADY_SUBMITTED; closed phase → PHASE_NOT_OPEN', async () => {
+  it('M4: letter twice → LETTER_ALREADY_SUBMITTED; closed phase → FORMAL_PHASE_NOT_OPEN', async () => {
     const d = await dossier();
     const first = await asset(d.applicant);
     const view = await formal.submitFormalLetter(d.request, first);
@@ -180,11 +180,11 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
     await formal.submitFormalLetter(d.request, first); // replay
 
     await pool.query(`UPDATE phases SET status = 'closed' WHERE id = $1`, [d.phase.M4]);
-    await assert.rejects(formal.submitFormalLetter(d.request, await asset(d.applicant)), { message: 'PHASE_NOT_OPEN' });
+    await assert.rejects(formal.submitFormalLetter(d.request, await asset(d.applicant)), { message: 'FORMAL_PHASE_NOT_OPEN' });
 
     const other = await dossier();
     await pool.query(`UPDATE phases SET status = 'closed' WHERE id = $1`, [other.phase.M4]);
-    await assert.rejects(formal.submitFormalLetter(other.request, await asset(other.applicant)), { message: 'PHASE_NOT_OPEN' });
+    await assert.rejects(formal.submitFormalLetter(other.request, await asset(other.applicant)), { message: 'FORMAL_PHASE_NOT_OPEN' });
   });
 
   it('M4 closure with one missing piece → DOCUMENTS_INCOMPLETE; all 11 submitted → passes gate 2', async () => {

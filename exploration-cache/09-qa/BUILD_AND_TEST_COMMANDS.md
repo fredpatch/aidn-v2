@@ -1,5 +1,15 @@
 # Build and test commands
 
+## FORMAL-V2B1 backend safeguards (2026-11-11)
+
+Fresh final serial API suite1029/1029, 218 suites, zero skipped/failed/cancelled;
+new migrated loopback disposable PostgreSQL, system parameters/user1 fixture,
+database removed. API typecheck/build and targeted ESLint pass, diff check passes.
+Focused inventory8/8 and physical DG7/7 include real read-only inspection,
+ownership/current-file proof and app/DB clock-skew regression. Exact commands,
+initial failures and scope: `docs/technical/formal-v2b1.md` section16.
+No Admin/Portal source change or fresh browser/full-frontend verification claim.
+
 ## FORMAL-V2A audit verification (2026-11-11)
 
 Focused existing suites only: Admin formal helpers + phase-closure UI38/38;

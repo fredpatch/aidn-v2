@@ -1,5 +1,9 @@
 # FORMAL-V2A — active M4 audit
 
+> Subsequent delivery: [FORMAL-V2B1 safeguards](FORMAL_V2B1_SAFEGUARDS.md).
+> This page preserves the accepted audit baseline; its defects are not all still
+> present after B1. B2/B3 rules and UI remain deferred.
+
 2026-11-11. Authoritative thirty-point report:
 [`docs/technical/formal-v2a-audit.md`](../../docs/technical/formal-v2a-audit.md).
 Audit only; no production changes, migrations or V2B implementation.

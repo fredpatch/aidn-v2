@@ -9,6 +9,7 @@ import {
   requests,
   dgCircuitDocuments,
   formalRequestDocuments,
+  formalDocumentSlotEnum,
   documentVersions,
   meetings,
 } from '../../shared/db/schema.js';
@@ -27,26 +28,14 @@ import type {
   FormalPhaseBundle,
 } from './formal-request.types.js';
 import { assertDossierOpen } from '../requests/dossier-open.js';
+import { lockFormalPhase } from './formal-phase-guard.js';
+import { FORMAL_DOCUMENT_SLOT_LABELS } from '../../shared/statuses.js';
 import { toBundleMeeting, type BundleAudience } from '../meetings/bundle-meeting.js';
 import { closureInProgress } from '../phase-closure/phase-closure.service.js';
 
 // ── Slot labels (French) ───────────────────────────────────────────────────
-export const SLOT_LABELS: Record<string, string> = {
-  form_dn_air_r2_3_f_e_010: "Formulaire DN-AIR-R2-3-F-E-010 - Demande d'agrément d'OMA",
-  form_dn_air_r2_3_f_e_012_personnel:
-    "Formulaires DN-AIR-R2-3-F-E-012 - Acceptation du personnel d'encadrement (+ CV + qualifications)",
-  certification_personnel_list: 'Liste du personnel de certification',
-  maintenance_procedures_manual: 'Manuel des Procédures de Maintenance (MPM)',
-  quality_manual: 'Manuel Qualité (ou intégré au MPM)',
-  sms_manual: 'Manuel SGS',
-  capability_list: 'Liste des capacités (ou intégrée au MPM)',
-  training_program: 'Manuel ou programme de formation (ou intégré au MPM)',
-  subcontractor_contracts: "Copies des contrats avec les sous-traitants ou lettres d'intention",
-  technical_documents: 'Documents techniques relatifs à la capacité de la structure',
-  compliance_statement_011: 'État de conformité - Formulaire DN-AIR-R2-3-F-E-011',
-};
-
-export const ALL_SLOTS = Object.keys(SLOT_LABELS);
+export const SLOT_LABELS: Record<string, string> = FORMAL_DOCUMENT_SLOT_LABELS;
+export const ALL_SLOTS = formalDocumentSlotEnum.enumValues;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function toCircuitView(
@@ -73,43 +62,50 @@ export async function openFormalPhase(
   requestId: number,
   actorUserId: number
 ): Promise<{ id: number }> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertDossierOpen(db, requestId);
-  const [request] = await db.select().from(requests).where(eq(requests.id, requestId));
-  if (!request) throw new Error('REQUEST_NOT_FOUND');
+  return db.transaction(async (tx) => {
+    const [request] = await tx.select().from(requests).where(eq(requests.id, requestId)).for('update');
+    if (!request) throw new Error('REQUEST_NOT_FOUND');
+    await assertDossierOpen(tx, requestId);
 
-  const [m3] = await db
-    .select()
-    .from(phases)
-    .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M3')));
-  if (!m3 || m3.status !== 'closed') throw new Error('M3_NOT_CLOSED');
+    const [m3] = await tx
+      .select()
+      .from(phases)
+      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M3'))).for('update');
+    if (!m3 || m3.status !== 'closed') throw new Error('M3_NOT_CLOSED');
 
-  const [existing] = await db
-    .select()
-    .from(phases)
-    .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M4')));
-  if (existing) throw new Error('PHASE_ALREADY_OPEN');
+    const [existing] = await tx
+      .select()
+      .from(phases)
+      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M4')));
+    if (existing) throw new Error('PHASE_ALREADY_OPEN');
 
-  const [phase] = await db.insert(phases).values({ requestId, phaseCode: 'M4' }).returning();
+    if (ALL_SLOTS.length !== 11 || new Set(ALL_SLOTS).size !== 11 || ALL_SLOTS.some((slot) => !SLOT_LABELS[slot])) {
+      throw new Error('FORMAL_SLOT_CONFIGURATION_INVALID');
+    }
+    const [phase] = await tx.insert(phases).values({ requestId, phaseCode: 'M4' }).returning();
 
-  // Pre-create all 11 document slots as 'missing' so the checklist is
-  // immediately visible even before the postulant uploads anything.
-  await db.insert(formalRequestDocuments).values(
-    ALL_SLOTS.map((slot) => ({
-      phaseId: phase.id,
-      slot: slot as (typeof formalRequestDocuments.$inferInsert)['slot'],
-    }))
-  );
+    // Pre-create all 11 document slots as 'missing' so the checklist is
+    // immediately visible even before the postulant uploads anything.
+    const slots = await tx.insert(formalRequestDocuments).values(
+      ALL_SLOTS.map((slot) => ({
+        phaseId: phase.id,
+        slot: slot as (typeof formalRequestDocuments.$inferInsert)['slot'],
+      }))
+    ).returning({ slot: formalRequestDocuments.slot });
+    if (slots.length !== ALL_SLOTS.length || ALL_SLOTS.some((slot) => !slots.some((row) => row.slot === slot))) {
+      throw new Error('FORMAL_SLOT_CONFIGURATION_INVALID');
+    }
 
-  await logAudit({
-    userId: actorUserId,
-    action: 'PHASE_OPENED',
-    module: 'M4',
-    entityId: phase.id,
-    details: { requestId, phaseCode: 'M4' },
+    await logAudit({
+      userId: actorUserId,
+      action: 'PHASE_OPENED',
+      module: 'M4',
+      entityId: phase.id,
+      details: { requestId, phaseCode: 'M4' },
+    }, tx);
+
+    return { id: phase.id };
   });
-
-  return { id: phase.id };
 }
 
 // ── Formal letter Circuit DG ───────────────────────────────────────────────
@@ -122,15 +118,9 @@ export async function submitFormalLetter(
 ): Promise<FormalLetterCircuitView> {
   let target: RelocationTarget | undefined;
   const circuit = await db.transaction(async (tx) => {
-    // K7 - closed dossier: read-only (requests/dossier-open.ts).
-    await assertDossierOpen(tx, requestId);
-    // Target first: the M4 phase row (the circuit document is created here).
-    const [phase] = await tx
-      .select()
-      .from(phases)
-      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M4')))
-      .for('update');
-    if (!phase) throw new Error('PHASE_NOT_FOUND');
+    // Request -> M4 phase -> circuit -> upload asset. Closed-phase access
+    // here is solely for a proven already-committed same-asset replay.
+    const phase = await lockFormalPhase(tx, requestId, false);
 
     const [existing] = await tx
       .select()
@@ -140,29 +130,33 @@ export async function submitFormalLetter(
           eq(dgCircuitDocuments.requestId, requestId),
           eq(dgCircuitDocuments.entityType, 'formal_request_letter')
         )
-      );
+      ).for('update');
+
+    // A new circuit must also precede the asset in the lock order. Its
+    // provisional row rolls back if the subsequent upload claim is refused.
+    let created: typeof dgCircuitDocuments.$inferSelect | undefined;
+    if (!existing) {
+      if (phase.status !== 'open') throw new Error('FORMAL_PHASE_NOT_OPEN');
+      [created] = await tx.insert(dgCircuitDocuments).values({
+        requestId, entityType: 'formal_request_letter', status: 'submitted',
+      }).returning();
+    }
 
     const linkedTo = await lockUploadAsset(tx, attachment);
     if (linkedTo) {
       // Retry with the same upload: the letter it already created.
       const sameLetter =
         existing && linkedTo.ownerType === 'dg_circuit_document' && linkedTo.ownerId === existing.id;
-      if (!sameLetter) throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
+      const [version] = sameLetter ? await tx.select({ id: documentVersions.id }).from(documentVersions)
+        .where(and(eq(documentVersions.ownerType, 'dg_circuit_document'), eq(documentVersions.ownerId, existing.id), eq(documentVersions.fileUrl, attachment.fileUrl))) : [];
+      if (!sameLetter || !version) throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
       target = { ownerType: 'dg_circuit_document', ownerId: existing.id };
       return existing;
     }
-    if (!canApplicantSubmitLetter(phase, existing ?? null)) {
-      throw new Error(phase.status !== 'open' ? 'PHASE_NOT_OPEN' : 'LETTER_ALREADY_SUBMITTED');
-    }
+    if (phase.status !== 'open') throw new Error('FORMAL_PHASE_NOT_OPEN');
+    if (!canApplicantSubmitLetter(phase, existing ?? null)) throw new Error('LETTER_ALREADY_SUBMITTED');
 
-    const [created] = await tx
-      .insert(dgCircuitDocuments)
-      .values({
-        requestId,
-        entityType: 'formal_request_letter',
-        status: 'submitted',
-      })
-      .returning();
+    if (!created) throw new Error('LETTER_ALREADY_SUBMITTED');
 
     target = { ownerType: 'dg_circuit_document', ownerId: created.id };
     await tx.insert(documentVersions).values(versionValues(attachment, 'dg_circuit_document', created.id));
@@ -189,68 +183,18 @@ export async function markLetterSigned(
   requestId: number,
   actorUserId: number
 ): Promise<FormalLetterCircuitView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertDossierOpen(db, requestId);
-  const [circuit] = await db
-    .select()
-    .from(dgCircuitDocuments)
-    .where(
-      and(
-        eq(dgCircuitDocuments.requestId, requestId),
-        eq(dgCircuitDocuments.entityType, 'formal_request_letter')
-      )
-    );
-  if (!circuit) throw new Error('LETTER_NOT_FOUND');
-  if (circuit.status !== 'submitted') throw new Error('INVALID_CIRCUIT_TRANSITION');
-
-  const [updated] = await db
-    .update(dgCircuitDocuments)
-    .set({ status: 'signed', signedAt: new Date() })
-    .where(eq(dgCircuitDocuments.id, circuit.id))
-    .returning();
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'FORMAL_LETTER_SIGNED',
-    module: 'M4',
-    entityId: circuit.id,
-  });
-
-  return toCircuitView(updated);
+  void requestId;
+  void actorUserId;
+  throw new Error('FORMAL_LETTER_RETURN_WORKFLOW_REQUIRED');
 }
 
 export async function markLetterPendingReview(
   requestId: number,
   actorUserId: number
 ): Promise<FormalLetterCircuitView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertDossierOpen(db, requestId);
-  const [circuit] = await db
-    .select()
-    .from(dgCircuitDocuments)
-    .where(
-      and(
-        eq(dgCircuitDocuments.requestId, requestId),
-        eq(dgCircuitDocuments.entityType, 'formal_request_letter')
-      )
-    );
-  if (!circuit) throw new Error('LETTER_NOT_FOUND');
-  if (circuit.status !== 'signed') throw new Error('INVALID_CIRCUIT_TRANSITION');
-
-  const [updated] = await db
-    .update(dgCircuitDocuments)
-    .set({ status: 'pending_review', pendingReviewAt: new Date() })
-    .where(eq(dgCircuitDocuments.id, circuit.id))
-    .returning();
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'FORMAL_LETTER_TRANSMITTED',
-    module: 'M4',
-    entityId: circuit.id,
-  });
-
-  return toCircuitView(updated);
+  void requestId;
+  void actorUserId;
+  throw new Error('FORMAL_LETTER_RETURN_WORKFLOW_REQUIRED');
 }
 
 // ── Document slots ─────────────────────────────────────────────────────────
@@ -264,15 +208,8 @@ export async function submitDocument(
 ): Promise<FormalDocumentView> {
   let target: RelocationTarget | undefined;
   const { doc, updated } = await db.transaction(async (tx) => {
-    // K7 - closed dossier: read-only (requests/dossier-open.ts).
-    await assertDossierOpen(tx, requestId);
-    const [phase] = await tx
-      .select()
-      .from(phases)
-      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M4')));
-    if (!phase) throw new Error('PHASE_NOT_FOUND');
-
-    // Target first: the slot row, then the upload asset.
+    const phase = await lockFormalPhase(tx, requestId, false);
+    // Request -> M4 phase -> slot -> upload asset.
     const [slotRow] = await tx
       .select()
       .from(formalRequestDocuments)
@@ -290,11 +227,13 @@ export async function submitDocument(
 
     target = { ownerType: 'formal_request_document', ownerId: slotRow.id };
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') {
+      const [version] = await tx.select({ id: documentVersions.id }).from(documentVersions)
+        .where(and(eq(documentVersions.ownerType, 'formal_request_document'), eq(documentVersions.ownerId, slotRow.id), eq(documentVersions.fileUrl, attachment.fileUrl)));
+      if (!version || slotRow.status !== 'submitted') throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
       return { doc: { ...slotRow, fileUrl: null }, updated: slotRow };
     }
-    if (!canApplicantSubmitFormalDocument(phase, slotRow)) {
-      throw new Error(phase.status !== 'open' ? 'PHASE_NOT_OPEN' : 'DOCUMENT_ALREADY_SUBMITTED');
-    }
+    if (phase.status !== 'open') throw new Error('FORMAL_PHASE_NOT_OPEN');
+    if (!canApplicantSubmitFormalDocument(phase, slotRow)) throw new Error('DOCUMENT_ALREADY_SUBMITTED');
 
     await tx.insert(documentVersions).values(versionValues(attachment, 'formal_request_document', slotRow.id));
     await linkLockedAsset(tx, attachment.assetId, target);
@@ -369,7 +308,7 @@ export async function getBundleForRequest(
         )
     : [];
 
-  let letterVersionRows = circuit
+  const letterVersionRows = circuit
     ? await db
         .select()
         .from(documentVersions)
@@ -381,17 +320,9 @@ export async function getBundleForRequest(
         )
     : [];
 
-  if (circuit && letterVersionRows.length === 0 && !ownerIds.includes(circuit.id)) {
-    letterVersionRows = await db
-      .select()
-      .from(documentVersions)
-      .where(
-        and(
-          eq(documentVersions.ownerType, 'formal_request_document'),
-          eq(documentVersions.ownerId, circuit.id)
-        )
-      );
-  }
+  // Active schema has no historical circuit-to-slot provenance relationship.
+  // Numeric owner coincidence cannot establish legitimate letter evidence.
+  const compatibilityRecoveryRequired = !!circuit && letterVersionRows.length === 0;
 
   const versionsByOwnerId = new Map<number, (typeof documentVersions.$inferSelect)[]>();
   for (const version of versionRows) {
@@ -435,7 +366,7 @@ export async function getBundleForRequest(
       // WORKFLOW-FOUNDATION-1B - neutral progress for the portal (no circuit detail).
       closureInProgress: await closureInProgress(phase.id),
     },
-    letterCircuit: circuit ? toCircuitView(circuit, letterVersionRows) : null,
+    letterCircuit: circuit ? { ...toCircuitView(circuit, letterVersionRows), compatibilityRecoveryRequired } : null,
     documents,
     // SESSION1-MEET-1 - negotiation part depends on who reads the bundle.
     meeting: meetingRow ? await toBundleMeeting(meetingRow, requestId, audience) : null,

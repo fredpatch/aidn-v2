@@ -1,5 +1,10 @@
 # Next Actions
 
+> **2026-11-11 FORMAL-V2B1:** finish verification/report and one dedicated local
+> commit, without push/amend. Next recommendation is FORMAL-V2B2, separately
+> commissioned. See [B1 safeguards](../06-workflows/FORMAL_V2B1_SAFEGUARDS.md).
+> All earlier next actions below are historical and do not authorize extra scope.
+
 > **2026-11-11:** FORMAL-V2A audit is the active handoff; see
 > [current task](../tasks/current-task.md) and
 > [M4 audit](../06-workflows/FORMAL_V2A_AUDIT.md). The recommendation is a separate
