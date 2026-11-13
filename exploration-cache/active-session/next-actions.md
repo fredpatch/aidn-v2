@@ -1,5 +1,9 @@
 # Next Actions
 
+> **2026-11-13:** retest mapped preliminary workshop findings, particularly T028
+> signature on site. Stop at the correction commit; do not resume Formal-V2B3,
+> old deployment or push tasks. See [workshop fixes](../06-workflows/PRELIM_POST_WORKSHOP_FIXES.md).
+
 > **FORMAL-V2B2, 2026-11-11:** verified implementation and authorized migration
 > artifacts; one local commit only, no push/amend. Next recommendation B3 compact
 > Formal read contract, separately commissioned. Do not resume historical stops

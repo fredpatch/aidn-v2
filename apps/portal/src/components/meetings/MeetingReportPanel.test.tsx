@@ -35,6 +35,17 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('<MeetingReportPanel>', () => {
+  it.each([false, true])('final preliminary report stays consultable without signature wording, including stale fields (readOnly=%s)', (readOnly) => {
+    renderWithProviders(<MeetingReportPanel readOnly={readOnly} meeting={{
+      ...base, meetingType: 'preliminary', signedCrDocumentUrl: '/api/files/102',
+      signedCrUploadedAt: '2026-10-12T09:30:00.000Z', canSubmitSignedReport: true,
+    }} />);
+    expect(screen.getByText('Compte rendu de la réunion préliminaire')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Consulter le compte rendu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Télécharger' })).toBeInTheDocument();
+    expect(screen.queryByText(/signé|signature/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Fichier du compte rendu signé')).not.toBeInTheDocument();
+  });
   it('no DN CR yet: says so, no action', () => {
     renderWithProviders(
       <MeetingReportPanel

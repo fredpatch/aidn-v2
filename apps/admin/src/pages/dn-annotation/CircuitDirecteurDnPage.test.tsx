@@ -43,6 +43,33 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('<CircuitDirecteurDnPage> cockpit', () => {
+  it.each(['assistant_dn', 'SU'])(
+    'T059: %s discovers the validated proposal from the normal home',
+    async (role) => {
+      roles = [role];
+      const task = dnTask({
+        id: 'pre_evaluation_proposal:59',
+        requestId: 59,
+        requestReference: 'DEM-T059',
+        source: 'pre_evaluation_proposal',
+        actionKey: 'send_proposal_to_dg',
+        phaseHref: '/demandes/59/phase-preliminaire',
+        availableActions: [],
+      });
+      vi.mocked(api.get).mockResolvedValue({ data: { items: [task], counts: COUNTS } });
+      renderPage();
+      const article = await screen.findByRole('article', { name: /DEM-T059/ });
+      expect(within(article).getByText('À transmettre au second circuit DG')).toBeInTheDocument();
+      expect(
+        within(article).getByRole('link', { name: 'Transmettre la proposition validée au DG' })
+      ).toHaveAttribute('href', '/demandes/59/phase-preliminaire');
+      expect(
+        within(article).queryByRole('button', { name: /Directeur DN|retour annoté/ })
+      ).not.toBeInTheDocument();
+      expect(api.post).not.toHaveBeenCalled();
+    }
+  );
+
   it('lands on « À transmettre » with its CTA for the Assistante DN', async () => {
     renderPage();
     expect(

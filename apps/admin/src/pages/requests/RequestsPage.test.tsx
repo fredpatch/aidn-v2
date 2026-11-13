@@ -9,7 +9,8 @@ import type { RequestCockpitItem, RequestCockpitSummary } from '../../lib/api/re
 import { renderWithProviders } from '../../test/render';
 import RequestsPage from './RequestsPage';
 
-vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { roles: ['dn_agent'] } }) }));
+const auth = vi.hoisted(() => ({ roles: ['dn_agent'] }));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { roles: auth.roles } }) }));
 
 const item = (over: Partial<RequestCockpitItem>): RequestCockpitItem => ({
   id: 1,
@@ -92,6 +93,7 @@ const ITEMS = [
 
 let cockpit: RequestCockpitSummary;
 beforeEach(() => {
+  auth.roles = ['dn_agent'];
   cockpit = { metrics: [], items: ITEMS, updatedAt: '2026-10-09T08:00:00.000Z' };
   vi.spyOn(api, 'get').mockImplementation(async () => ({ data: cockpit }));
 });
@@ -164,11 +166,22 @@ describe('<RequestsPage> (D1)', () => {
   });
 
   it('Entrée on a dossier ready to open only focuses « Ouvrir la phase préliminaire » (no state change)', async () => {
+    auth.roles = ['dn_supervisor'];
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: null });
     renderPage('/demandes?id=2');
     const row = (await screen.findAllByRole('option'))[1];
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(screen.getByRole('button', { name: 'Ouvrir la phase préliminaire' })).toHaveFocus();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('T008: an agent cannot expose or invoke opening with Enter on a ready dossier', async () => {
+    auth.roles = ['dn_agent'];
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: null });
+    renderPage('/demandes?id=2');
+    const row = (await screen.findAllByRole('option'))[1];
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(screen.queryByRole('button', { name: 'Ouvrir la phase préliminaire' })).toBeNull();
     expect(post).not.toHaveBeenCalled();
   });
 

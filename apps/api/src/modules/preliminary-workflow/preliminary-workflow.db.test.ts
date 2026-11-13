@@ -102,6 +102,82 @@ describe(
         actor: userId ? { kind: 'staff', userId } : { kind: 'applicant', applicantId: applicant },
       };
     }
+    async function checkFinalReportHttp(meetingId: number, closed = false) {
+      const [{ default: express }, { default: cookieParser }, jwt, guards] = await Promise.all([
+        import('express'), import('cookie-parser'),
+        import('../../shared/utils/jwt.js'), import('../../shared/guards/auth.middleware.js'),
+      ]);
+      const app = express();
+      app.use(express.json());
+      app.use(cookieParser());
+      app.use('/api/meetings', (await import('../meetings/meetings.route.js')).default);
+      app.use('/api/files', (await import('../files/files.route.js')).default);
+      const server = app.listen(0);
+      await new Promise<void>((resolve) => server.once('listening', resolve));
+      const base = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`;
+      const staff = (userId: number, role: string) => `${guards.ACCESS_TOKEN_COOKIE}=${jwt.signAccessToken({ kind: 'staff', userId, employeeCode: 'V2', roles: [role] })}`;
+      const applicantCookie = (applicantId: number) => `${guards.APPLICANT_ACCESS_TOKEN_COOKIE}=${jwt.signApplicantAccessToken({ kind: 'applicant', applicantId, organisationId: 1, email: 'v2@t.local' })}`;
+      const other = await one("INSERT INTO applicants(organisation_id,full_name,email,password_hash) SELECT organisation_id,'Other',$1,'x' FROM applicants WHERE id=$2 RETURNING id", [`${tag}-cr-${closed}@t.local`, applicant]);
+      const post = (url: string, cookie: string, body: unknown) => fetch(`${base}${url}`, {
+        method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      try {
+        const supervisorCookie = staff(supervisor, 'dn_supervisor');
+        const ownCookie = applicantCookie(applicant);
+        const upload = await attachment();
+        const response = await post(`/api/meetings/${meetingId}/report`, supervisorCookie, { uploadAssetId: upload.assetId });
+        assert.equal(response.status, closed ? 409 : 200);
+        if (!closed) {
+          const replacement = await attachment(agent);
+          assert.equal((await post(`/api/meetings/${meetingId}/report`, staff(agent, 'dn_agent'), { uploadAssetId: replacement.assetId })).status, 200);
+          const versions = (await pool.query("SELECT file_url,is_current FROM document_versions WHERE owner_type='meeting_report' AND owner_id=$1 ORDER BY id", [meetingId])).rows;
+          assert.deepEqual(versions.map((v) => [v.file_url, v.is_current]), [[upload.fileUrl, false], [replacement.fileUrl, true]]);
+          assert.equal((await post(`/api/meetings/${meetingId}/report`, staff(assistant, 'assistant_dn'), { uploadAssetId: upload.assetId })).status, 403);
+        }
+        const detail = await fetch(`${base}/api/meetings/${meetingId}`, { headers: { Cookie: ownCookie } });
+        assert.equal(detail.status, 200);
+        const report = await detail.json() as ApplicantBundleMeeting;
+        assert.ok(report.crDocumentUrl);
+        assert.equal(report.canSubmitSignedReport, false);
+        const signed = await attachment(null);
+        assert.equal((await post(`/api/meetings/${meetingId}/signed-report`, ownCookie, { uploadAssetId: signed.assetId })).status, 409);
+        assert.equal((await one("SELECT count(*)::int AS count FROM document_versions WHERE owner_type='meeting_report_signed' AND owner_id=$1", [meetingId])).count, 0);
+        for (const cookie of [supervisorCookie, staff(agent, 'dn_agent'), staff(supervisor, 'SU'), ownCookie]) {
+          const file = await fetch(`${base}${report.crDocumentUrl}`, { headers: { Cookie: cookie } });
+          assert.equal(file.status, 200);
+          assert.match(await file.text(), /^%PDF/);
+          const access = await post(`${report.crDocumentUrl}/access`, cookie, { disposition: 'attachment' });
+          assert.equal(access.status, 200);
+          const grant = await access.json() as { url: string };
+          const download = await fetch(`${base}${grant.url}`);
+          assert.equal(download.status, 200);
+          assert.match(download.headers.get('content-disposition')!, /^attachment/);
+          await download.arrayBuffer();
+        }
+        assert.equal((await fetch(`${base}${report.crDocumentUrl}`, { headers: { Cookie: applicantCookie(other.id) } })).status, 404);
+        assert.equal((await post(`${report.crDocumentUrl}/access`, applicantCookie(other.id), { disposition: 'attachment' })).status, 404);
+        assert.equal((await view.getPreliminaryWorkflow(requestId)).preliminaryMeeting!.canUploadReport, !closed);
+        if (closed) {
+          const evidence = (await view.getPreliminaryWorkflow(requestId)).closure!;
+          assert.equal(evidence.status, 'signed_returned');
+          assert.ok(evidence.draftDocumentUrl);
+          assert.ok(evidence.signedDocumentUrl);
+          for (const address of [evidence.draftDocumentUrl, evidence.signedDocumentUrl]) {
+            for (const cookie of [supervisorCookie, staff(supervisor, 'SU'), staff(reception, 'reception'), staff(reception, 'assistant_dg')]) {
+              const response = await fetch(`${base}${address}`, { headers: { Cookie: cookie } });
+              assert.equal(response.status, 200, 'closed M3 closure evidence remains readable by existing staff policy');
+              assert.match(await response.text(), /^%PDF/);
+            }
+            for (const cookie of [ownCookie, applicantCookie(other.id)]) {
+              assert.equal((await fetch(`${base}${address}`, { headers: { Cookie: cookie } })).status, 404);
+              assert.equal((await post(`${address}/access`, cookie, { disposition: 'attachment' })).status, 404);
+            }
+          }
+        }
+      } finally {
+        await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      }
+    }
     before(async () => {
       pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
       [
@@ -422,6 +498,8 @@ describe(
       await meetingSvc.markMeetingStatus(preliminary.id, supervisor, 'held');
       const ready = await closure.getPhaseClosureState(phaseId);
       assert.equal(ready.readiness!.ready, true);
+      // The optional final report never gates readiness or uses applicant signature.
+      await checkFinalReportHttp(preliminary.id);
       const model = await view.getPreliminaryWorkflow(requestId);
       assert.equal(model.workflowStage, 'closure');
       assert.equal(model.request.reference, tag);
@@ -484,6 +562,7 @@ describe(
         (await one('SELECT status FROM phases WHERE id=$1', [phaseId])).status,
         'closed'
       );
+      await checkFinalReportHttp(preliminary.id, true);
       const audits = (
         await pool.query('SELECT action,request_id FROM audit_logs WHERE request_id=$1', [
           requestId,

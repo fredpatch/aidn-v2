@@ -23,7 +23,8 @@ export function usePreliminaryWorkflow(requestId: string | undefined) {
     if (scope === 'proposal')
       keys.push(
         queryKeys.dossierTeams.byRequest(requestId!),
-        queryKeys.legalDecisions.byRequest(requestId!)
+        queryKeys.legalDecisions.byRequest(requestId!),
+        queryKeys.dnCircuit.all
       );
     if (scope === 'circuit') keys.push(queryKeys.courrierTasks.all, queryKeys.dnCircuit.all);
     await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));

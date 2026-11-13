@@ -1,4 +1,26 @@
-# Current task — FORMAL-V2B2
+# Current task — PRELIM-FIX-POST-WORKSHOP
+
+2026-11-13, baseline946703f. Five targeted preliminary acceptance corrections,
+not a redesign: supervisor/SU opening affordance; second-DG-ready task in the
+normal Assistante DN queue; published form lifecycle; final preliminary DN CR
+upload/consultation without applicant signed return; prepared/signed M3 closure
+evidence available to authorized staff after closure.
+
+Report17 items and manual acceptance mapping:
+`docs/technical/prelim-fix-post-workshop.md`;
+workflow `06-workflows/PRELIM_POST_WORKSHOP_FIXES.md`.
+
+Verified fresh: API1070/1070,221 suites,zero skips; Admin547/547,Portal203/203;
+all touched workspace typechecks/builds, targeted ESLint and diff check pass.
+API DBs disposable and removed. No migration, file-policy widening, M3 progression
+rule or FORMAL-V2 change. Shared closure-card option is M3-only, default false.
+One dedicated local commit, no push/amend; preserve reference submodule.
+
+Next: manual retest T008,T059,T029,T078/T082 and especially T028 on-site signature.
+Do not claim manual workshop revalidation from automated tests. Stop after this
+correction pass; do not resume FORMAL-V2B3 or older push instructions.
+
+## Previous task — FORMAL-V2B2 (accepted, preserved)
 
 2026-11-11. User explicitly authorized the limited cancellation migration after
 the preflight stop. B2 implemented against accepted B1 `1e0bf59`: authoritative

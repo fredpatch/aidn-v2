@@ -4,6 +4,7 @@ import type { TeamProposal, DossierTeamState } from './dossier-teams.api';
 /** JSON projection of preliminary-workflow.view.ts. Availability is server-owned;
  * the client applies role authority separately, never recomputes progression. */
 export interface WorkflowMeeting {
+  canUploadReport?: boolean;
   id: number;
   meetingType: string;
   dnAgentId: number;

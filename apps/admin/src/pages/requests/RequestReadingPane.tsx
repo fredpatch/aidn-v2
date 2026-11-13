@@ -1,3 +1,4 @@
+import { OPERATIONAL_OWNERS } from '@aidn/shared';
 import type { ReactNode, RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -50,7 +51,9 @@ export function RequestReadingPane({
       onActionError(apiErrorMessage(err, "Impossible d'ouvrir la phase préliminaire.")),
   });
 
-  const allowed = useCanAct(item?.nextActionOwner);
+  const ownerAllowed = useCanAct(item?.nextActionOwner);
+  const canOpen = useCanAct(OPERATIONAL_OWNERS.dnSupervisor);
+  const allowed = item?.canStartPreliminary ? ownerAllowed && canOpen : ownerAllowed;
 
   if (!item) {
     return (

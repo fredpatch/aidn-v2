@@ -102,7 +102,7 @@ export type CourrierActionKey =
 
 export const DN_CIRCUIT_BUCKETS = ['to_send', 'with_director', 'returned', 'inactive'] as const;
 export type DnCircuitBucket = (typeof DN_CIRCUIT_BUCKETS)[number];
-export type DnCircuitActionKey = 'send_to_director' | 'record_director_annotation' | 'handed_to_dn' | 'none';
+export type DnCircuitActionKey = 'send_to_director' | 'record_director_annotation' | 'handed_to_dn' | 'send_proposal_to_dg' | 'none';
 
 export const FINANCE_AWAITING_APPLICANT_BUCKET = 'awaiting_applicant' as const;
 export const FINANCE_BUCKETS = ['invoice_to_send', 'proof_to_validate', FINANCE_AWAITING_APPLICANT_BUCKET, 'done', 'inactive'] as const;

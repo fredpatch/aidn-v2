@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { OPERATIONAL_OWNERS } from '@aidn/shared';
+import { seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const skip = DATABASE_URL ? false : 'DATABASE_URL not set (needs a migrated, disposable database)';
@@ -116,6 +117,104 @@ describe('SESSION1-COCKPIT-1 Directeur DN circuit queue (real PostgreSQL)', { sk
   const itemOf = async (requestId: number) =>
     (await m.dn.listDnAnnotationTasks({})).items.find((i: { requestId: number }) => i.requestId === requestId);
 
+  it('T059: second-DG transmission is discoverable only after CI and disappears after the existing send command', async () => {
+    const d = await dossierInDgCircuit();
+    const phase = await one(
+      "INSERT INTO phases(request_id,phase_code,status) VALUES ($1,'M3','open') RETURNING id",
+      [d.request]
+    );
+    await seedOrientationFinal(pool, phase.id, d.user);
+    await pool.query(
+      `INSERT INTO dg_circuit_documents(request_id,entity_type,status)
+      VALUES ($1,'pre_evaluation','pending_review'),($1,'pre_evaluation_dn_annotation','pending_review')`,
+      [d.request]
+    );
+    const proposal = await one(
+      `INSERT INTO dossier_team_proposals(request_id,proposed_approval_number,proposed_by)
+      VALUES ($1,'TEST-T059',$2) RETURNING id`,
+      [d.request, d.user]
+    );
+    await pool.query(
+      'INSERT INTO dossier_team_proposal_members(proposal_id,user_id) VALUES ($1,$2)',
+      [proposal.id, d.user]
+    );
+    const doc = await upload(d.user, 'proposal-t059');
+    await pool.query('UPDATE dossier_team_proposals SET proposal_document_url=$1 WHERE id=$2', [
+      doc.fileUrl,
+      proposal.id,
+    ]);
+    await pool.query(
+      "UPDATE upload_assets SET linked_owner_type='dossier_team_proposal',linked_owner_id=$1 WHERE id=$2",
+      [proposal.id, doc.assetId]
+    );
+    await pool.query(
+      "INSERT INTO document_versions(owner_type,owner_id,file_url,mime_type,is_current) VALUES ('dossier_team_proposal',$1,$2,'application/pdf',true)",
+      [proposal.id, doc.fileUrl]
+    );
+    const taskId = `pre_evaluation_proposal:${d.request}`;
+    const task = async () =>
+      (await m.dn.listDnAnnotationTasks({ bucket: 'to_send' })).items.find(
+        (i: { id: string }) => i.id === taskId
+      );
+    assert.equal(await task(), undefined, 'no task before CI validation');
+    await pool.query(
+      'UPDATE dossier_team_proposals SET ci_validated_at=now(),ci_validated_by=$1 WHERE id=$2',
+      [d.user, proposal.id]
+    );
+    const pending = await task();
+    assert.ok(pending, 'validated proposal must appear on Assistante DN normal home');
+    assert.equal(pending.requestReference.startsWith('DEM-CQ-'), true);
+    assert.deepEqual(
+      [pending.bucket, pending.state, pending.owner, pending.actionKey],
+      ['to_send', 'action_required', OPERATIONAL_OWNERS.assistantDn, 'send_proposal_to_dg']
+    );
+    assert.equal(pending.phaseHref, `/demandes/${d.request}/phase-preliminaire`);
+    assert.deepEqual(
+      pending.availableActions,
+      [],
+      'never expose Directeur DN mutation for this task'
+    );
+    const oneCandidate = await countQueries(() => m.dn.listDnAnnotationTasks({}));
+    const another = await dossierInDgCircuit();
+    await pool.query("INSERT INTO phases(request_id,phase_code,status) VALUES ($1,'M3','open')", [
+      another.request,
+    ]);
+    const incomplete = await one(
+      `INSERT INTO dossier_team_proposals(request_id,proposed_approval_number,proposed_by,ci_validated_at,ci_validated_by)
+      VALUES ($1,'LEGACY-INCOMPLETE',$2,now(),$2) RETURNING id`,
+      [another.request, another.user]
+    );
+    const twoCandidates = await countQueries(() => m.dn.listDnAnnotationTasks({}));
+    assert.equal(oneCandidate.count, 17);
+    assert.equal(twoCandidates.count, 17, 'bulk policy reads must not grow per candidate');
+    assert.equal(
+      (twoCandidates.value as { items: Array<{ id: string }> }).items.some(
+        (i: { id: string }) => i.id === `pre_evaluation_proposal:${another.request}`
+      ),
+      false,
+      'CI marker alone does not bypass capability'
+    );
+    await pool.query(
+      'UPDATE dossier_team_proposals SET ci_validated_at=null,ci_validated_by=null WHERE id=$1',
+      [incomplete.id]
+    );
+    const all = await m.dn.listDnAnnotationTasks({});
+    assert.equal(all.items.filter((i: { id: string }) => i.id === taskId).length, 1);
+    await pool.query('UPDATE upload_assets SET orphaned_at=now() WHERE id=$1', [doc.assetId]);
+    assert.equal(await task(), undefined, 'same capability hides unavailable document');
+    await pool.query('UPDATE upload_assets SET orphaned_at=null WHERE id=$1', [doc.assetId]);
+    await pool.query("UPDATE phases SET status='closed' WHERE id=$1", [phase.id]);
+    assert.equal(await task(), undefined, 'closed M3 has no transmission task');
+    await pool.query("UPDATE phases SET status='open' WHERE id=$1", [phase.id]);
+    const workflow = await import('../preliminary-workflow/preliminary-workflow.service.js');
+    await workflow.sendValidatedProposalToDg(d.request, d.user);
+    assert.equal(await task(), undefined, 'transmitted proposal leaves active queue');
+    assert.equal(
+      (await m.dn.listDnAnnotationTasks({})).items.some((i: { id: string }) => i.id === taskId),
+      false
+    );
+  });
+
   it('submitted: to_send / action_required / Assistante DN / send_to_director, urgency normal', async () => {
     const d = await dossierAtDnToSend();
     const item = await itemOf(d.request);
@@ -170,12 +269,12 @@ describe('SESSION1-COCKPIT-1 Directeur DN circuit queue (real PostgreSQL)', { sk
     assert.ok(!toSend.items.some((i: { requestId: number }) => i.requestId === d.request));
   });
 
-  it('issues exactly 4 queries whatever the number of circuits', async () => {
+  it('issues exactly 5 queries whatever the number of circuits without pending CI proposals', async () => {
     await dossierAtDnToSend();
     const first = await countQueries(() => m.dn.listDnAnnotationTasks({}));
     for (let i = 0; i < 3; i += 1) await dossierAtDnToSend();
     const second = await countQueries(() => m.dn.listDnAnnotationTasks({}));
-    assert.equal(first.count, 4);
-    assert.equal(second.count, 4);
+    assert.equal(first.count, 5);
+    assert.equal(second.count, 5);
   });
 });

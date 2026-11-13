@@ -1,5 +1,10 @@
 # Admin application map — PRELIM-V2B
 
+2026-11-13 post-workshop: supervisor-only opening affordance; published form
+state/date; final preliminary DN report upload/replace; M3 closed prepared/signed
+closure links. Assistante DN second-DG tasks appear in existing default queue.
+See [correction mapping](../06-workflows/PRELIM_POST_WORKSHOP_FIXES.md).
+
 M4 audit update (2026-11-11): `FormalPhasePage.tsx` and `pages/phases/formal/`
 still reconstruct Formal progression locally. Backend-driven M3 claims below
 must not be generalized to M4. See

@@ -32,6 +32,25 @@ const returned = { status: 'pending_review', fileUrl: '/api/files/2' } as NonNul
 >;
 
 describe('PRELIM-V2B domain availability', () => {
+  it('retires publication availability once the preliminary form was made available', () => {
+    assert.equal(derivePreliminaryWorkflow(facts({ orientation: held })).capabilities.makeFormAvailable, true);
+    assert.equal(derivePreliminaryWorkflow(facts({ orientation: held,
+      preEvaluation: { madeAvailableAt: new Date(), submittedFileUrl: null } as NonNullable<PreliminaryArtifacts['preEvaluation']>,
+    })).capabilities.makeFormAvailable, false);
+  });
+  it('offers the final preliminary report only while held, open and unfrozen', () => {
+    const meeting = { ...held, meetingType: 'preliminary' as const, finalCrDocumentUrl: null };
+    const available = (overrides: Partial<PreliminaryArtifacts> = {}) =>
+      derivePreliminaryWorkflow(facts({ preliminaryMeeting: meeting, ...overrides }))
+        .preliminaryMeeting?.canUploadReport;
+    assert.equal(available(), true);
+    assert.equal(available({ preliminaryMeeting: { ...meeting, crDocumentUrl: '/api/files/7' } }), true);
+    assert.equal(available({ preliminaryMeeting: { ...meeting, status: 'scheduled' } }), false);
+    assert.equal(available({ preliminaryMeeting: { ...meeting, signedCrDocumentUrl: '/api/files/8' } }), false);
+    assert.equal(available({ preliminaryMeeting: { ...meeting, finalCrDocumentUrl: '/api/files/9' } }), false);
+    assert.equal(available({ phase: { id: 10, status: 'closed' } } as Partial<PreliminaryArtifacts>), false);
+    assert.equal(available({ request: { id: 1, status: 'cancelled' } } as Partial<PreliminaryArtifacts>), false);
+  });
   it('marks proposal documents invalidated only after a previous version was trashed and its URL cleared', () => {
     assert.equal(artifactFacts.proposalDocumentInvalidated(null, []), false);
     assert.equal(

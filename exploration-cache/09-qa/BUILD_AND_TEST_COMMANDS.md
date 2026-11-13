@@ -1,5 +1,15 @@
 # Build and test commands
 
+## PRELIM-FIX-POST-WORKSHOP (2026-11-13)
+
+Fresh full API1070/1070,221 suites,zero skips on disposable migrated PostgreSQL;
+Admin547/547 and Portal203/203 (2workers). All touched workspace typechecks/builds,
+targeted TypeScript/TSX ESLint and diff check pass. API DBs removed. First Admin
+run exposed old keyboard test expecting opening as agent; fixture now supervisor
+and explicit agent negative case added. No migration, new manual/browser acceptance
+claim or Formal change. Exact commands and retest map:
+`docs/technical/prelim-fix-post-workshop.md`. T028 remains manual.
+
 ## FORMAL-V2B2 policy verification (2026-11-11)
 
 Final API1067/1067,221 suites,0 skipped/failed/cancelled, serial Node24 test run

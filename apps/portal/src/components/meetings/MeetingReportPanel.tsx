@@ -44,7 +44,8 @@ export function MeetingReportPanel({
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const signed = meeting.signedCrDocumentUrl;
+  const preliminary = meeting.meetingType === 'preliminary';
+  const signed = preliminary ? null : meeting.signedCrDocumentUrl;
   const canReturn =
     !readOnly &&
     meeting.canSubmitSignedReport &&
@@ -121,8 +122,8 @@ export function MeetingReportPanel({
       {meeting.crDocumentUrl && (
         <div className="rounded-lg border border-anac-border bg-white p-3">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-anac-navy">
-            <FileText size={16} className="text-anac-blue" aria-hidden="true" /> Compte rendu
-            transmis par la DN
+            <FileText size={16} className="text-anac-blue" aria-hidden="true" />{' '}
+            {preliminary ? 'Compte rendu de la réunion préliminaire' : 'Compte rendu transmis par la DN'}
           </p>
           {meeting.crUploadedAt && (
             <p className="text-xs text-anac-muted">Déposé le {formatDate(meeting.crUploadedAt)}</p>

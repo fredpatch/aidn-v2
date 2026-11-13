@@ -1,5 +1,11 @@
 # Current Task
 
+> **2026-11-13 PRELIM-FIX-POST-WORKSHOP:** five acceptance corrections delivered;
+> [current record](../tasks/current-task.md), report
+> `docs/technical/prelim-fix-post-workshop.md`. API1070/Admin547/Portal203 pass,
+> typechecks/builds/lint pass. Manual T028 retest remains. No Formal-V2B3 or push.
+> Older work instructions below are retained history.
+
 > **FORMAL-V2B2 delivered, 2026-11-11:** migration scope explicitly approved by
 > user after preflight. See [current task](../tasks/current-task.md) and
 > `docs/technical/formal-v2b2.md`. API1067,Admin529,Portal201 tests pass; no skips;

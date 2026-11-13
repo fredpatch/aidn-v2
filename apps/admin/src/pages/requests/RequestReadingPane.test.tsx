@@ -94,7 +94,8 @@ describe('RequestReadingPane callout', () => {
     expect(screen.queryByRole('link', { name: 'Consulter la phase' })).toBeNull();
   });
 
-  it('canStartPreliminary: start button inside the callout, ref attached', () => {
+  it.each(['dn_supervisor', 'SU'])('%s can open M3 with the start ref attached', (role) => {
+    auth.roles = [role];
     const ref = renderPane(
       item({
         status: 'pending_review',
@@ -107,8 +108,8 @@ describe('RequestReadingPane callout', () => {
     expect(ref.current).toBe(btn);
   });
 
-  it('canStartPreliminary without the owner roles: no start button, Consulter la phase link', () => {
-    auth.roles = ['reception'];
+  it.each(['dn_agent', 'assistant_dn', 'reception', 'assistant_dg'])('%s cannot open M3 with a broad DN owner', (role) => {
+    auth.roles = [role];
     renderPane(
       item({
         status: 'pending_review',

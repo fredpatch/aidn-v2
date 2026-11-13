@@ -1,13 +1,23 @@
-import type { DnCircuitActionKey, DnCircuitBucket, OperationalQueue, OperationalQueueItem } from '@aidn/shared';
+import type {
+  DnCircuitActionKey,
+  DnCircuitBucket,
+  OperationalQueue,
+  OperationalQueueItem,
+} from '@aidn/shared';
 
 export type DnAnnotationAction = 'send_to_director' | 'upload_annotated_return';
 
-export interface DnCircuitQueueItem extends OperationalQueueItem<DnCircuitBucket, DnCircuitActionKey> {
+export interface DnCircuitQueueItem extends OperationalQueueItem<
+  DnCircuitBucket,
+  DnCircuitActionKey
+> {
   source: string;
   sourceLabel: string;
+  /** Existing M3 workspace; this read task never adds a mutation endpoint. */
+  phaseHref?: string;
   requestType: string;
   applicantName: string;
-  circuitDocumentId: number;
+  circuitDocumentId: number | null;
   /** Current file of the Directeur DN circuit: the copied DG-annotated
    *  document, then the Directeur DN annotated return. */
   fileUrl: string | null;

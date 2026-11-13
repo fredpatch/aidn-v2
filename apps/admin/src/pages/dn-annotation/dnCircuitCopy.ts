@@ -41,6 +41,14 @@ export function dnCircuitCallout(item: DnAnnotationTask): {
       blockReason: null,
     };
   }
+  if (item.actionKey === 'send_proposal_to_dg') {
+    return {
+      title: 'À transmettre au second circuit DG',
+      description:
+        'Proposition validée après consultation CI. Ouvrez la phase préliminaire pour la transmettre au DG.',
+      blockReason: null,
+    };
+  }
   if (item.actionKey === 'record_director_annotation') {
     const since =
       item.directorWorkingDays === null ? '' : ` depuis ${item.directorWorkingDays} j ouvrés`;

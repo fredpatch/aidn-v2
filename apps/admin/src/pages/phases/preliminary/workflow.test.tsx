@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { renderWithProviders } from '../../../test/render';
 import { api } from '../../../lib/axios';
+import { queryKeys } from '../../../lib/react-query/queryKeys';
 import PreliminaryPhasePage from '../PreliminaryPhasePage';
 import type {
   PreliminaryWorkflow,
@@ -337,13 +338,15 @@ describe('PRELIM-V2B authoritative Admin workspace', () => {
       workflow.capabilities = { ...allOff };
       return { data: {} };
     });
-    renderPage();
+    const { queryClient } = renderPage();
+    queryClient.setQueryData(queryKeys.dnCircuit.all, { items: [] });
     fireEvent.click(await screen.findByRole('button', { name: 'Valider après consultation CI' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Alice DN')).toBeInTheDocument();
     expect(within(dialog).getByText('PROP-7')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmer la validation CI' }));
     await screen.findByText('Consultation CI validée');
+    expect(queryClient.getQueryState(queryKeys.dnCircuit.all)?.isInvalidated).toBe(true);
     expect(
       screen.queryByRole('button', { name: 'Modifier la proposition' })
     ).not.toBeInTheDocument();
@@ -476,7 +479,7 @@ describe('PRELIM-V2B authoritative Admin workspace', () => {
     workflow.capabilities.makeFormAvailable = true;
     vi.spyOn(api, 'post').mockImplementation(async (url) => {
       expect(url).toBe('/preliminary-evaluation/3/make-available');
-      workflow.capabilities.makeFormAvailable = false;
+      // Keep stale capability true to reproduce the acceptance finding.
       workflow.preEvaluation = {
         id: 30,
         madeAvailableAt: '2026-11-10T10:00:00Z',
@@ -490,10 +493,68 @@ describe('PRELIM-V2B authoritative Admin workspace', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Mettre le formulaire à disposition' })
     );
-    expect(await screen.findByText(/Formulaire disponible depuis/)).toBeInTheDocument();
+    expect(await screen.findByText('Formulaire disponible', { exact: true })).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Mettre le formulaire à disposition' })
     ).not.toBeInTheDocument();
+  });
+  it('keeps a published form read-only on fresh load with stale availability', async () => {
+    workflow.capabilities.makeFormAvailable = true;
+    workflow.preEvaluation = { id: 30, madeAvailableAt: '2026-11-10T10:00:00Z', returnDeadline: null, submittedAt: null, submittedFileUrl: null, templateFileUrl: '/api/files/30' };
+    renderPage();
+    expect(await screen.findByText('Formulaire disponible', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText(/Publié le/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Consulter formulaire à compléter' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mettre le formulaire à disposition' })).not.toBeInTheDocument();
+  });
+  it.each(['dn_supervisor', 'SU'])('%s reads both closure documents after M3 closes', async (role) => {
+    auth.roles = [role];
+    workflow.workflowStage = 'closed';
+    workflow.phase!.status = 'closed';
+    workflow.closure = { id: 90, phaseId: 3, requestId: 42, status: 'signed_returned', draftDocumentUrl: '/api/files/90', signedDocumentUrl: '/api/files/91', submittedAt: '2026-11-10T10:00:00Z', signatureSentAt: null, signedAt: '2026-11-11T10:00:00Z' };
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Consulter le courrier préparé' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Consulter le retour signé' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Déposer le courrier de clôture' })).not.toBeInTheDocument();
+  });
+  it.each(['dn_agent', 'dn_supervisor', 'SU'])('%s uploads the held final meeting report and exposes replacement without signature flow', async (role) => {
+    auth.roles = [role];
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', canUploadReport: true };
+    vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
+      if (url === '/uploads') return { data: { uploadAssetId: 77 } };
+      expect(url).toBe('/meetings/20/report');
+      expect(body).toEqual({ uploadAssetId: 77 });
+      workflow.preliminaryMeeting!.crDocumentUrl = '/api/files/77';
+      return { data: {} };
+    });
+    renderPage();
+    await screen.findByRole('button', { name: 'Déposer le compte rendu' });
+    fireEvent.change(screen.getByLabelText('Compte rendu à transmettre au postulant'), { target: { files: [new File(['pdf'], 'report.pdf', { type: 'application/pdf' })] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Déposer le compte rendu' }));
+    expect(await screen.findByRole('button', { name: 'Remplacer le compte rendu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Consulter le compte rendu de la réunion préliminaire' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Déposer le compte rendu signé' })).not.toBeInTheDocument();
+  });
+  it.each(['assistant_dn', 'reception', 'assistant_dg'])('%s cannot upload the final meeting report despite domain availability', async (role) => {
+    auth.roles = [role];
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', canUploadReport: true };
+    renderPage();
+    await screen.findByRole('heading', { name: 'Réunion préliminaire finale' });
+    expect(screen.queryByRole('button', { name: 'Déposer le compte rendu' })).not.toBeInTheDocument();
+  });
+  it('requires the server report capability even for a held meeting and DN authority', async () => {
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', canUploadReport: false };
+    renderPage();
+    await screen.findByRole('heading', { name: 'Réunion préliminaire finale' });
+    expect(screen.queryByRole('button', { name: 'Déposer le compte rendu' })).not.toBeInTheDocument();
+  });
+  it('keeps final meeting report readable after closure without mutations despite stale capability', async () => {
+    workflow.workflowStage = 'closed';
+    workflow.phase!.status = 'closed';
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', canUploadReport: true, crDocumentUrl: '/api/files/77' };
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Consulter le compte rendu de la réunion préliminaire' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remplacer le compte rendu' })).not.toBeInTheDocument();
   });
   it('reloads the invalidated document after structured proposal changes', async () => {
     workflow.capabilities.editProposal = true;

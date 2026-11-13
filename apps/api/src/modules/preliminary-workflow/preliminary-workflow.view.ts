@@ -74,7 +74,8 @@ function preliminaryCapabilities(f: PreliminaryArtifacts, closed: boolean, block
       !f.orientation.finalCrDocumentUrl,
     finalizeOrientationReport:
       open && f.orientation?.status === 'held' && !f.orientation.finalCrDocumentUrl,
-    makeFormAvailable: open && orientationFinal && !f.preEvaluation?.submittedFileUrl,
+    makeFormAvailable:
+      open && orientationFinal && !f.preEvaluation?.madeAvailableAt && !f.preEvaluation?.submittedFileUrl,
     editProposal: proposalEditable,
     uploadProposalDocument: proposalEditable && !!f.teamProposal,
     validateCi:
@@ -201,6 +202,17 @@ export function derivePreliminaryWorkflow(f: PreliminaryArtifacts) {
   const blockerCode = preliminaryReadinessBlocker(f);
   return {
     ...f,
+    preliminaryMeeting: p
+      ? {
+          ...p,
+          canUploadReport:
+            stage !== 'closed' &&
+            f.phase?.status === 'open' &&
+            p.status === 'held' &&
+            !p.signedCrDocumentUrl &&
+            !p.finalCrDocumentUrl,
+        }
+      : null,
     readiness: {
       ready: blockerCode === null,
       blockerCode,

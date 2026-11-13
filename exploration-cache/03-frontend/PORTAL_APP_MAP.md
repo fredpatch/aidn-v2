@@ -1,5 +1,10 @@
 # Portal app map
 
+2026-11-13 post-workshop: final `preliminary` meeting report is consultation/
+download only, never an applicant signed-return workflow, including stale signed
+data. Orientation unchanged; no closure-file permission added. See
+[correction mapping](../06-workflows/PRELIM_POST_WORKSHOP_FIXES.md).
+
 M4 audit update (2026-11-11): `FormalPhaseSection.tsx` uses the older fixed-slot
 bundle and local progression predicates; it does not have M3's complete external
 workflow contract. Closed-M4 meeting capabilities/panels need hardening. See

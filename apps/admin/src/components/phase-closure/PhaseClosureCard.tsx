@@ -15,6 +15,7 @@ interface PhaseClosureCardProps {
   onDeposit: (file: File) => Promise<string | null>;
   canReadDocuments?: boolean;
   depositAvailable?: boolean;
+  showPreparedAfterClosure?: boolean;
 }
 
 function Status({
@@ -47,6 +48,7 @@ export function PhaseClosureCard({
   onDeposit,
   canReadDocuments = true,
   depositAvailable = true,
+  showPreparedAfterClosure = false,
 }: PhaseClosureCardProps) {
   const hasAuthority = useCanAct(OPERATIONAL_OWNERS.dnSupervisor);
   const canDeposit = hasAuthority && depositAvailable;
@@ -69,9 +71,16 @@ export function PhaseClosureCard({
     body = (
       <Status title="Courrier signé retourné" detail="Phase clôturée">
         {canReadDocuments && (
-          <FileLink address={closure.signedDocumentUrl} className="text-sm text-anac-sky underline">
-            Voir le courrier signé
-          </FileLink>
+          <div className="flex flex-wrap gap-3">
+            {showPreparedAfterClosure && (
+              <FileLink address={closure.draftDocumentUrl} className="text-sm text-anac-sky underline">
+                Consulter le courrier préparé
+              </FileLink>
+            )}
+            <FileLink address={closure.signedDocumentUrl} className="text-sm text-anac-sky underline">
+              {showPreparedAfterClosure ? 'Consulter le retour signé' : 'Voir le courrier signé'}
+            </FileLink>
+          </div>
         )}
       </Status>
     );

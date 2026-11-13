@@ -11,11 +11,13 @@ export interface DnAnnotationTask extends OperationalQueueItem<
   DnCircuitBucket,
   DnCircuitActionKey
 > {
-  source?: 'dn_director_annotation' | 'pre_evaluation_dn_annotation';
+  source?: 'dn_director_annotation' | 'pre_evaluation_dn_annotation' | 'pre_evaluation_proposal';
   sourceLabel?: string;
+  /** Existing phase workspace containing the authorized second-DG command. */
+  phaseHref?: string;
   requestType: string;
   applicantName: string;
-  circuitDocumentId: number;
+  circuitDocumentId: number | null;
   fileUrl: string | null;
   mimeType: string | null;
   createdAt: string;

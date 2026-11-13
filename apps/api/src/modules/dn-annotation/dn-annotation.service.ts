@@ -1,7 +1,9 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { DN_CIRCUIT_BUCKETS, OPERATIONAL_OWNERS, countBuckets, workingDaysBetween, type PublicHolidays } from '@aidn/shared';
 import { db } from '../../shared/db/index.js';
-import { applicants, dgCircuitDocuments, documentVersions, organisations, requests, phases } from '../../shared/db/schema.js';
+import { applicants, dgCircuitDocuments, documentVersions, dossierTeamProposals, organisations, requests, phases } from '../../shared/db/schema.js';
+import { loadPreliminaryArtifactsForRequests } from '../preliminary-workflow/preliminary-workflow.facts.js';
+import { derivePreliminaryWorkflow } from '../preliminary-workflow/preliminary-workflow.view.js';
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
 import { assertFirstDgReturned } from '../preliminary-workflow/preliminary-workflow.guards.js';
 import { logAudit } from '../auth/auth.service.js';
@@ -165,14 +167,75 @@ async function viewOf(circuit: Circuit): Promise<DnAnnotationTaskView> {
 
 /** K7d - a pending circuit on a closed dossier is `inactive`: outside the
  *  to_send / with_director lists and counts, still present in the full list. */
-export async function listDnAnnotationTasks(filters: { bucket?: string }): Promise<DnCircuitQueueResponse> {
+export async function listDnAnnotationTasks(filters: {
+  bucket?: string;
+}): Promise<DnCircuitQueueResponse> {
   const rows = await db
     .select()
     .from(dgCircuitDocuments)
-    .where(inArray(dgCircuitDocuments.entityType,[ENTITY_TYPE,'pre_evaluation_dn_annotation']))
+    .where(inArray(dgCircuitDocuments.entityType, [ENTITY_TYPE, 'pre_evaluation_dn_annotation']))
     .orderBy(desc(dgCircuitDocuments.depositedAt));
   const ctx = await loadContext(rows);
-  const tasks = rows.map((row) => buildView(row, ctx)).filter((task): task is DnCircuitQueueItem => !!task);
+  const tasks = rows
+    .map((row) => buildView(row, ctx))
+    .filter((task): task is DnCircuitQueueItem => !!task);
+  // Discovery belongs in the existing Assistante DN home. The M3 capability
+  // remains the sole availability policy; facts are loaded in a bounded batch.
+  const candidates = await db
+    .select({ requestId: requests.id, requestType: requests.requestType })
+    .from(dossierTeamProposals)
+    .innerJoin(requests, eq(requests.id, dossierTeamProposals.requestId))
+    .innerJoin(
+      phases,
+      and(eq(phases.requestId, requests.id), eq(phases.phaseCode, 'M3'), eq(phases.status, 'open'))
+    )
+    .leftJoin(
+      dgCircuitDocuments,
+      and(
+        eq(dgCircuitDocuments.requestId, requests.id),
+        eq(dgCircuitDocuments.entityType, 'pre_evaluation_proposal')
+      )
+    )
+    .where(and(isNotNull(dossierTeamProposals.ciValidatedAt), isNull(dgCircuitDocuments.id)));
+  const facts = await loadPreliminaryArtifactsForRequests(
+    db,
+    candidates.map((c) => c.requestId)
+  );
+  for (const candidate of candidates) {
+    const f = facts.get(candidate.requestId);
+    if (!f || !derivePreliminaryWorkflow(f).capabilities.sendProposalToDg) continue;
+    const proposal = f.teamProposal!;
+    const validatedAt = proposal.ciValidatedAt!;
+    tasks.push({
+      id: `pre_evaluation_proposal:${candidate.requestId}`,
+      source: 'pre_evaluation_proposal',
+      sourceLabel: 'Proposition validée - second circuit DG',
+      requestId: candidate.requestId,
+      requestReference: f.request.reference!,
+      organisationName: f.request.organisationName ?? '-',
+      applicantName: f.request.applicantName ?? '-',
+      requestType: candidate.requestType,
+      bucket: 'to_send',
+      state: 'action_required',
+      owner: OPERATIONAL_OWNERS.assistantDn,
+      actionKey: 'send_proposal_to_dg',
+      blockReason: null,
+      urgency: 'normal',
+      stepSince: validatedAt.toISOString(),
+      dueAt: null,
+      phaseHref: `/demandes/${candidate.requestId}/phase-preliminaire`,
+      circuitDocumentId: null,
+      fileUrl: proposal.proposalDocumentUrl,
+      mimeType: null,
+      createdAt: validatedAt,
+      sentToDirectorAt: null,
+      returnedAt: null,
+      availableActions: [],
+      directorWorkingDays: null,
+      predatesProcess: false,
+      ...dossierFlags(f.request.status),
+    });
+  }
   const items = filters.bucket ? tasks.filter((task) => task.bucket === filters.bucket) : tasks;
   return { items, counts: countBuckets(DN_CIRCUIT_BUCKETS, tasks) };
 }

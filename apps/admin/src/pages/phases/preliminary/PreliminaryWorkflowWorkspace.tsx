@@ -242,11 +242,16 @@ export default function PreliminaryWorkflowWorkspace({
           </BusinessSection>
           <BusinessSection title="Pré-évaluation" id="m3-evaluation">
             <div className="space-y-2 text-sm">
-              <p>
-                {workflow.preEvaluation?.madeAvailableAt
-                  ? `Formulaire disponible depuis le ${formatWorkflowDate(workflow.preEvaluation.madeAvailableAt)}`
-                  : 'Formulaire non disponible'}
-              </p>
+              {workflow.preEvaluation?.madeAvailableAt ? (
+                <>
+                  <p>Formulaire disponible</p>
+                  <p className="text-anac-muted">
+                    Publié le {formatWorkflowDate(workflow.preEvaluation.madeAvailableAt)}
+                  </p>
+                </>
+              ) : (
+                <p>Formulaire non disponible</p>
+              )}
               {workflow.preEvaluation?.returnDeadline && (
                 <p className="text-anac-muted">
                   Retour attendu avant le{' '}
@@ -267,7 +272,7 @@ export default function PreliminaryWorkflowWorkspace({
               date={workflow.preEvaluation?.submittedAt}
               canRead={dn}
             />
-            {can(caps.makeFormAvailable, supervisor) && (
+            {!workflow.preEvaluation?.madeAvailableAt && can(caps.makeFormAvailable, supervisor) && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -489,6 +494,35 @@ export default function PreliminaryWorkflowWorkspace({
               run={run}
               refresh={() => refresh('meeting')}
             />
+            <DocumentEvidence
+              label="Compte rendu de la réunion préliminaire"
+              address={workflow.preliminaryMeeting?.crDocumentUrl}
+              date={workflow.preliminaryMeeting?.crUploadedAt}
+              viewLabel="Consulter le compte rendu de la réunion préliminaire"
+              canRead={dn}
+            />
+            {workflow.preliminaryMeeting &&
+              can(workflow.preliminaryMeeting.canUploadReport === true, dn) && (
+                <EvidenceUpload
+                  label="Compte rendu à transmettre au postulant"
+                  action={
+                    workflow.preliminaryMeeting.crDocumentUrl
+                      ? 'Remplacer le compte rendu'
+                      : 'Déposer le compte rendu'
+                  }
+                  busy={busy}
+                  onSubmit={(file) =>
+                    run(
+                      () =>
+                        withUpload(file, (id) =>
+                          attachMeetingReport(workflow.preliminaryMeeting!.id, id)
+                        ),
+                      'Compte rendu de la réunion préliminaire enregistré.',
+                      'meeting'
+                    )
+                  }
+                />
+              )}
             <section
               aria-label="Préparation à la clôture"
               className="space-y-2 rounded border border-anac-border bg-anac-gray/40 p-3"
@@ -508,6 +542,7 @@ export default function PreliminaryWorkflowWorkspace({
               dossierClosed={!active}
               depositing={busy}
               canReadDocuments={dn}
+              showPreparedAfterClosure
               depositAvailable={can(caps.depositClosure, supervisor)}
               onDeposit={async (file) => {
                 const ok = await run(

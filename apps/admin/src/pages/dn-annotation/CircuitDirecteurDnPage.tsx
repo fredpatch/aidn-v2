@@ -311,27 +311,33 @@ function DnCircuitReadingPane({
       />
     );
   const copy = dnCircuitCallout(task);
-  const cta = task.availableActions.includes('send_to_director') ? (
-    <Button
-      ref={actionButtonRef}
-      type="button"
-      size="sm"
-      disabled={busy}
-      onClick={() => onSend(task)}
-    >
-      <Send size={14} aria-hidden="true" /> Marquer transmis au Directeur DN
-    </Button>
-  ) : task.availableActions.includes('upload_annotated_return') ? (
-    <Button
-      ref={actionButtonRef}
-      type="button"
-      size="sm"
-      disabled={busy}
-      onClick={() => onReturn(task)}
-    >
-      <FileUp size={14} aria-hidden="true" /> Téléverser le retour annoté
-    </Button>
-  ) : undefined;
+  const secondDg = task.actionKey === 'send_proposal_to_dg';
+  const cta =
+    secondDg && task.phaseHref ? (
+      <Link to={task.phaseHref} className={cn(buttonVariants({ size: 'sm' }), 'gap-2')}>
+        <Send size={14} aria-hidden="true" /> Transmettre la proposition validée au DG
+      </Link>
+    ) : task.availableActions.includes('send_to_director') ? (
+      <Button
+        ref={actionButtonRef}
+        type="button"
+        size="sm"
+        disabled={busy}
+        onClick={() => onSend(task)}
+      >
+        <Send size={14} aria-hidden="true" /> Marquer transmis au Directeur DN
+      </Button>
+    ) : task.availableActions.includes('upload_annotated_return') ? (
+      <Button
+        ref={actionButtonRef}
+        type="button"
+        size="sm"
+        disabled={busy}
+        onClick={() => onReturn(task)}
+      >
+        <FileUp size={14} aria-hidden="true" /> Téléverser le retour annoté
+      </Button>
+    ) : undefined;
   const secondary = (
     <>
       {task.fileUrl ? (
@@ -389,9 +395,21 @@ function DnCircuitReadingPane({
         <dl className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
           <Info label="Organisation" value={task.organisationName} />
           <Info label="Postulant" value={task.applicantName} />
-          <Info label="Annotation du DG reçue" value={formatDateTime(task.createdAt)} />
-          <Info label="Transmis au Directeur DN" value={formatDateTime(task.sentToDirectorAt)} />
-          <Info label="Annotation du Directeur DN reçue" value={formatDateTime(task.returnedAt)} />
+          {secondDg ? (
+            <Info label="Validation après consultation CI" value={formatDateTime(task.createdAt)} />
+          ) : (
+            <>
+              <Info label="Annotation du DG reçue" value={formatDateTime(task.createdAt)} />
+              <Info
+                label="Transmis au Directeur DN"
+                value={formatDateTime(task.sentToDirectorAt)}
+              />
+              <Info
+                label="Annotation du Directeur DN reçue"
+                value={formatDateTime(task.returnedAt)}
+              />
+            </>
+          )}
           {task.directorWorkingDays !== null ? (
             <Info
               label="Délai chez le Directeur DN"
