@@ -27,6 +27,15 @@ describe('stable file address', () => {
 });
 
 describe('canAccessFile', () => {
+  it('allows the owning applicant only the explicitly verified signed M3 closure asset', () => {
+    const verified = { ...dossier('M3', 'phase_closure_document'), applicantSignedClosure: true } as FileContext;
+    assert.equal(canAccessFile(applicant(7), verified), true);
+    assert.equal(canAccessFile(applicant(8), verified), false);
+    assert.equal(canAccessFile(applicant(7), dossier('M3', 'phase_closure_document')), false);
+    for (const stage of ['M4', 'M5']) {
+      assert.equal(canAccessFile(applicant(7), { ...dossier(stage, 'phase_closure_document'), applicantSignedClosure: true } as FileContext), false);
+    }
+  });
   it('legal Decision permits DJ and DN readers only; DJ gains no unrelated dossier access', () => {
     for (const role of ['assistant_dj', 'assistant_dn', 'dn_agent', 'dn_supervisor', 'SU']) assert.equal(canAccessFile(staff(role), dossier('legal_decision', 'legal_decision')), true, role);
     for (const role of ['reception', 'assistant_dg', 's5_agent', 'r3_agent']) assert.equal(canAccessFile(staff(role), dossier('legal_decision', 'legal_decision')), false, role);

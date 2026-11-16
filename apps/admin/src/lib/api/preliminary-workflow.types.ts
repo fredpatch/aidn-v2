@@ -34,6 +34,7 @@ export interface PreliminaryCapabilities {
   manageOrientation: boolean;
   uploadPreparedOrientationReport: boolean;
   finalizeOrientationReport: boolean;
+  finalizePreliminaryReport: boolean;
   makeFormAvailable: boolean;
   editProposal: boolean;
   uploadProposalDocument: boolean;

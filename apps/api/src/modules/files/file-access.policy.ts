@@ -18,6 +18,8 @@ export type FileContext =
       /** WORKFLOW-FOUNDATION-1B - phase_closure_document of a phase whose
        *  closure courrier exists (deposited, in the DG circuit or returned). */
       closureCourrier?: boolean;
+      /** Verified current signed closure asset of a closed M3 phase only. */
+      applicantSignedClosure?: boolean;
     }
   | { kind: 'template'; active: boolean; isCurrent: boolean }
   | { kind: 'report' }
@@ -71,6 +73,9 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
 
     case 'dossier':
       if (actor.kind === 'applicant') {
+        if (context.ownerType === 'phase_closure_document') {
+          return context.applicantId === actor.applicantId && context.stage === 'M3' && context.applicantSignedClosure === true;
+        }
         return (
           context.applicantId === actor.applicantId &&
           !STAFF_ONLY_OWNER_TYPES.has(context.ownerType) &&

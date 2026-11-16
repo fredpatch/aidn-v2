@@ -1,4 +1,4 @@
-import { seedOrientationFinal, seedPreliminaryPostDgArtifacts } from '../../shared/testing/preliminary-fixtures.js';
+import { seedOrientationFinal, seedPreliminaryPostDgArtifacts, seedPreliminaryFinalReport } from '../../shared/testing/preliminary-fixtures.js';
 import { seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
 /** WORKFLOW-FOUNDATION-1A - the closure courrier is the one way a phase
  *  closes: deposited on a business-ready open phase, sent to the DG circuit,
@@ -129,6 +129,7 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
         `DELETE FROM document_evaluations WHERE formal_request_document_id IN (SELECT id FROM formal_request_documents WHERE phase_id = ANY($1))`,
         [phases]
       );
+      await pool.query("DELETE FROM document_versions WHERE owner_type IN ('meeting_report','meeting_report_signed','orientation_report_final') AND owner_id IN (SELECT id FROM meetings WHERE phase_id = ANY($1))", [phases]);
       for (const table of ['formal_request_documents', 'payments', 'meetings', 'preliminary_evaluation_forms']) {
         await pool.query(`DELETE FROM ${table} WHERE phase_id = ANY($1)`, [phases]);
       }
@@ -182,11 +183,12 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
   }
 
   async function meeting(phaseId: number, type: 'preliminary' | 'formal', status: 'held' | 'scheduled', agent: number) {
-    await pool.query(
+    const { rows: [row] } = await pool.query(
       `INSERT INTO meetings (phase_id, meeting_type, dn_agent_id, scheduled_at, status, confirmation_status, confirmed_at)
-       VALUES ($1, $2, $3, now() - make_interval(mins => $4), $5, 'confirmed', now())`,
+       VALUES ($1, $2, $3, now() - make_interval(mins => $4), $5, 'confirmed', now()) RETURNING id`,
       [phaseId, type, agent, ++n, status]
     );
+    if (type === 'preliminary' && status === 'held') created.assets.push(...await seedPreliminaryFinalReport(pool, row.id, agent));
   }
 
   /** M3 readiness pieces; defaults to ready. */

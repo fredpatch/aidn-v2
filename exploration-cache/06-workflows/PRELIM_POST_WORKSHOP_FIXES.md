@@ -1,3 +1,4 @@
+2026-11-16 FINAL ACCEPTANCE UPDATE (supersedes conflicting 13 November notes): direct second-DG inbox action reuses the existing command; preliminary CR now follows DN prepared → owner applicant signed → supervisor/SU final, with current physical evidence required for open-M3 readiness. Portal offers signing until finalization and protected final signed M3 closure download only to the owner. Two existing SQL CHECKs widened by0019; no new model or FORMAL changes. See docs/technical/prelim-final-acceptance.md for implementation and verification.
 # Preliminary post-workshop corrections — 2026-11-13
 
 Full report:

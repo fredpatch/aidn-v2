@@ -10,6 +10,9 @@ type PrefixHandler = { prefix: string; status: number; message: (id: string) => 
 
 /** K7 - refusals any workflow module can raise, mapped once for all of them. */
 const COMMON_ERRORS: ErrorMap = {
+  MEETING_SIGNED_REPORT_REQUIRED: { status: 409, message: 'Le retour signé du compte rendu par le postulant est requis avant la finalisation.' },
+  MEETING_REPORT_ALREADY_FINALIZED: { status: 409, message: 'Le compte rendu final est déjà enregistré et ne peut plus être modifié.' },
+  PRELIMINARY_FINAL_REPORT_REQUIRED: { status: 409, message: 'Le compte rendu final de la réunion préliminaire doit être finalisé après le retour signé du postulant.' },
   FORMAL_MEETING_ACTIVE_EXISTS: { status: 409, message: 'Une réunion formelle est déjà en cours. Terminez ou replanifiez cette tentative.' },
   FORMAL_MEETING_RECOVERY_REQUIRED: { status: 409, message: 'Plusieurs tentatives de réunion formelle nécessitent une réconciliation explicite.' },
   FORMAL_MEETING_NOT_AUTHORITATIVE: { status: 409, message: 'Cette tentative de réunion formelle a été remplacée. Cette action n’est plus disponible.' },

@@ -1,4 +1,16 @@
+# Current task — PRELIM-FIX-FINAL-ACCEPTANCE implemented
+
+2026-11-16 FINAL ACCEPTANCE UPDATE (supersedes conflicting 13 November notes): direct second-DG inbox action reuses the existing command; preliminary CR now follows DN prepared → owner applicant signed → supervisor/SU final, with current physical evidence required for open-M3 readiness. Portal offers signing until finalization and protected final signed M3 closure download only to the owner. Two existing SQL CHECKs widened by0019; no new model or FORMAL changes. See docs/technical/prelim-final-acceptance.md for implementation and verification.
+Full verification and one local dedicated commit recorded in the technical report. No push/amend. Stop before FORMAL-V2B3.
+
+## Historical task notes (superseded)
+
 # Current Task
+
+> **PRELIM-FIX-FINAL-ACCEPTANCE, 2026-11-13:** preflight stopped under the user's
+> explicit migration clause. SQL CHECKs exclude preliminary signed/final CR.
+> Exact limitation and two-CHECK proposal: `docs/technical/prelim-final-acceptance.md`.
+> No implementation or migration created. Older acceptance targets below are history.
 
 > **2026-11-13 PRELIM-FIX-POST-WORKSHOP:** five acceptance corrections delivered;
 > [current record](../tasks/current-task.md), report

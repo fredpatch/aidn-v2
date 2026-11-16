@@ -54,3 +54,49 @@ export async function seedPreliminaryPostDgArtifacts(
     actor,
   ]);
 }
+
+/** Real evidence for downstream closure tests: three separate files and owner
+ * chains, all tied to the actual held preliminary meeting. */
+export async function seedPreliminaryFinalReport(pool: pg.Pool, meetingId: number, actor: number) {
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const path = await import('node:path');
+  const { randomUUID } = await import('node:crypto');
+  const { UPLOADS_ROOT } = await import('../uploads-root.js');
+  const {
+    rows: [context],
+  } = await pool.query(
+    'SELECT r.reference FROM meetings m JOIN phases p ON p.id=m.phase_id JOIN requests r ON r.id=p.request_id WHERE m.id=$1',
+    [meetingId]
+  );
+  const urls: string[] = [];
+  const assetIds: number[] = [];
+  for (const ownerType of ['meeting_report', 'meeting_report_signed', 'orientation_report_final']) {
+    const storageKey =
+      'dossiers/' +
+      context.reference +
+      '/M3-phase-preliminaire/test-evidence/' +
+      randomUUID() +
+      '.pdf';
+    await mkdir(path.dirname(path.join(UPLOADS_ROOT, storageKey)), { recursive: true });
+    await writeFile(path.join(UPLOADS_ROOT, storageKey), '%PDF-1.4\n');
+    const {
+      rows: [asset],
+    } = await pool.query(
+      `INSERT INTO upload_assets(file_url,storage_key,original_name,mime_type,size_bytes,uploaded_by_user_id,uploaded_from_app,linked_owner_type,linked_owner_id,linked_at) VALUES ('pending',$1,'closure-test.pdf','application/pdf',9,$2,'admin',$3,$4,now()) RETURNING id`,
+      [storageKey, actor, ownerType, meetingId]
+    );
+    const url = '/api/files/' + asset.id;
+    await pool.query('UPDATE upload_assets SET file_url=$1 WHERE id=$2', [url, asset.id]);
+    await pool.query(
+      "INSERT INTO document_versions(owner_type,owner_id,file_url,mime_type,uploaded_by,is_current) VALUES ($1,$2,$3,'application/pdf',$4,true)",
+      [ownerType, meetingId, url, actor]
+    );
+    urls.push(url);
+    assetIds.push(asset.id);
+  }
+  await pool.query(
+    'UPDATE meetings SET cr_document_url=$2,cr_uploaded_at=now(),signed_cr_document_url=$3,signed_cr_uploaded_at=now(),final_cr_document_url=$4,final_cr_uploaded_at=now(),final_cr_uploaded_by=$5 WHERE id=$1',
+    [meetingId, ...urls, actor]
+  );
+  return assetIds;
+}

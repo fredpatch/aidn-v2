@@ -35,15 +35,27 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('<MeetingReportPanel>', () => {
-  it.each([false, true])('final preliminary report stays consultable without signature wording, including stale fields (readOnly=%s)', (readOnly) => {
-    renderWithProviders(<MeetingReportPanel readOnly={readOnly} meeting={{
-      ...base, meetingType: 'preliminary', signedCrDocumentUrl: '/api/files/102',
-      signedCrUploadedAt: '2026-10-12T09:30:00.000Z', canSubmitSignedReport: true,
-    }} />);
+  it('final preliminary prepared report can be returned signed through the existing applicant command', async () => {
+    renderWithProviders(<MeetingReportPanel meeting={{ ...base, meetingType: 'preliminary' }} />);
     expect(screen.getByText('Compte rendu de la réunion préliminaire')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Consulter le compte rendu' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Télécharger' })).toBeInTheDocument();
-    expect(screen.queryByText(/signé|signature/i)).not.toBeInTheDocument();
+    await userEvent.upload(screen.getByLabelText('Fichier du compte rendu signé'), pdf());
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/meetings/21/signed-report', { uploadAssetId: 55 }));
+  });
+  it('preliminary signed return remains readable and is not offered again', () => {
+    renderWithProviders(<MeetingReportPanel meeting={{ ...base, meetingType: 'preliminary',
+      signedCrDocumentUrl: '/api/files/102', signedCrUploadedAt: '2026-10-12T09:30:00.000Z', canSubmitSignedReport: false,
+    }} />);
+    expect(screen.getByText('Compte rendu signé transmis')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Consulter' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Fichier du compte rendu signé')).not.toBeInTheDocument();
+  });
+  it.each([false, true])('preliminary authoritative final is readable and never asks for another signature (readOnly=%s)', (readOnly) => {
+    renderWithProviders(<MeetingReportPanel readOnly={readOnly} meeting={{ ...base, meetingType: 'preliminary',
+      signedCrDocumentUrl: '/api/files/102', finalCrDocumentUrl: '/api/files/103', canSubmitSignedReport: true,
+    }} />);
+    expect(screen.getByRole('button', { name: 'Consulter le compte rendu final' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Télécharger le compte rendu final' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Fichier du compte rendu signé')).not.toBeInTheDocument();
   });
   it('no DN CR yet: says so, no action', () => {

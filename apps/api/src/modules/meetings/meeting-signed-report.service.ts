@@ -32,16 +32,25 @@ export async function submitSignedMeetingReport(
     // Ownership first (404), then the K7 dossier guard and the meeting row lock.
     const meeting = await lockOwnedMeeting(tx, meetingId, applicantId);
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') return meeting;
-    if (!acceptsApplicantSignedReport(meeting.meetingType)) throw new Error('MEETING_REPORT_NOT_APPLICABLE');
-    if (meeting.finalCrDocumentUrl) throw new Error('ORIENTATION_REPORT_ALREADY_FINALIZED');
+    if (!acceptsApplicantSignedReport(meeting.meetingType))
+      throw new Error('MEETING_REPORT_NOT_APPLICABLE');
+    if (meeting.finalCrDocumentUrl)
+      throw new Error(
+        meeting.meetingType === 'preliminary'
+          ? 'MEETING_REPORT_ALREADY_FINALIZED'
+          : 'ORIENTATION_REPORT_ALREADY_FINALIZED'
+      );
     if (meeting.status !== 'held') throw new Error('MEETING_NOT_HELD');
     if (meeting.crDocumentUrl === null) throw new Error('MEETING_REPORT_MISSING');
-    if (meeting.signedCrDocumentUrl !== null) throw new Error('MEETING_SIGNED_REPORT_ALREADY_SUBMITTED');
+    if (meeting.signedCrDocumentUrl !== null)
+      throw new Error('MEETING_SIGNED_REPORT_ALREADY_SUBMITTED');
 
     // VERSION-CURRENT-DISCIPLINE - a no-op on the first (and only) copy, kept so
     // the chain never holds two current versions.
     await trashCurrentVersions(tx, 'meeting_report_signed', meetingId);
-    await tx.insert(documentVersions).values(versionValues(attachment, 'meeting_report_signed', meetingId));
+    await tx
+      .insert(documentVersions)
+      .values(versionValues(attachment, 'meeting_report_signed', meetingId));
     await linkLockedAsset(tx, attachment.assetId, target);
 
     const [updated] = await tx

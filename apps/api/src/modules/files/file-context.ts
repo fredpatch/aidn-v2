@@ -1,7 +1,7 @@
 /** STORAGE-0A - resolves where an upload asset belongs (dossier + stage,
  *  template, report, or its uploader when unlinked). At most two joins; any
  *  broken link in the chain makes the file "unresolvable" (SU only). */
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { fileAddress } from '@aidn/shared';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../../shared/db/schema.js';
@@ -32,6 +32,7 @@ export interface FileContextStore {
   findPhase(phaseId: number): Promise<{ requestId: number; phaseCode: string } | null>;
   /** WORKFLOW-FOUNDATION-1B - the phase has a closure courrier (any status). */
   hasPhaseClosureCircuit(phaseId: number): Promise<boolean>;
+  findSignedPreliminaryClosure(phaseId: number): Promise<{ fileUrl: string } | null>;
   findOwnerPhaseId(ownerType: PhaseOwnedType, ownerId: number): Promise<number | null>;
   findCertificateRequest(certificateId: number): Promise<number | null>;
   findLegalDecisionRequest(taskId: number): Promise<number | null>;
@@ -90,9 +91,14 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
   }
   if (ownerType === 'phase_closure_document') {
     const context = await phaseDossier(store, ownerType, ownerId);
-    return context.kind === 'dossier' && (await store.hasPhaseClosureCircuit(ownerId))
-      ? { ...context, closureCourrier: true }
-      : context;
+    if (context.kind !== 'dossier') return context;
+    const closureCourrier = await store.hasPhaseClosureCircuit(ownerId);
+    const signed = context.stage === 'M3' ? await store.findSignedPreliminaryClosure(ownerId) : null;
+    return {
+      ...context,
+      ...(closureCourrier ? { closureCourrier: true } : {}),
+      ...(signed?.fileUrl === fileAddress(asset.id) ? { applicantSignedClosure: true } : {}),
+    };
   }
   if (ownerType === 'certificate_document') {
     return dossier(store, ownerType, await store.findCertificateRequest(ownerId), 'M7');
@@ -118,9 +124,36 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
 
 type Executor = NodePgDatabase<typeof schema>;
 
+/** A single evidence chain serves both Portal projection and asset authorization.
+ * Missing, stale, unsigned or foreign evidence never produces an applicant link. */
+export async function findSignedPreliminaryClosureDocument(
+  executor: Executor,
+  phaseId: number
+): Promise<{ fileUrl: string } | null> {
+  const { phases, phaseClosureCircuits: closure, documentVersions: versions, uploadAssets: assets } = schema;
+  const [row] = await executor
+    .select({ assetId: assets.id, fileUrl: assets.fileUrl })
+    .from(phases)
+    .innerJoin(closure, and(eq(closure.phaseId, phases.id), eq(closure.requestId, phases.requestId)))
+    .innerJoin(versions, and(
+      eq(versions.ownerType, 'phase_closure_document'), eq(versions.ownerId, phases.id),
+      eq(versions.fileUrl, closure.signedDocumentUrl), eq(versions.isCurrent, true), isNull(versions.trashedAt)
+    ))
+    .innerJoin(assets, and(
+      eq(assets.fileUrl, versions.fileUrl), eq(assets.linkedOwnerType, 'phase_closure_document'),
+      eq(assets.linkedOwnerId, phases.id), isNull(assets.orphanedAt)
+    ))
+    .where(and(
+      eq(phases.id, phaseId), eq(phases.phaseCode, 'M3'), eq(phases.status, 'closed'),
+      eq(closure.status, 'signed_returned'), eq(phases.closureDocumentUrl, closure.signedDocumentUrl)
+    ));
+  return row && row.fileUrl === fileAddress(row.assetId) ? { fileUrl: row.fileUrl } : null;
+}
+
 export function createDbFileContextStore(executor: Executor): FileContextStore {
   const one = async <T>(rows: Promise<T[]>): Promise<T | null> => (await rows)[0] ?? null;
   return {
+    findSignedPreliminaryClosure: (phaseId) => findSignedPreliminaryClosureDocument(executor, phaseId),
     async findRequestApplicant(requestId) {
       const row = await one(
         executor.select({ applicantId: schema.requests.applicantId }).from(schema.requests).where(eq(schema.requests.id, requestId))

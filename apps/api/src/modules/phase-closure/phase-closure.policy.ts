@@ -124,6 +124,7 @@ export const READINESS_BLOCKER_MESSAGES: Record<string, string> = {
   LEGAL_DECISION_REQUIRED:'La Decision juridique doit être téléversée.',
   FINAL_TEAM_REQUIRED:'L’équipe définitive et le numéro validé sont requis.',
   PRELIMINARY_MEETING_NOT_HELD:'La réunion préliminaire doit avoir été tenue.',
+  PRELIMINARY_FINAL_REPORT_REQUIRED: 'Le CR final de la réunion préliminaire est requis.',
   MEETING_NOT_RESOLVED:
     "La réunion doit d'abord être résolue (tenue, absence, ou dossier annulé) avant de clôturer la phase.",
   DECLARATION_NOT_SUBMITTED:

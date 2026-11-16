@@ -8,7 +8,8 @@ import { READINESS_BLOCKER_MESSAGES } from '../phase-closure/phase-closure.polic
 import { isAwaitingApplicant, isAwaitingDn } from '../meetings/meeting-confirmation.js';
 import type { NextActionOwner } from '@aidn/shared';
 import { isDossierClosed } from '../requests/dossier-open.js';
-const owners: Record<'supervisor' | 'applicant' | 'dg' | 'dn' | 'dj', NextActionOwner> = {
+const owners: Record<'supervisor' | 'applicant' | 'dg' | 'dn' | 'dj' | 'team', NextActionOwner> = {
+  team: { kind: 'staff', label: 'Équipe DN', roles: ['dn_agent', 'dn_supervisor', 'SU'] },
   supervisor: { kind: 'staff', label: 'Chef de service', roles: ['dn_supervisor', 'SU'] },
   applicant: { kind: 'applicant', label: 'Postulant', roles: [] },
   dg: {
@@ -42,6 +43,9 @@ const actionLabels: Record<string, string> = {
   confirm_preliminary: 'Confirmation de la réunion préliminaire attendue',
   answer_preliminary_alternate: 'Traiter la contre-proposition préliminaire',
   hold_preliminary: 'Tenir la réunion préliminaire',
+  upload_preliminary_report: 'Déposer le compte rendu préliminaire',
+  sign_preliminary_report: 'Compte rendu préliminaire signé attendu',
+  finalize_preliminary_report: 'Déposer le CR final préliminaire',
   process_closure: 'Traiter le courrier de clôture',
   deposit_closure: 'Déposer le courrier de clôture',
 };
@@ -75,7 +79,10 @@ function preliminaryCapabilities(f: PreliminaryArtifacts, closed: boolean, block
     finalizeOrientationReport:
       open && f.orientation?.status === 'held' && !f.orientation.finalCrDocumentUrl,
     makeFormAvailable:
-      open && orientationFinal && !f.preEvaluation?.madeAvailableAt && !f.preEvaluation?.submittedFileUrl,
+      open &&
+      orientationFinal &&
+      !f.preEvaluation?.madeAvailableAt &&
+      !f.preEvaluation?.submittedFileUrl,
     editProposal: proposalEditable,
     uploadProposalDocument: proposalEditable && !!f.teamProposal,
     validateCi:
@@ -112,6 +119,12 @@ function preliminaryCapabilities(f: PreliminaryArtifacts, closed: boolean, block
     schedulePreliminary:
       open && !!f.finalTeam && decisionComplete && schedulable(f.preliminaryMeeting),
     managePreliminary: open && f.preliminaryMeeting?.status === 'scheduled',
+    finalizePreliminaryReport:
+      open &&
+      f.preliminaryMeeting?.status === 'held' &&
+      !f.preliminaryMeeting.finalCrDocumentUrl &&
+      f.preliminaryReportEvidence?.prepared === true &&
+      f.preliminaryReportEvidence.signed === true,
     depositClosure: open && blocker === null && !f.closure,
   };
 }
@@ -194,6 +207,19 @@ export function derivePreliminaryWorkflow(f: PreliminaryArtifacts) {
         ? 'answer_preliminary_alternate'
         : 'hold_preliminary';
     owner = isAwaitingApplicant(p) ? 'applicant' : 'supervisor';
+  } else if (!p.finalCrDocumentUrl) {
+    stage = 'preliminary_report';
+    key = !p.crDocumentUrl
+      ? 'upload_preliminary_report'
+      : !p.signedCrDocumentUrl
+        ? 'sign_preliminary_report'
+        : 'finalize_preliminary_report';
+    owner =
+      key === 'upload_preliminary_report'
+        ? 'team'
+        : key === 'sign_preliminary_report'
+          ? 'applicant'
+          : 'supervisor';
   } else {
     stage = 'closure';
     key = f.closure ? 'process_closure' : 'deposit_closure';

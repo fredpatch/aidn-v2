@@ -50,7 +50,7 @@ router.post(
         parseUploadAssetId(req.body?.uploadAssetId),
         actorFromRequest(req)
       );
-      res.json(await service.finalizeOrientationReport(meetingId, req.user!.userId, file));
+      res.json(await service.finalizeMeetingReport(meetingId, req.user!.userId, file));
     } catch (e) {
       handlePreliminaryWorkflowError(res, e);
     }

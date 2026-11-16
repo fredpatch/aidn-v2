@@ -28,6 +28,8 @@ export type PreliminaryMeetingHistory = Pick<
 >;
 
 export interface PreliminaryBundle {
+  /** External final signed document only; no internal closure circuit data. */
+  signedClosureDocument?: { fileUrl: string } | null;
   /** WORKFLOW-FOUNDATION-1B - closure courrier in progress (neutral wording only). */
   phase: { id: number; status: string; closureInProgress?: boolean } | null;
   /** Compatibility alias; explicit orientation takes precedence when supplied. */

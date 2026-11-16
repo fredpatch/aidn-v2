@@ -19,6 +19,7 @@ import {
   type DnAnnotationTask,
 } from '../../lib/api/dn-annotation';
 import { apiErrorMessage } from '../../lib/axios';
+import { sendProposalToDg } from '../../lib/api/preliminary-workflow.api';
 import {
   defaultOrderFor,
   filterQueue,
@@ -92,6 +93,7 @@ export default function CircuitDirecteurDnPage() {
   const [returnTask, setReturnTask] = useState<DnAnnotationTask | null>(null);
   const [returnFile, setReturnFile] = useState<File | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const actionButtonRef = useRef<HTMLButtonElement>(null);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +106,8 @@ export default function CircuitDirecteurDnPage() {
     fallback: string,
     close: () => void
   ) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setActionError(null);
     setBusyId(task.id);
     try {
@@ -118,6 +122,7 @@ export default function CircuitDirecteurDnPage() {
         await reload();
       }
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   }
@@ -184,7 +189,7 @@ export default function CircuitDirecteurDnPage() {
         <DnCircuitReadingPane
           task={selected}
           roles={roles}
-          busy={busyId !== null && busyId === selected?.id}
+          busy={busyId !== null}
           actionButtonRef={actionButtonRef}
           previewButtonRef={previewButtonRef}
           onPreview={setPreviewTask}
@@ -193,6 +198,23 @@ export default function CircuitDirecteurDnPage() {
               task,
               () => sendToDirectorDn(task.id),
               'Mise en circuit impossible.',
+              () => undefined
+            )
+          }
+          onSendProposal={(task) =>
+            run(
+              task,
+              async () => {
+                await sendProposalToDg(String(task.requestId));
+                await Promise.all([
+                  queryKeys.preliminary.all,
+                  queryKeys.requests.all,
+                  queryKeys.phases.all,
+                  queryKeys.phaseClosure.all,
+                  queryKeys.courrierTasks.all,
+                ].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+              },
+              'Transmission au circuit DG impossible.',
               () => undefined
             )
           }
@@ -292,6 +314,7 @@ function DnCircuitReadingPane({
   previewButtonRef,
   onPreview,
   onSend,
+  onSendProposal,
   onReturn,
 }: {
   task: DnAnnotationTask | null;
@@ -301,6 +324,7 @@ function DnCircuitReadingPane({
   previewButtonRef: RefObject<HTMLButtonElement>;
   onPreview: (task: DnAnnotationTask) => void;
   onSend: (task: DnAnnotationTask) => void;
+  onSendProposal: (task: DnAnnotationTask) => void;
   onReturn: (task: DnAnnotationTask) => void;
 }) {
   if (!task)
@@ -313,10 +337,12 @@ function DnCircuitReadingPane({
   const copy = dnCircuitCallout(task);
   const secondDg = task.actionKey === 'send_proposal_to_dg';
   const cta =
-    secondDg && task.phaseHref ? (
-      <Link to={task.phaseHref} className={cn(buttonVariants({ size: 'sm' }), 'gap-2')}>
+    secondDg && task.state === 'action_required' && !task.dossierClosed && !task.blockReason &&
+    roles.some((role) => role === 'assistant_dn' || role === 'SU') ? (
+      <Button ref={actionButtonRef} type="button" size="sm" disabled={busy}
+        onClick={() => onSendProposal(task)}>
         <Send size={14} aria-hidden="true" /> Transmettre la proposition validée au DG
-      </Link>
+      </Button>
     ) : task.availableActions.includes('send_to_director') ? (
       <Button
         ref={actionButtonRef}

@@ -64,7 +64,7 @@ describe('SESSION1-MEET-2 report policy', () => {
     );
     assert.equal(canApplicantSubmitSignedReport(held, false), true);
     assert.equal(canApplicantSubmitSignedReport({ ...held, meetingType: 'formal' }, false), true);
-    assert.equal(canApplicantSubmitSignedReport({ ...held, meetingType: 'preliminary' }, false), false);
+    assert.equal(canApplicantSubmitSignedReport({ ...held, meetingType: 'preliminary' }, false), true);
     assert.equal(canApplicantSubmitSignedReport({ ...held, finalCrDocumentUrl: '/api/files/3' }, false), false);
     assert.equal(canApplicantSubmitSignedReport(held, true), false, 'closed dossier');
     assert.equal(canApplicantSubmitSignedReport({ ...held, crDocumentUrl: null }, false), false, 'no DN CR');

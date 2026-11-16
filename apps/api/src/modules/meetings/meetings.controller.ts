@@ -4,7 +4,11 @@ import * as meetingsService from './meetings.service.js';
 import * as negotiationService from './meeting-negotiation.service.js';
 import * as signedReportService from './meeting-signed-report.service.js';
 import { handleMeetingsError } from '../../shared/utils/error.js';
-import { actorFromRequest, parseUploadAssetId, prepareUploadAttachment } from '../uploads/upload-attachment.js';
+import {
+  actorFromRequest,
+  parseUploadAssetId,
+  prepareUploadAttachment,
+} from '../uploads/upload-attachment.js';
 
 export async function list(req: Request, res: Response): Promise<void> {
   try {
@@ -35,7 +39,13 @@ export async function mine(req: Request, res: Response): Promise<void> {
 export async function schedule(req: Request, res: Response): Promise<void> {
   try {
     const { phaseId, meetingType, dnAgentId, scheduledAt, location } = req.body ?? {};
-    if(['orientation','preliminary'].includes(meetingType)&&!req.user!.roles.some((r)=>r==='dn_supervisor'||r==='SU')){res.status(403).json({message:'Action réservée au Chef de service.'});return;}
+    if (
+      ['orientation', 'preliminary'].includes(meetingType) &&
+      !req.user!.roles.some((r) => r === 'dn_supervisor' || r === 'SU')
+    ) {
+      res.status(403).json({ message: 'Action réservée au Chef de service.' });
+      return;
+    }
     if (!phaseId || !meetingType || !dnAgentId || !scheduledAt) {
       res
         .status(400)
@@ -107,9 +117,12 @@ export async function markStatus(req: Request, res: Response): Promise<void> {
 
 export async function reschedule(req: Request, res: Response): Promise<void> {
   try {
-    if(!req.user!.roles.some((r)=>r==='dn_supervisor'||r==='SU')){
-      const meeting=await meetingsService.getMeeting(Number(req.params.id),{user:req.user});
-      if(['orientation','preliminary'].includes(meeting.meetingType)){res.status(403).json({message:'Action réservée au Chef de service.'});return;}
+    if (!req.user!.roles.some((r) => r === 'dn_supervisor' || r === 'SU')) {
+      const meeting = await meetingsService.getMeeting(Number(req.params.id), { user: req.user });
+      if (['orientation', 'preliminary'].includes(meeting.meetingType)) {
+        res.status(403).json({ message: 'Action réservée au Chef de service.' });
+        return;
+      }
     }
     const { newScheduledAt, remark } = req.body ?? {};
     if (!newScheduledAt) {
@@ -131,8 +144,15 @@ export async function reschedule(req: Request, res: Response): Promise<void> {
 export async function attachReport(req: Request, res: Response): Promise<void> {
   try {
     const { uploadAssetId } = req.body ?? {};
-    const attachment = await prepareUploadAttachment(parseUploadAssetId(uploadAssetId), actorFromRequest(req));
-    const meeting = await meetingsService.attachMeetingReport(Number(req.params.id), req.user!.userId, attachment);
+    const attachment = await prepareUploadAttachment(
+      parseUploadAssetId(uploadAssetId),
+      actorFromRequest(req)
+    );
+    const meeting = await meetingsService.attachMeetingReport(
+      Number(req.params.id),
+      req.user!.userId,
+      attachment
+    );
     res.json(meeting);
   } catch (error) {
     handleMeetingsError(res, error);
@@ -155,7 +175,13 @@ export async function recoverFormalAuthority(req: Request, res: Response): Promi
   try {
     const body = parseBody(recoveryBody, req, res, 'Le motif de la reprise est obligatoire.');
     if (!body) return;
-    res.json(await meetingsService.recoverFormalMeetingAuthority(Number(req.params.id), req.user!.userId, body.reason));
+    res.json(
+      await meetingsService.recoverFormalMeetingAuthority(
+        Number(req.params.id),
+        req.user!.userId,
+        body.reason
+      )
+    );
   } catch (error) {
     handleMeetingsError(res, error);
   }
@@ -165,7 +191,12 @@ export async function recoverFormalAuthority(req: Request, res: Response): Promi
 // the URL, the applicant the token.
 const signedReportBody = z.object({ uploadAssetId: z.union([z.number(), z.string()]) }).strict();
 
-function parseBody<T>(schema: z.ZodType<T>, req: Request, res: Response, message: string): T | null {
+function parseBody<T>(
+  schema: z.ZodType<T>,
+  req: Request,
+  res: Response,
+  message: string
+): T | null {
   const parsed = schema.safeParse(req.body ?? {});
   if (parsed.success) return parsed.data;
   res.status(400).json({ message, code: 'VALIDATION_ERROR' });
@@ -208,15 +239,25 @@ export async function proposeAlternate(req: Request, res: Response): Promise<voi
  *  with a DN compte-rendu (SESSION1-MEET-2). Once: a second file is a 409. */
 export async function submitSignedReport(req: Request, res: Response): Promise<void> {
   try {
-    const body = parseBody(signedReportBody, req, res, 'Seul le fichier téléversé (uploadAssetId) est attendu.');
+    const body = parseBody(
+      signedReportBody,
+      req,
+      res,
+      'Seul le fichier téléversé (uploadAssetId) est attendu.'
+    );
     if (!body) return;
     const applicant = req.applicant!;
+    const meetingId = Number(req.params.id);
+    await meetingsService.getMeeting(meetingId, { applicant });
     const attachment = await prepareUploadAttachment(parseUploadAssetId(body.uploadAssetId), {
       kind: 'applicant',
       applicantId: applicant.applicantId,
     });
-    const meetingId = Number(req.params.id);
-    await signedReportService.submitSignedMeetingReport(meetingId, applicant.applicantId, attachment);
+    await signedReportService.submitSignedMeetingReport(
+      meetingId,
+      applicant.applicantId,
+      attachment
+    );
     res.json(await meetingsService.getMeeting(meetingId, { applicant }));
   } catch (error) {
     handleMeetingsError(res, error);
@@ -229,15 +270,27 @@ export async function acceptAlternate(req: Request, res: Response): Promise<void
     if (!req.user!.roles.some((r) => r === 'dn_supervisor' || r === 'SU')) {
       const meeting = await meetingsService.getMeeting(Number(req.params.id), { user: req.user });
       if (['orientation', 'preliminary'].includes(meeting.meetingType)) {
-        res.status(403).json({ message: 'Action réservée au Chef de service.' }); return;
+        res.status(403).json({ message: 'Action réservée au Chef de service.' });
+        return;
       }
     }
-    if (!parseBody(emptyBody, req, res, 'Aucun paramètre attendu : la date acceptée est celle proposée.')) return;
+    if (
+      !parseBody(
+        emptyBody,
+        req,
+        res,
+        'Aucun paramètre attendu : la date acceptée est celle proposée.'
+      )
+    )
+      return;
     const { meeting, softOverlapWarning } = await negotiationService.acceptAlternate(
       Number(req.params.id),
       req.user!.userId
     );
-    res.json({ meeting: await meetingsService.getMeeting(meeting.id, { user: req.user }), softOverlapWarning });
+    res.json({
+      meeting: await meetingsService.getMeeting(meeting.id, { user: req.user }),
+      softOverlapWarning,
+    });
   } catch (error) {
     handleMeetingsError(res, error);
   }
@@ -259,7 +312,12 @@ export async function refuseAlternate(req: Request, res: Response): Promise<void
 /** POST /meetings/:id/confirm-on-behalf - DN, mandatory note. */
 export async function confirmOnBehalf(req: Request, res: Response): Promise<void> {
   try {
-    const body = parseBody(onBehalfBody, req, res, 'Merci de préciser comment la confirmation a été reçue.');
+    const body = parseBody(
+      onBehalfBody,
+      req,
+      res,
+      'Merci de préciser comment la confirmation a été reçue.'
+    );
     if (!body) return;
     const meetingId = Number(req.params.id);
     await negotiationService.confirmOnBehalf(meetingId, req.user!.userId, body.note);

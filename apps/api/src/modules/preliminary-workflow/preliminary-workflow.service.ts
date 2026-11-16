@@ -32,6 +32,95 @@ import {
 } from '../dn-annotation/dn-annotation.copy.js';
 import { cleanupGeneratedFileOnFailure } from '../files/generated-file-cleanup.js';
 
+/** Existing final-report endpoint dispatches by the actual meeting type. */
+export async function finalizeMeetingReport(
+  meetingId: number,
+  actorUserId: number,
+  attachment: PreparedAttachment
+) {
+  const [meeting] = await db
+    .select({ meetingType: meetings.meetingType })
+    .from(meetings)
+    .where(eq(meetings.id, meetingId));
+  if (!meeting) throw new Error('MEETING_NOT_FOUND');
+  return meeting.meetingType === 'preliminary'
+    ? finalizePreliminaryReport(meetingId, actorUserId, attachment)
+    : finalizeOrientationReport(meetingId, actorUserId, attachment);
+}
+export async function finalizePreliminaryReport(
+  meetingId: number,
+  actorUserId: number,
+  attachment: PreparedAttachment
+) {
+  const [found] = await db
+    .select({ requestId: phases.requestId })
+    .from(meetings)
+    .innerJoin(phases, eq(phases.id, meetings.phaseId))
+    .where(eq(meetings.id, meetingId));
+  if (!found) throw new Error('MEETING_NOT_FOUND');
+  const target = { ownerType: 'orientation_report_final', ownerId: meetingId } as const;
+  const saved = await db.transaction(async (tx) => {
+    const phase = await lockOpenPreliminary(tx, found.requestId);
+    const [meeting] = await tx
+      .select()
+      .from(meetings)
+      .where(eq(meetings.id, meetingId))
+      .for('update');
+    if (
+      !meeting ||
+      meeting.phaseId !== phase.id ||
+      meeting.meetingType !== 'preliminary' ||
+      meeting.status !== 'held'
+    )
+      throw new Error('PRELIMINARY_MEETING_NOT_HELD');
+    if (meeting.finalCrDocumentUrl) throw new Error('MEETING_REPORT_ALREADY_FINALIZED');
+    try {
+      await requireCurrentDocument(tx, 'meeting_report', meetingId, meeting.crDocumentUrl);
+    } catch {
+      throw new Error('MEETING_REPORT_MISSING');
+    }
+    try {
+      await requireCurrentDocument(
+        tx,
+        'meeting_report_signed',
+        meetingId,
+        meeting.signedCrDocumentUrl
+      );
+    } catch {
+      throw new Error('MEETING_SIGNED_REPORT_REQUIRED');
+    }
+    if ((await claimUploadAsset(tx, attachment, target)) !== 'unlinked')
+      throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
+    await tx
+      .insert(documentVersions)
+      .values(versionValues(attachment, target.ownerType, meetingId));
+    await linkLockedAsset(tx, attachment.assetId, target);
+    const [updated] = await tx
+      .update(meetings)
+      .set({
+        finalCrDocumentUrl: attachment.fileUrl,
+        finalCrUploadedAt: new Date(),
+        finalCrUploadedBy: actorUserId,
+      })
+      .where(eq(meetings.id, meetingId))
+      .returning();
+    await logAudit(
+      {
+        userId: actorUserId,
+        requestId: found.requestId,
+        entityId: meetingId,
+        module: 'M3',
+        action: 'PRELIMINARY_REPORT_FINALIZED',
+        details: { meetingId, phaseId: phase.id },
+      },
+      tx
+    );
+    return updated;
+  });
+  await relocateDossierAssetAfterCommit(attachment.assetId, target);
+  return saved;
+}
+
 export async function finalizeOrientationReport(
   meetingId: number,
   actorUserId: number,

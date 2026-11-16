@@ -3,10 +3,10 @@
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
   "branch": "main",
-  "lastUpdated": "2026-11-13T00:00:00+01:00",
-  "currentSprint": "PRELIM-FIX-POST-WORKSHOP acceptance corrections",
-  "currentSprintFocus": "Five targeted M3 role/discovery/publication/report/closure-evidence fixes; no redesign, migration or Formal workflow changes.",
-  "status": "PRELIM post-workshop verified: API1070/1070,221 suites,zero skips; Admin547/547,Portal203/203; all typechecks/builds, targeted ESLint/diff pass. T028 remains manual retest. Report docs/technical/prelim-fix-post-workshop.md.",
+  "lastUpdated": "2026-11-16T00:00:00+01:00",
+  "currentSprint": "PRELIM-FIX-FINAL-ACCEPTANCE",
+  "currentSprintFocus": "Direct second-DG inbox action; preliminary prepared/applicant signed/DN final CR; owner applicant signed M3 closure document access.",
+  "status": "FIX-A/B/C implemented after renewed user instruction. Migration0019 updates exactly two CHECKs; disposable PostgreSQL verification only. Report docs/technical/prelim-final-acceptance.md. Manual browser retest remains; no Formal-V2B3, push or amend.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,9 +14,9 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "PRELIM-FIX-POST-WORKSHOP five acceptance corrections.",
-    "startedAt": "2026-11-13",
-    "nextAction": "Manual acceptance retest including T028; stop after one local correction commit. No Formal-V2B3, push or amend.",
+    "task": "PRELIM-FIX-FINAL-ACCEPTANCE implementation and verification.",
+    "startedAt": "2026-11-16",
+    "nextAction": "Review dedicated local commit and replay focused manual acceptance. Stop before Formal-V2B3. No push or amend.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
       "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",

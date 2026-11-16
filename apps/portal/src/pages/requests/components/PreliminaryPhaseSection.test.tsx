@@ -43,6 +43,7 @@ function fixture() {
       submittedAt: string | null;
     } | null,
     canSubmitDeclaration: false,
+    signedClosureDocument: null as { fileUrl: string } | null,
     meetingHistory: {
       orientation: [] as Array<
         Pick<
@@ -89,6 +90,19 @@ beforeEach(() => {
   });
 });
 describe('PRELIM-V2C applicant workspace', () => {
+  it.each([false, true])('only a closed M3 displays its signed closure document (closureInProgress=%s)', async (closureInProgress) => {
+    bundle.phase.closureInProgress = closureInProgress;
+    bundle.signedClosureDocument = { fileUrl: '/api/files/501' };
+    const page = renderPhase();
+    await screen.findByRole('region', { name: 'Clôture de la phase' });
+    expect(screen.queryByRole('button', { name: 'Consulter le courrier de clôture' })).not.toBeInTheDocument();
+    page.unmount();
+    bundle.phase.status = 'closed';
+    renderPhase();
+    expect(await screen.findByRole('button', { name: 'Consulter le courrier de clôture' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Télécharger le courrier de clôture' })).toBeInTheDocument();
+    expect(screen.getByText('Retour signé disponible')).toBeInTheDocument();
+  });
   it('opens a historical meeting deep link after the bundle loads without targeting the active meeting', async () => {
     bundle.meetingHistory.orientation = [
       { ...meeting(9), status: 'no_show', location: 'Ancienne salle' },
@@ -229,7 +243,7 @@ describe('PRELIM-V2C applicant workspace', () => {
     expect(post).toHaveBeenCalledTimes(2);
     expect(screen.queryByLabelText('Fichier du compte rendu signé')).not.toBeInTheDocument();
   });
-  it('never offers signed return for the final preliminary meeting, even on a stale capability', async () => {
+  it('returns the signed preliminary report and refreshes its readable evidence', async () => {
     bundle.orientation.status = 'held';
     bundle.orientation.actions = [];
     bundle.preliminaryMeeting = {
@@ -238,8 +252,21 @@ describe('PRELIM-V2C applicant workspace', () => {
       crDocumentUrl: '/api/files/62',
       canSubmitSignedReport: true,
     };
+    const post = vi.spyOn(api, 'post').mockImplementation(async (url, input) => {
+      if (url === '/uploads') return { data: { uploadAssetId: 78 } };
+      expect(url).toBe('/meetings/20/signed-report');
+      expect(input).toEqual({ uploadAssetId: 78 });
+      bundle.preliminaryMeeting!.signedCrDocumentUrl = '/api/files/78';
+      bundle.preliminaryMeeting!.canSubmitSignedReport = false;
+      return { data: {} };
+    });
     renderPhase();
     await screen.findByRole('region', { name: 'Réunion préliminaire finale' });
+    fireEvent.change(await screen.findByLabelText('Fichier du compte rendu signé'), {
+      target: { files: [new File(['pdf'], 'retour-preliminaire.pdf', { type: 'application/pdf' })] },
+    });
+    expect(await screen.findByText('Compte rendu signé transmis')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(2);
     expect(screen.queryByLabelText('Fichier du compte rendu signé')).not.toBeInTheDocument();
   });
   it('makes the published form downloadable without inferring permission to submit', async () => {

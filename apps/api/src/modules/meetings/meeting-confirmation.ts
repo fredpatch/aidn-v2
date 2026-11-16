@@ -25,16 +25,17 @@ export function requiresApplicantConfirmation(meetingType: string): boolean {
 
 /** Status of a meeting the DN creates or reschedules - a NEW proposal. Not
  *  for an accepted counter-proposal, which is created already confirmed. */
-export function initialConfirmationStatus(meetingType: string): Extract<
-  MeetingConfirmationStatus,
-  'awaiting_applicant' | 'not_required'
-> {
+export function initialConfirmationStatus(
+  meetingType: string
+): Extract<MeetingConfirmationStatus, 'awaiting_applicant' | 'not_required'> {
   return requiresApplicantConfirmation(meetingType) ? 'awaiting_applicant' : 'not_required';
 }
 
 /** The appointment stands: confirmed (M3/M4) or no confirmation needed (M6). */
 export function isMeetingOperationallyConfirmed(meeting: ConfirmationState): boolean {
-  return meeting.confirmationStatus === 'confirmed' || meeting.confirmationStatus === 'not_required';
+  return (
+    meeting.confirmationStatus === 'confirmed' || meeting.confirmationStatus === 'not_required'
+  );
 }
 
 export function isAwaitingApplicant(meeting: ConfirmationState): boolean {
@@ -62,13 +63,21 @@ export function isConfirmedScheduledMeeting(meeting: LifecycleState): boolean {
 export function acceptsMeetingReport(meetingType: string): boolean {
   return meetingType === 'orientation' || meetingType === 'preliminary' || meetingType === 'formal';
 }
-export function acceptsApplicantSignedReport(meetingType:string):boolean {return meetingType==='orientation'||meetingType==='formal';}
+export function acceptsApplicantSignedReport(meetingType: string): boolean {
+  return meetingType === 'orientation' || meetingType === 'preliminary' || meetingType === 'formal';
+}
 
 /** Same rule as submitSignedMeetingReport, for the read models: M3/M4, held,
  *  DN CR present, dossier open, and no signed copy yet - the applicant
  *  uploads it once (D3 revised: no direct replacement). */
 export function canApplicantSubmitSignedReport(
-  meeting: { meetingType: string; status: string; crDocumentUrl: string | null; signedCrDocumentUrl: string | null; finalCrDocumentUrl?: string|null },
+  meeting: {
+    meetingType: string;
+    status: string;
+    crDocumentUrl: string | null;
+    signedCrDocumentUrl: string | null;
+    finalCrDocumentUrl?: string | null;
+  },
   dossierClosed: boolean
 ): boolean {
   return (

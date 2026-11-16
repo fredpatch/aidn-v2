@@ -134,6 +134,13 @@
       "when": 1794387600001,
       "tag": "0018_formal_v2b2_closure_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794816000000,
+      "tag": "0019_preliminary_report_signed_return",
+      "breakpoints": true
     }
   ]
 }

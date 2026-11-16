@@ -33,10 +33,21 @@ const returned = { status: 'pending_review', fileUrl: '/api/files/2' } as NonNul
 
 describe('PRELIM-V2B domain availability', () => {
   it('retires publication availability once the preliminary form was made available', () => {
-    assert.equal(derivePreliminaryWorkflow(facts({ orientation: held })).capabilities.makeFormAvailable, true);
-    assert.equal(derivePreliminaryWorkflow(facts({ orientation: held,
-      preEvaluation: { madeAvailableAt: new Date(), submittedFileUrl: null } as NonNullable<PreliminaryArtifacts['preEvaluation']>,
-    })).capabilities.makeFormAvailable, false);
+    assert.equal(
+      derivePreliminaryWorkflow(facts({ orientation: held })).capabilities.makeFormAvailable,
+      true
+    );
+    assert.equal(
+      derivePreliminaryWorkflow(
+        facts({
+          orientation: held,
+          preEvaluation: { madeAvailableAt: new Date(), submittedFileUrl: null } as NonNullable<
+            PreliminaryArtifacts['preEvaluation']
+          >,
+        })
+      ).capabilities.makeFormAvailable,
+      false
+    );
   });
   it('offers the final preliminary report only while held, open and unfrozen', () => {
     const meeting = { ...held, meetingType: 'preliminary' as const, finalCrDocumentUrl: null };
@@ -44,12 +55,27 @@ describe('PRELIM-V2B domain availability', () => {
       derivePreliminaryWorkflow(facts({ preliminaryMeeting: meeting, ...overrides }))
         .preliminaryMeeting?.canUploadReport;
     assert.equal(available(), true);
-    assert.equal(available({ preliminaryMeeting: { ...meeting, crDocumentUrl: '/api/files/7' } }), true);
+    assert.equal(
+      available({ preliminaryMeeting: { ...meeting, crDocumentUrl: '/api/files/7' } }),
+      true
+    );
     assert.equal(available({ preliminaryMeeting: { ...meeting, status: 'scheduled' } }), false);
-    assert.equal(available({ preliminaryMeeting: { ...meeting, signedCrDocumentUrl: '/api/files/8' } }), false);
-    assert.equal(available({ preliminaryMeeting: { ...meeting, finalCrDocumentUrl: '/api/files/9' } }), false);
-    assert.equal(available({ phase: { id: 10, status: 'closed' } } as Partial<PreliminaryArtifacts>), false);
-    assert.equal(available({ request: { id: 1, status: 'cancelled' } } as Partial<PreliminaryArtifacts>), false);
+    assert.equal(
+      available({ preliminaryMeeting: { ...meeting, signedCrDocumentUrl: '/api/files/8' } }),
+      false
+    );
+    assert.equal(
+      available({ preliminaryMeeting: { ...meeting, finalCrDocumentUrl: '/api/files/9' } }),
+      false
+    );
+    assert.equal(
+      available({ phase: { id: 10, status: 'closed' } } as Partial<PreliminaryArtifacts>),
+      false
+    );
+    assert.equal(
+      available({ request: { id: 1, status: 'cancelled' } } as Partial<PreliminaryArtifacts>),
+      false
+    );
   });
   it('marks proposal documents invalidated only after a previous version was trashed and its URL cleared', () => {
     assert.equal(artifactFacts.proposalDocumentInvalidated(null, []), false);
@@ -231,4 +257,59 @@ describe('PRELIM-V2B domain availability', () => {
       assert.equal(model.nextAction, null);
     }
   });
+});
+
+it('requires real prepared and signed evidence before preliminary finalization', () => {
+  const preliminaryMeeting = {
+    ...held,
+    meetingType: 'preliminary',
+    finalCrDocumentUrl: null,
+    crDocumentUrl: '/api/files/7',
+    signedCrDocumentUrl: '/api/files/8',
+  } as NonNullable<PreliminaryArtifacts['preliminaryMeeting']>;
+  const model = (proof = false) =>
+    derivePreliminaryWorkflow(
+      facts({
+        preliminaryMeeting,
+        preliminaryReportEvidence: { prepared: proof, signed: proof, final: false },
+      })
+    );
+  assert.equal(model().capabilities.finalizePreliminaryReport, false);
+  assert.equal(model(true).capabilities.finalizePreliminaryReport, true);
+  assert.equal(
+    derivePreliminaryWorkflow(
+      facts({
+        preliminaryMeeting: { ...preliminaryMeeting, finalCrDocumentUrl: '/api/files/9' },
+        preliminaryReportEvidence: { prepared: true, signed: true, final: true },
+      })
+    ).capabilities.finalizePreliminaryReport,
+    false
+  );
+});
+
+it('explains the final preliminary CR blocker and assigns each report step to its actor', () => {
+  const complete = facts({
+    orientation: held,
+    preEvaluation: { submittedFileUrl: '/api/files/1' },
+    firstDgCircuit: returned,
+    directorDnCircuit: returned,
+    teamProposal: {
+      memberIds: [4],
+      proposedApprovalNumber: 'A',
+      proposalDocumentUrl: '/api/files/2',
+      ciValidatedAt: new Date(),
+    },
+    secondDgCircuit: returned,
+    legalDecision: { status: 'decision_uploaded', decisionDocumentUrl: '/api/files/3' },
+    finalTeam: { memberIds: [4], approvalNumber: 'A' },
+    preliminaryMeeting: { ...held, finalCrDocumentUrl: null, crDocumentUrl: null },
+  } as Partial<PreliminaryArtifacts>);
+  const model = derivePreliminaryWorkflow(complete);
+  assert.equal(model.readiness.blockerCode, 'PRELIMINARY_FINAL_REPORT_REQUIRED');
+  assert.equal(
+    model.readiness.blockerMessage,
+    'Le CR final de la réunion préliminaire est requis.'
+  );
+  assert.equal(model.nextAction?.label, 'Déposer le compte rendu préliminaire');
+  assert.equal(model.nextAction?.owner.label, 'Équipe DN');
 });

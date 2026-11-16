@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { api } from '../../lib/axios';
 import { uploadFile } from '../../lib/uploads';
+import { queryKeys } from '../../lib/react-query/queryKeys';
 import type { DnAnnotationTask } from '../../lib/api/dn-annotation';
 import { renderWithProviders } from '../../test/render';
 import { dnInactive, dnReturned, dnTask, dnWithDirector } from '../../test/dnFixtures';
@@ -27,6 +28,11 @@ const ITEMS: DnAnnotationTask[] = [
   dnInactive({ id: id(4), requestId: 4, requestReference: 'DEM-DN-04', organisationName: 'OMA 4' }),
 ];
 const COUNTS = { to_send: 1, with_director: 1, returned: 1, inactive: 1 };
+const proposalTask = (over: Partial<DnAnnotationTask> = {}) => dnTask({
+  id: 'pre_evaluation_proposal:59', requestId: 59, requestReference: 'DEM-T059',
+  source: 'pre_evaluation_proposal', actionKey: 'send_proposal_to_dg',
+  phaseHref: '/demandes/59/phase-preliminaire', availableActions: [], ...over,
+});
 
 const renderPage = (route = '/circuit-directeur-dn') =>
   renderWithProviders(<CircuitDirecteurDnPage />, { route });
@@ -47,28 +53,78 @@ describe('<CircuitDirecteurDnPage> cockpit', () => {
     'T059: %s discovers the validated proposal from the normal home',
     async (role) => {
       roles = [role];
-      const task = dnTask({
-        id: 'pre_evaluation_proposal:59',
-        requestId: 59,
-        requestReference: 'DEM-T059',
-        source: 'pre_evaluation_proposal',
-        actionKey: 'send_proposal_to_dg',
-        phaseHref: '/demandes/59/phase-preliminaire',
-        availableActions: [],
-      });
+      const task = proposalTask();
       vi.mocked(api.get).mockResolvedValue({ data: { items: [task], counts: COUNTS } });
       renderPage();
       const article = await screen.findByRole('article', { name: /DEM-T059/ });
       expect(within(article).getByText('À transmettre au second circuit DG')).toBeInTheDocument();
       expect(
-        within(article).getByRole('link', { name: 'Transmettre la proposition validée au DG' })
-      ).toHaveAttribute('href', '/demandes/59/phase-preliminaire');
+        within(article).getByRole('button', { name: 'Transmettre la proposition validée au DG' })
+      ).toBeEnabled();
+      expect(within(article).getByRole('link', { name: 'Voir le dossier' }))
+        .toHaveAttribute('href', '/demandes/59/phase-preliminaire');
       expect(
         within(article).queryByRole('button', { name: /Directeur DN|retour annoté/ })
       ).not.toBeInTheDocument();
       expect(api.post).not.toHaveBeenCalled();
     }
   );
+
+  it('transmits through the existing command, prevents duplicate clicks and refreshes the inbox and dossier caches', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { items: [proposalTask()], counts: COUNTS } })
+      .mockResolvedValue({ data: { items: [], counts: { ...COUNTS, to_send: 0 } } });
+    let complete!: () => void;
+    vi.mocked(api.post).mockImplementation(() => new Promise((resolve) => {
+      complete = () => resolve({ data: null });
+    }));
+    const { queryClient } = renderPage();
+    const keys = [queryKeys.preliminary.workflow('59'), queryKeys.requests.cockpit(),
+      queryKeys.courrierTasks.queue(), queryKeys.phases.summary('59'), queryKeys.phaseClosure.byPhase(59)];
+    keys.forEach((key) => queryClient.setQueryData(key, {}));
+    const button = await screen.findByRole('button', { name: 'Transmettre la proposition validée au DG' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/preliminary-workflow/requests/59/send-proposal-to-dg');
+    expect(uploadFile).not.toHaveBeenCalled();
+    complete();
+    await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Transmettre la proposition validée au DG' })).not.toBeInTheDocument();
+    keys.forEach((key) => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['dn_agent', 'dn_supervisor', 'reception'])('%s has no proposal inbox mutation', async (role) => {
+    roles = [role];
+    vi.mocked(api.get).mockResolvedValue({ data: { items: [proposalTask()], counts: COUNTS } });
+    renderPage();
+    await screen.findByRole('article', { name: /DEM-T059/ });
+    expect(screen.queryByRole('button', { name: 'Transmettre la proposition validée au DG' })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { actionKey: 'none' as const, state: 'blocked' as const },
+    { actionKey: 'none' as const, state: 'done' as const },
+    { actionKey: 'send_proposal_to_dg' as const, state: 'blocked' as const },
+    { dossierClosed: true, blockReason: 'dossier_closed' as const },
+  ])('offers no proposal action before CI, after transmission or when blocked/closed: %j', async (over) => {
+    vi.mocked(api.get).mockResolvedValue({ data: { items: [proposalTask(over)], counts: COUNTS } });
+    renderPage();
+    await screen.findByRole('article', { name: /DEM-T059/ });
+    expect(screen.queryByRole('button', { name: 'Transmettre la proposition validée au DG' })).not.toBeInTheDocument();
+  });
+
+  it('shows a French command failure and retains the task for retry', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { items: [proposalTask()], counts: COUNTS } });
+    vi.mocked(api.post).mockRejectedValue(new Error('network unavailable'));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Transmettre la proposition validée au DG' }));
+    expect(await screen.findByText('Transmission au circuit DG impossible.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Transmettre la proposition validée au DG' })).toBeEnabled();
+    expect(screen.getByRole('option')).toHaveTextContent('DEM-T059');
+  });
 
   it('lands on « À transmettre » with its CTA for the Assistante DN', async () => {
     renderPage();

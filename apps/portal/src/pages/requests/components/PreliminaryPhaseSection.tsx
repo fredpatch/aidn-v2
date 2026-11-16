@@ -192,6 +192,20 @@ export function PreliminaryPhaseSection({ requestId }: { requestId: number }) {
                 ? 'Les documents de cette phase restent consultables.'
                 : 'L’ANAC vous informera de la clôture officielle de cette phase.'}
             </p>
+            {phaseClosed && bundle.signedClosureDocument?.fileUrl && (
+              <div className="mt-3 space-y-2 rounded border border-anac-success/30 bg-anac-success/5 p-3 text-sm">
+                <p className="font-medium text-anac-navy">Courrier de clôture de la phase préliminaire</p>
+                <p className="text-anac-muted">Retour signé disponible</p>
+                <div className="flex flex-wrap gap-2">
+                  <FileLink address={bundle.signedClosureDocument.fileUrl} className="btn-secondary rounded px-3 py-2 text-xs">
+                    Consulter le courrier de clôture
+                  </FileLink>
+                  <FileLink address={bundle.signedClosureDocument.fileUrl} download className="btn-secondary rounded px-3 py-2 text-xs">
+                    Télécharger le courrier de clôture
+                  </FileLink>
+                </div>
+              </div>
+            )}
           </SectionCard>
         </section>
       </section>

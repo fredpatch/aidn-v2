@@ -7,6 +7,7 @@ export async function fetchPreliminaryWorkflow(requestId: string): Promise<Preli
 export async function finalizeOrientationReport(meetingId: number, uploadAssetId: number) {
   await api.post(`/preliminary-workflow/meetings/${meetingId}/final-report`, { uploadAssetId });
 }
+export const finalizePreliminaryReport = finalizeOrientationReport;
 export async function uploadProposalDocument(requestId: string, uploadAssetId: number) {
   await api.post(`/preliminary-workflow/requests/${requestId}/proposal-document`, {
     uploadAssetId,

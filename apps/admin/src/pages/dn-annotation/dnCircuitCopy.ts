@@ -45,7 +45,7 @@ export function dnCircuitCallout(item: DnAnnotationTask): {
     return {
       title: 'À transmettre au second circuit DG',
       description:
-        'Proposition validée après consultation CI. Ouvrez la phase préliminaire pour la transmettre au DG.',
+        'Proposition validée après consultation CI. Transmettez la version validée au circuit DG.',
       blockReason: null,
     };
   }

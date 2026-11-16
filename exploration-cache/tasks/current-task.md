@@ -1,4 +1,29 @@
-# Current task — PRELIM-FIX-POST-WORKSHOP
+# Current task — PRELIM-FIX-FINAL-ACCEPTANCE implemented
+
+2026-11-16 FINAL ACCEPTANCE UPDATE (supersedes conflicting 13 November notes): direct second-DG inbox action reuses the existing command; preliminary CR now follows DN prepared → owner applicant signed → supervisor/SU final, with current physical evidence required for open-M3 readiness. Portal offers signing until finalization and protected final signed M3 closure download only to the owner. Two existing SQL CHECKs widened by0019; no new model or FORMAL changes. See docs/technical/prelim-final-acceptance.md for implementation and verification.
+Full verification and one local dedicated commit recorded in the technical report. No push/amend. Stop before FORMAL-V2B3.
+
+## Historical task notes (superseded)
+
+# Current task — PRELIM-FIX-FINAL-ACCEPTANCE (preflight stop)
+
+2026-11-13, accepted baseline4c7e20f. New user-provided manual acceptance target:
+direct second-DG inbox action; final preliminary prepared→applicant signed→DN final
+CR lifecycle and readiness; own applicant signed M3 closure document access.
+Reported orientation on-site retest now PASS; not personally replayed here.
+
+Explicit schema-stop condition found before coding: meetings_signed_cr_coherent_chk
+excludes preliminary signed returns; meetings_final_cr_coherent permits finals
+only on orientation. Current fields/version mechanisms are available but SQL
+rejects both required writes. See `docs/technical/prelim-final-acceptance.md` for
+exact sources and smallest proposal: one migration updating only two CHECKs,
+preserving orientation/on-site semantics; no new column/table/status/backfill.
+
+Await explicit authorization of that migration before FIX-A/B/C implementation.
+No app/schema/migration/data change or fresh suite claim. Documentation-only
+changes remain uncommitted; do not push/amend or resume FORMAL-V2B3.
+
+## Previous task — PRELIM-FIX-POST-WORKSHOP (preserved)
 
 2026-11-13, baseline946703f. Five targeted preliminary acceptance corrections,
 not a redesign: supervisor/SU opening affordance; second-DG-ready task in the

@@ -41,7 +41,7 @@ describe(
       ownerType: string,
       ownerId: number,
       fileUrl: string,
-      capability: 'validateCi' | 'sendProposalToDg' | 'finalizeTeam',
+      capability: 'validateCi' | 'sendProposalToDg' | 'finalizeTeam' | 'finalizePreliminaryReport',
       command: () => Promise<unknown>,
       error: RegExp
     ) {
@@ -104,78 +104,261 @@ describe(
     }
     async function checkFinalReportHttp(meetingId: number, closed = false) {
       const [{ default: express }, { default: cookieParser }, jwt, guards] = await Promise.all([
-        import('express'), import('cookie-parser'),
-        import('../../shared/utils/jwt.js'), import('../../shared/guards/auth.middleware.js'),
+        import('express'),
+        import('cookie-parser'),
+        import('../../shared/utils/jwt.js'),
+        import('../../shared/guards/auth.middleware.js'),
       ]);
       const app = express();
       app.use(express.json());
       app.use(cookieParser());
       app.use('/api/meetings', (await import('../meetings/meetings.route.js')).default);
+      app.use(
+        '/api/preliminary-workflow',
+        (await import('./preliminary-workflow.route.js')).default
+      );
       app.use('/api/files', (await import('../files/files.route.js')).default);
       const server = app.listen(0);
       await new Promise<void>((resolve) => server.once('listening', resolve));
       const base = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`;
-      const staff = (userId: number, role: string) => `${guards.ACCESS_TOKEN_COOKIE}=${jwt.signAccessToken({ kind: 'staff', userId, employeeCode: 'V2', roles: [role] })}`;
-      const applicantCookie = (applicantId: number) => `${guards.APPLICANT_ACCESS_TOKEN_COOKIE}=${jwt.signApplicantAccessToken({ kind: 'applicant', applicantId, organisationId: 1, email: 'v2@t.local' })}`;
-      const other = await one("INSERT INTO applicants(organisation_id,full_name,email,password_hash) SELECT organisation_id,'Other',$1,'x' FROM applicants WHERE id=$2 RETURNING id", [`${tag}-cr-${closed}@t.local`, applicant]);
-      const post = (url: string, cookie: string, body: unknown) => fetch(`${base}${url}`, {
-        method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      });
+      const staff = (userId: number, role: string) =>
+        `${guards.ACCESS_TOKEN_COOKIE}=${jwt.signAccessToken({ kind: 'staff', userId, employeeCode: 'V2', roles: [role] })}`;
+      const applicantCookie = (applicantId: number) =>
+        `${guards.APPLICANT_ACCESS_TOKEN_COOKIE}=${jwt.signApplicantAccessToken({ kind: 'applicant', applicantId, organisationId: 1, email: 'v2@t.local' })}`;
+      const other = await one(
+        "INSERT INTO applicants(organisation_id,full_name,email,password_hash) SELECT organisation_id,'Other',$1,'x' FROM applicants WHERE id=$2 RETURNING id",
+        [`${tag}-cr-${closed}@t.local`, applicant]
+      );
+      const post = (url: string, cookie: string, body: unknown) =>
+        fetch(`${base}${url}`, {
+          method: 'POST',
+          headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
       try {
         const supervisorCookie = staff(supervisor, 'dn_supervisor');
         const ownCookie = applicantCookie(applicant);
         const upload = await attachment();
-        const response = await post(`/api/meetings/${meetingId}/report`, supervisorCookie, { uploadAssetId: upload.assetId });
+        const response = await post(`/api/meetings/${meetingId}/report`, supervisorCookie, {
+          uploadAssetId: upload.assetId,
+        });
         assert.equal(response.status, closed ? 409 : 200);
         if (!closed) {
           const replacement = await attachment(agent);
-          assert.equal((await post(`/api/meetings/${meetingId}/report`, staff(agent, 'dn_agent'), { uploadAssetId: replacement.assetId })).status, 200);
-          const versions = (await pool.query("SELECT file_url,is_current FROM document_versions WHERE owner_type='meeting_report' AND owner_id=$1 ORDER BY id", [meetingId])).rows;
-          assert.deepEqual(versions.map((v) => [v.file_url, v.is_current]), [[upload.fileUrl, false], [replacement.fileUrl, true]]);
-          assert.equal((await post(`/api/meetings/${meetingId}/report`, staff(assistant, 'assistant_dn'), { uploadAssetId: upload.assetId })).status, 403);
+          assert.equal(
+            (
+              await post(`/api/meetings/${meetingId}/report`, staff(agent, 'dn_agent'), {
+                uploadAssetId: replacement.assetId,
+              })
+            ).status,
+            200
+          );
+          const versions = (
+            await pool.query(
+              "SELECT file_url,is_current FROM document_versions WHERE owner_type='meeting_report' AND owner_id=$1 ORDER BY id",
+              [meetingId]
+            )
+          ).rows;
+          assert.deepEqual(
+            versions.map((v) => [v.file_url, v.is_current]),
+            [
+              [upload.fileUrl, false],
+              [replacement.fileUrl, true],
+            ]
+          );
+          assert.equal(
+            (
+              await post(`/api/meetings/${meetingId}/report`, staff(assistant, 'assistant_dn'), {
+                uploadAssetId: upload.assetId,
+              })
+            ).status,
+            403
+          );
         }
-        const detail = await fetch(`${base}/api/meetings/${meetingId}`, { headers: { Cookie: ownCookie } });
+        const detail = await fetch(`${base}/api/meetings/${meetingId}`, {
+          headers: { Cookie: ownCookie },
+        });
         assert.equal(detail.status, 200);
-        const report = await detail.json() as ApplicantBundleMeeting;
+        const report = (await detail.json()) as ApplicantBundleMeeting;
         assert.ok(report.crDocumentUrl);
-        assert.equal(report.canSubmitSignedReport, false);
+        assert.equal(report.canSubmitSignedReport, !closed);
         const signed = await attachment(null);
-        assert.equal((await post(`/api/meetings/${meetingId}/signed-report`, ownCookie, { uploadAssetId: signed.assetId })).status, 409);
-        assert.equal((await one("SELECT count(*)::int AS count FROM document_versions WHERE owner_type='meeting_report_signed' AND owner_id=$1", [meetingId])).count, 0);
-        for (const cookie of [supervisorCookie, staff(agent, 'dn_agent'), staff(supervisor, 'SU'), ownCookie]) {
-          const file = await fetch(`${base}${report.crDocumentUrl}`, { headers: { Cookie: cookie } });
+        assert.equal(
+          (
+            await post(`/api/meetings/${meetingId}/signed-report`, applicantCookie(other.id), {
+              uploadAssetId: signed.assetId,
+            })
+          ).status,
+          404
+        );
+        assert.equal(
+          (
+            await post(`/api/meetings/${meetingId}/signed-report`, ownCookie, {
+              uploadAssetId: signed.assetId,
+            })
+          ).status,
+          closed ? 409 : 200
+        );
+        if (!closed) {
+          assert.equal(
+            (
+              await post(`/api/meetings/${meetingId}/report`, supervisorCookie, {
+                uploadAssetId: (await attachment()).assetId,
+              })
+            ).status,
+            409
+          );
+          await assertEvidenceAvailability(
+            'meeting_report',
+            meetingId,
+            report.crDocumentUrl!,
+            'finalizePreliminaryReport',
+            () => workflow.finalizePreliminaryReport(meetingId, supervisor, upload),
+            /MEETING_REPORT_MISSING/
+          );
+          await assertEvidenceAvailability(
+            'meeting_report_signed',
+            meetingId,
+            signed.fileUrl,
+            'finalizePreliminaryReport',
+            () => workflow.finalizePreliminaryReport(meetingId, supervisor, upload),
+            /MEETING_SIGNED_REPORT_REQUIRED/
+          );
+          const final = await attachment();
+          assert.equal(
+            (
+              await post(
+                `/api/preliminary-workflow/meetings/${meetingId}/final-report`,
+                staff(agent, 'dn_agent'),
+                { uploadAssetId: final.assetId }
+              )
+            ).status,
+            403
+          );
+          const finals = await Promise.all([
+            post(`/api/preliminary-workflow/meetings/${meetingId}/final-report`, supervisorCookie, {
+              uploadAssetId: final.assetId,
+            }),
+            post(`/api/preliminary-workflow/meetings/${meetingId}/final-report`, supervisorCookie, {
+              uploadAssetId: final.assetId,
+            }),
+          ]);
+          assert.deepEqual(finals.map((r) => r.status).sort(), [200, 409]);
+          assert.equal(
+            (
+              await post(
+                `/api/preliminary-workflow/meetings/${meetingId}/final-report`,
+                supervisorCookie,
+                { uploadAssetId: (await attachment()).assetId }
+              )
+            ).status,
+            409
+          );
+          const completed = (await (
+            await fetch(`${base}/api/meetings/${meetingId}`, { headers: { Cookie: ownCookie } })
+          ).json()) as ApplicantBundleMeeting;
+          assert.equal(completed.finalCrDocumentUrl, final.fileUrl);
+          assert.equal(completed.canSubmitSignedReport, false);
+          assert.ok(completed.crDocumentUrl);
+          assert.equal(completed.signedCrDocumentUrl, signed.fileUrl);
+          const evidence = (
+            await pool.query(
+              "SELECT owner_type,file_url FROM document_versions WHERE owner_id=$1 AND is_current=true AND owner_type IN ('meeting_report','meeting_report_signed','orientation_report_final')",
+              [meetingId]
+            )
+          ).rows;
+          assert.equal(evidence.length, 3);
+          assert.equal(new Set(evidence.map((v) => v.file_url)).size, 3);
+        }
+        for (const cookie of [
+          supervisorCookie,
+          staff(agent, 'dn_agent'),
+          staff(supervisor, 'SU'),
+          ownCookie,
+        ]) {
+          const file = await fetch(`${base}${report.crDocumentUrl}`, {
+            headers: { Cookie: cookie },
+          });
           assert.equal(file.status, 200);
           assert.match(await file.text(), /^%PDF/);
-          const access = await post(`${report.crDocumentUrl}/access`, cookie, { disposition: 'attachment' });
+          const access = await post(`${report.crDocumentUrl}/access`, cookie, {
+            disposition: 'attachment',
+          });
           assert.equal(access.status, 200);
-          const grant = await access.json() as { url: string };
+          const grant = (await access.json()) as { url: string };
           const download = await fetch(`${base}${grant.url}`);
           assert.equal(download.status, 200);
           assert.match(download.headers.get('content-disposition')!, /^attachment/);
           await download.arrayBuffer();
         }
-        assert.equal((await fetch(`${base}${report.crDocumentUrl}`, { headers: { Cookie: applicantCookie(other.id) } })).status, 404);
-        assert.equal((await post(`${report.crDocumentUrl}/access`, applicantCookie(other.id), { disposition: 'attachment' })).status, 404);
-        assert.equal((await view.getPreliminaryWorkflow(requestId)).preliminaryMeeting!.canUploadReport, !closed);
+        assert.equal(
+          (
+            await fetch(`${base}${report.crDocumentUrl}`, {
+              headers: { Cookie: applicantCookie(other.id) },
+            })
+          ).status,
+          404
+        );
+        assert.equal(
+          (
+            await post(`${report.crDocumentUrl}/access`, applicantCookie(other.id), {
+              disposition: 'attachment',
+            })
+          ).status,
+          404
+        );
+        assert.equal(
+          (await view.getPreliminaryWorkflow(requestId)).preliminaryMeeting!.canUploadReport,
+          false
+        );
         if (closed) {
+          assert.equal(
+            (
+              await post(
+                `/api/preliminary-workflow/meetings/${meetingId}/final-report`,
+                supervisorCookie,
+                { uploadAssetId: (await attachment()).assetId }
+              )
+            ).status,
+            409
+          );
           const evidence = (await view.getPreliminaryWorkflow(requestId)).closure!;
           assert.equal(evidence.status, 'signed_returned');
           assert.ok(evidence.draftDocumentUrl);
           assert.ok(evidence.signedDocumentUrl);
           for (const address of [evidence.draftDocumentUrl, evidence.signedDocumentUrl]) {
-            for (const cookie of [supervisorCookie, staff(supervisor, 'SU'), staff(reception, 'reception'), staff(reception, 'assistant_dg')]) {
+            for (const cookie of [
+              supervisorCookie,
+              staff(supervisor, 'SU'),
+              staff(reception, 'reception'),
+              staff(reception, 'assistant_dg'),
+            ]) {
               const response = await fetch(`${base}${address}`, { headers: { Cookie: cookie } });
-              assert.equal(response.status, 200, 'closed M3 closure evidence remains readable by existing staff policy');
+              assert.equal(
+                response.status,
+                200,
+                'closed M3 closure evidence remains readable by existing staff policy'
+              );
               assert.match(await response.text(), /^%PDF/);
             }
             for (const cookie of [ownCookie, applicantCookie(other.id)]) {
-              assert.equal((await fetch(`${base}${address}`, { headers: { Cookie: cookie } })).status, 404);
-              assert.equal((await post(`${address}/access`, cookie, { disposition: 'attachment' })).status, 404);
+              const expected: number =
+                cookie === ownCookie && address === evidence.signedDocumentUrl ? 200 : 404;
+              assert.equal(
+                (await fetch(`${base}${address}`, { headers: { Cookie: cookie } })).status,
+                expected
+              );
+              assert.equal(
+                (await post(`${address}/access`, cookie, { disposition: 'attachment' })).status,
+                expected
+              );
             }
           }
         }
       } finally {
-        await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+        await new Promise<void>((resolve, reject) =>
+          server.close((error) => (error ? reject(error) : resolve()))
+        );
       }
     }
     before(async () => {
@@ -497,8 +680,12 @@ describe(
       await negotiation.confirmMeeting(preliminary.id, applicant);
       await meetingSvc.markMeetingStatus(preliminary.id, supervisor, 'held');
       const ready = await closure.getPhaseClosureState(phaseId);
-      assert.equal(ready.readiness!.ready, true);
-      // The optional final report never gates readiness or uses applicant signature.
+      assert.equal(ready.readiness!.ready, false);
+      assert.equal(ready.readiness!.blockerCode, 'PRELIMINARY_FINAL_REPORT_REQUIRED');
+      await assert.rejects(
+        workflow.finalizePreliminaryReport(preliminary.id, supervisor, await attachment()),
+        /MEETING_REPORT_MISSING/
+      );
       await checkFinalReportHttp(preliminary.id);
       const model = await view.getPreliminaryWorkflow(requestId);
       assert.equal(model.workflowStage, 'closure');
@@ -630,6 +817,7 @@ describe(
             'evaluation',
             'canSubmitDeclaration',
             'meetingHistory',
+            'signedClosureDocument',
           ].sort()
         );
         assert.equal(payload.orientation.id, payload.meeting!.id);

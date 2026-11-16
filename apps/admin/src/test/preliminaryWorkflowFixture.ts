@@ -20,6 +20,7 @@ export function preliminaryWorkflowFixture(
       manageOrientation: false,
       uploadPreparedOrientationReport: false,
       finalizeOrientationReport: false,
+      finalizePreliminaryReport: false,
       makeFormAvailable: false,
       editProposal: false,
       uploadProposalDocument: false,

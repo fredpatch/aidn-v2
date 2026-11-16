@@ -12,6 +12,7 @@ import {
 } from '../../../lib/api/preliminary.api';
 import {
   finalizeOrientationReport,
+  finalizePreliminaryReport,
   uploadProposalDocument,
   validateProposalCi,
   sendProposalToDg,
@@ -47,6 +48,7 @@ const STAGE_LABELS: Record<string, string> = {
   legal_decision: 'Decision juridique',
   final_team: 'Équipe officielle',
   preliminary_meeting: 'Réunion préliminaire finale',
+  preliminary_report: 'Compte rendu préliminaire',
   closure: 'Clôture',
   closed: 'Phase clôturée',
 };
@@ -494,13 +496,35 @@ export default function PreliminaryWorkflowWorkspace({
               run={run}
               refresh={() => refresh('meeting')}
             />
+            {workflow.preliminaryMeeting?.finalCrDocumentUrl && (
+              <DocumentEvidence
+                label="CR final de la réunion préliminaire"
+                address={workflow.preliminaryMeeting.finalCrDocumentUrl}
+                date={workflow.preliminaryMeeting.finalCrUploadedAt}
+                viewLabel="Consulter le CR final de la réunion préliminaire"
+                authoritative
+                canRead={dn}
+              />
+            )}
             <DocumentEvidence
-              label="Compte rendu de la réunion préliminaire"
+              label="CR préparé de la réunion préliminaire"
               address={workflow.preliminaryMeeting?.crDocumentUrl}
               date={workflow.preliminaryMeeting?.crUploadedAt}
               viewLabel="Consulter le compte rendu de la réunion préliminaire"
               canRead={dn}
             />
+            <DocumentEvidence
+              label="Retour signé de la réunion préliminaire"
+              address={workflow.preliminaryMeeting?.signedCrDocumentUrl}
+              date={workflow.preliminaryMeeting?.signedCrUploadedAt}
+              viewLabel="Consulter le retour signé de la réunion préliminaire"
+              canRead={dn}
+            />
+            {workflow.preliminaryMeeting?.signedCrDocumentUrl && (
+              <p className="text-sm text-anac-muted">
+                Le compte rendu ne peut plus être remplacé car une version signée a été retournée par le postulant.
+              </p>
+            )}
             {workflow.preliminaryMeeting &&
               can(workflow.preliminaryMeeting.canUploadReport === true, dn) && (
                 <EvidenceUpload
@@ -523,6 +547,20 @@ export default function PreliminaryWorkflowWorkspace({
                   }
                 />
               )}
+            {workflow.preliminaryMeeting && can(caps.finalizePreliminaryReport, supervisor) && (
+              <EvidenceUpload
+                label="CR final de la réunion préliminaire signé par les deux parties"
+                action="Finaliser le compte rendu préliminaire"
+                busy={busy}
+                onSubmit={(file) =>
+                  run(
+                    () => withUpload(file, (id) => finalizePreliminaryReport(workflow.preliminaryMeeting!.id, id)),
+                    'Compte rendu préliminaire final enregistré.',
+                    'meeting'
+                  )
+                }
+              />
+            )}
             <section
               aria-label="Préparation à la clôture"
               className="space-y-2 rounded border border-anac-border bg-anac-gray/40 p-3"

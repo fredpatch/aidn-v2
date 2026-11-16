@@ -45,11 +45,10 @@ export function MeetingReportPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const preliminary = meeting.meetingType === 'preliminary';
-  const signed = preliminary ? null : meeting.signedCrDocumentUrl;
+  const signed = meeting.signedCrDocumentUrl;
   const canReturn =
     !readOnly &&
     meeting.canSubmitSignedReport &&
-    meeting.meetingType !== 'preliminary' &&
     !meeting.finalCrDocumentUrl;
   const anchor = meetingReportAnchor(meeting.id);
 

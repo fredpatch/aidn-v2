@@ -32,6 +32,7 @@ import { closureInProgress } from '../phase-closure/phase-closure.service.js';
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
 import { assertOrientationFinal } from '../preliminary-workflow/preliminary-workflow.guards.js';
 import { getPreliminaryWorkflow } from '../preliminary-workflow/preliminary-workflow.view.js';
+import { findSignedPreliminaryClosureDocument } from '../files/file-context.js';
 
 export interface PreliminaryEvaluationView {
   id: number;
@@ -345,6 +346,8 @@ export interface PreliminaryPhaseBundle {
   evaluation: PreliminaryEvaluationView | null;
   circuit?: PreliminaryCircuitView | null;
   canSubmitDeclaration?: boolean;
+  /** Applicant-safe evidence only; no internal closure circuit metadata. */
+  signedClosureDocument?: { fileUrl: string } | null;
   meetingHistory?: {
     orientation: PreliminaryMeetingHistory[];
     preliminary: PreliminaryMeetingHistory[];
@@ -387,6 +390,7 @@ export async function getBundleForRequest(
       ? {
           ...empty,
           canSubmitDeclaration: false,
+          signedClosureDocument: null,
           meetingHistory: { orientation: [], preliminary: [] },
         }
       : { ...empty, circuit: null };
@@ -484,6 +488,7 @@ export async function getBundleForRequest(
     preliminaryMeeting: external.preliminaryMeeting,
     evaluation: external.evaluation,
     canSubmitDeclaration,
+    signedClosureDocument: await findSignedPreliminaryClosureDocument(db, phase.id),
     meetingHistory: {
       orientation: history('orientation', meetingRow?.id),
       preliminary: history('preliminary', preliminaryRow?.id),

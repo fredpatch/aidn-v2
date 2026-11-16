@@ -98,7 +98,12 @@ export async function loadPreliminaryArtifactsForRequests(
     await executor
       .select()
       .from(phaseClosureCircuits)
-      .where(and(inArray(phaseClosureCircuits.requestId, requestIds), ne(phaseClosureCircuits.status, 'cancelled'))),
+      .where(
+        and(
+          inArray(phaseClosureCircuits.requestId, requestIds),
+          ne(phaseClosureCircuits.status, 'cancelled')
+        )
+      ),
     await executor
       .select({
         requestId: dossierTeams.requestId,
@@ -152,6 +157,18 @@ export async function loadPreliminaryArtifactsForRequests(
         and(
           inArray(
             documentVersions.ownerId,
+            ms.map((m) => m.meeting.id)
+          ),
+          inArray(documentVersions.ownerType, [
+            'meeting_report',
+            'meeting_report_signed',
+            'orientation_report_final',
+          ]),
+          eq(documentVersions.isCurrent, true)
+        ),
+        and(
+          inArray(
+            documentVersions.ownerId,
             legal.map((l) => l.id)
           ),
           eq(documentVersions.ownerType, 'legal_decision'),
@@ -162,7 +179,11 @@ export async function loadPreliminaryArtifactsForRequests(
   const documentAvailable = (ownerType: string, ownerId: number, fileUrl: string | null) => {
     const version = versions.find(
       (v) =>
-        v.ownerType === ownerType && v.ownerId === ownerId && v.isCurrent && v.fileUrl === fileUrl
+        v.ownerType === ownerType &&
+        v.ownerId === ownerId &&
+        v.isCurrent &&
+        !v.trashedAt &&
+        v.fileUrl === fileUrl
     );
     return (
       !!version?.storageKey &&
@@ -222,6 +243,29 @@ export async function loadPreliminaryArtifactsForRequests(
           ),
           orientation: current('orientation'),
           preliminaryMeeting: current('preliminary'),
+          preliminaryReportEvidence: {
+            prepared:
+              !!current('preliminary') &&
+              documentAvailable(
+                'meeting_report',
+                current('preliminary')!.id,
+                current('preliminary')!.crDocumentUrl
+              ),
+            signed:
+              !!current('preliminary') &&
+              documentAvailable(
+                'meeting_report_signed',
+                current('preliminary')!.id,
+                current('preliminary')!.signedCrDocumentUrl
+              ),
+            final:
+              !!current('preliminary') &&
+              documentAvailable(
+                'orientation_report_final',
+                current('preliminary')!.id,
+                current('preliminary')!.finalCrDocumentUrl
+              ),
+          },
           meetingHistory: {
             orientation: history('orientation'),
             preliminary: history('preliminary'),
@@ -303,6 +347,7 @@ export interface PreliminaryArtifacts {
   phase: typeof phases.$inferSelect | null;
   orientation: typeof meetings.$inferSelect | null;
   preliminaryMeeting: typeof meetings.$inferSelect | null;
+  preliminaryReportEvidence?: { prepared: boolean; signed: boolean; final: boolean };
   meetingHistory?: {
     orientation: (typeof meetings.$inferSelect)[];
     preliminary: (typeof meetings.$inferSelect)[];
@@ -362,5 +407,12 @@ export function preliminaryReadinessBlocker(f: PreliminaryArtifacts): string | n
   if (!f.finalTeam?.approvalNumber.trim() || !f.finalTeam.memberIds.length)
     return 'FINAL_TEAM_REQUIRED';
   if (f.preliminaryMeeting?.status !== 'held') return 'PRELIMINARY_MEETING_NOT_HELD';
+  if (
+    !f.preliminaryMeeting.finalCrDocumentUrl ||
+    !f.preliminaryReportEvidence?.prepared ||
+    !f.preliminaryReportEvidence.signed ||
+    !f.preliminaryReportEvidence.final
+  )
+    return 'PRELIMINARY_FINAL_REPORT_REQUIRED';
   return null;
 }

@@ -21,6 +21,7 @@ const allOff = {
   manageOrientation: false,
   uploadPreparedOrientationReport: false,
   finalizeOrientationReport: false,
+  finalizePreliminaryReport: false,
   makeFormAvailable: false,
   editProposal: false,
   uploadProposalDocument: false,
@@ -517,7 +518,7 @@ describe('PRELIM-V2B authoritative Admin workspace', () => {
     expect(screen.getByRole('button', { name: 'Consulter le retour signé' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Déposer le courrier de clôture' })).not.toBeInTheDocument();
   });
-  it.each(['dn_agent', 'dn_supervisor', 'SU'])('%s uploads the held final meeting report and exposes replacement without signature flow', async (role) => {
+  it.each(['dn_agent', 'dn_supervisor', 'SU'])('%s uploads the prepared preliminary report and can replace it before signed return', async (role) => {
     auth.roles = [role];
     workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', canUploadReport: true };
     vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
@@ -535,6 +536,57 @@ describe('PRELIM-V2B authoritative Admin workspace', () => {
     expect(screen.getByRole('button', { name: 'Consulter le compte rendu de la réunion préliminaire' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Déposer le compte rendu signé' })).not.toBeInTheDocument();
   });
+  it.each(['dn_supervisor', 'SU'])('%s finalizes the preliminary report after applicant signed return through the existing final-report command', async (role) => {
+    auth.roles = [role];
+    workflow.workflowStage = 'preliminary_report';
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary',
+      crDocumentUrl: '/api/files/70', signedCrDocumentUrl: '/api/files/71', canUploadReport: false };
+    workflow.capabilities.finalizePreliminaryReport = true;
+    const post = vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
+      if (url === '/uploads') return { data: { uploadAssetId: 77 } };
+      expect(url).toBe('/preliminary-workflow/meetings/20/final-report');
+      expect(body).toEqual({ uploadAssetId: 77 });
+      workflow.preliminaryMeeting!.finalCrDocumentUrl = '/api/files/77';
+      workflow.capabilities.finalizePreliminaryReport = false;
+      return { data: {} };
+    });
+    renderPage();
+    await screen.findByText('Compte rendu préliminaire', { selector: 'dd' });
+    fireEvent.change(screen.getByLabelText('CR final de la réunion préliminaire signé par les deux parties'), {
+      target: { files: [new File(['pdf'], 'final.pdf', { type: 'application/pdf' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Finaliser le compte rendu préliminaire' }));
+    const section = screen.getByRole('region', { name: 'Réunion préliminaire & clôture' });
+    expect(await within(section).findByText('Résultat faisant foi')).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Consulter le CR final de la réunion préliminaire' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Consulter le retour signé de la réunion préliminaire' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Consulter le compte rendu de la réunion préliminaire' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Finaliser le compte rendu préliminaire' })).not.toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+  it('freezes prepared preliminary evidence after signed return and never offers an on-site shortcut', async () => {
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', crDocumentUrl: '/api/files/70',
+      signedCrDocumentUrl: '/api/files/71', canUploadReport: false };
+    renderPage();
+    expect(await screen.findByText('Le compte rendu ne peut plus être remplacé car une version signée a été retournée par le postulant.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remplacer le compte rendu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Finaliser le compte rendu préliminaire' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Signature sur place/)).not.toBeInTheDocument();
+  });
+  it('does not finalize a preliminary report before the server permits it despite a held prepared report', async () => {
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', crDocumentUrl: '/api/files/70', canUploadReport: true };
+    renderPage();
+    await screen.findByRole('button', { name: 'Remplacer le compte rendu' });
+    expect(screen.queryByRole('button', { name: 'Finaliser le compte rendu préliminaire' })).not.toBeInTheDocument();
+  });
+  it.each(['dn_agent', 'assistant_dn'])('%s cannot finalize preliminary reports even with stale server availability', async (role) => {
+    auth.roles = [role];
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', crDocumentUrl: '/api/files/70', signedCrDocumentUrl: '/api/files/71' };
+    workflow.capabilities.finalizePreliminaryReport = true;
+    renderPage();
+    await screen.findByRole('heading', { name: 'Réunion préliminaire finale' });
+    expect(screen.queryByRole('button', { name: 'Finaliser le compte rendu préliminaire' })).not.toBeInTheDocument();
+  });
   it.each(['assistant_dn', 'reception', 'assistant_dg'])('%s cannot upload the final meeting report despite domain availability', async (role) => {
     auth.roles = [role];
     workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', canUploadReport: true };
@@ -551,10 +603,16 @@ describe('PRELIM-V2B authoritative Admin workspace', () => {
   it('keeps final meeting report readable after closure without mutations despite stale capability', async () => {
     workflow.workflowStage = 'closed';
     workflow.phase!.status = 'closed';
-    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', canUploadReport: true, crDocumentUrl: '/api/files/77' };
+    workflow.capabilities.finalizePreliminaryReport = true;
+    workflow.preliminaryMeeting = { ...meeting(20), meetingType: 'preliminary', canUploadReport: true, crDocumentUrl: '/api/files/70', signedCrDocumentUrl: '/api/files/71', finalCrDocumentUrl: '/api/files/77' };
     renderPage();
     expect(await screen.findByRole('button', { name: 'Consulter le compte rendu de la réunion préliminaire' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remplacer le compte rendu' })).not.toBeInTheDocument();
+    const section = screen.getByRole('region', { name: 'Réunion préliminaire & clôture' });
+    expect(within(section).getByRole('button', { name: 'Consulter le retour signé de la réunion préliminaire' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Consulter le CR final de la réunion préliminaire' })).toBeInTheDocument();
+    expect(within(section).getAllByRole('button', { name: 'Télécharger' })).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Finaliser le compte rendu préliminaire' })).not.toBeInTheDocument();
   });
   it('reloads the invalidated document after structured proposal changes', async () => {
     workflow.capabilities.editProposal = true;
