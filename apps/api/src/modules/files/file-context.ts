@@ -85,7 +85,7 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
   if (ownerType === 'dg_circuit_document') {
     const circuit = await store.findDgCircuit(ownerId);
     // Both circuits share this owner type: the stage tells them apart (SESSION1-M1-1).
-    const stage = ['dn_director_annotation','pre_evaluation_dn_annotation'].includes(circuit?.entityType??'') ? 'dn_annotation' : circuit?.entityType==='pre_evaluation_proposal'?'preliminary_proposal_dg':'dg_circuit';
+    const stage = ['dn_director_annotation','pre_evaluation_dn_annotation','formal_request_dn_annotation'].includes(circuit?.entityType??'') ? 'dn_annotation' : circuit?.entityType==='pre_evaluation_proposal'?'preliminary_proposal_dg':'dg_circuit';
     return dossier(store, ownerType, circuit?.requestId ?? null, stage);
   }
   if (PHASE_OWNED.has(ownerType)) {

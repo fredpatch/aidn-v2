@@ -21,6 +21,7 @@ const store: FileContextStore = {
     return requestId === REQUEST.id ? REQUEST.applicantId : null;
   },
   async findDgCircuit(id) {
+    if (id === 10) return { requestId: 1, entityType: 'formal_request_dn_annotation' };
     if (id === 8) return { requestId: 1, entityType: 'pre_evaluation_dn_annotation' };
     if (id === 9) return { requestId: 1, entityType: 'pre_evaluation_proposal' };
     if (id === 7) return { requestId: 1, entityType: 'dn_director_annotation' };
@@ -95,7 +96,7 @@ describe('resolveAssetContext', () => {
   });
   it('PRELIM-V2A internal documents stay staff-only; DJ can read the returned second DG source',async()=>{
     const applicant={kind:'applicant' as const,applicantId:7};
-    for(const [ownerType,ownerId] of [['dossier_team_proposal',96],['dg_circuit_document',8],['dg_circuit_document',9]] as const){
+    for(const [ownerType,ownerId] of [['dossier_team_proposal',96],['dg_circuit_document',8],['dg_circuit_document',9],['dg_circuit_document',10]] as const){
       const context=await resolveAssetContext(asset({linkedOwnerType:ownerType,linkedOwnerId:ownerId}),store);
       assert.equal(canAccessFile(applicant,context),false);
       assert.equal(canAccessFile({kind:'staff',userId:1,roles:['assistant_dn']},context),true);
@@ -106,6 +107,17 @@ describe('resolveAssetContext', () => {
     assert.equal(final.kind==='dossier'&&final.stage,'M3');
     assert.equal(canAccessFile(applicant,final),true);
     assert.equal(canAccessFile({kind:'applicant',applicantId:8},final),false);
+  });
+  it('Formal DN original and returned assets use the internal DN audience', async () => {
+    const context = await resolveAssetContext(asset({ linkedOwnerType: 'dg_circuit_document', linkedOwnerId: 10 }), store);
+    assert.equal(context.kind === 'dossier' && context.stage, 'dn_annotation');
+    for (const role of ['assistant_dn', 'dn_agent', 'dn_supervisor']) {
+      assert.equal(canAccessFile({ kind: 'staff', userId: 1, roles: [role] }, context), true);
+    }
+    for (const role of ['reception', 'assistant_dg', 'assistant_dj', 's5_agent']) {
+      assert.equal(canAccessFile({ kind: 'staff', userId: 1, roles: [role] }, context), false);
+    }
+    assert.equal(canAccessFile({ kind: 'applicant', applicantId: 7 }, context), false);
   });
   it('resolves a legal Decision through its task and keeps it internal', async () => {
     const context = await resolveAssetContext(asset({ linkedOwnerType: 'legal_decision', linkedOwnerId: 95 }), store);

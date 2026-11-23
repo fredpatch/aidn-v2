@@ -1,3 +1,4 @@
+import { loadVerifiedFormalDnReturns } from '../formal-request/formal-dn-circuit.js';
 import { and, eq, desc, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db, type DbTx } from '../../shared/db/index.js';
 import {
@@ -377,12 +378,14 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
     hasVerifiedFormalMeetingReportsForMeetings(db, actionRows.meetings.filter(meeting => meeting.meetingType === 'formal').map(meeting => ({ ...meeting, finalCrDocumentUrl: meeting.finalCrDocumentUrl ?? null }))),
     loadFormalGateSubmissionProvenance(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M4').map((phase) => phase.requestId)),
   ]);
+  const formalDnReturns = await loadVerifiedFormalDnReturns(db, actionRows.phases.filter(phase => phase.phaseCode === 'M4').map(phase => phase.requestId), verifiedFormalReturns);
   const closureStatusByPhaseId = new Map((actionRows.closures ?? []).map((row) => [row.phaseId, row.status]));
   const circuitsOfType = (entityType: string) =>
     new Map(actionRows.circuits.filter((row) => row.entityType === entityType).map((row) => [row.requestId, row]));
   const circuitByRequestId = circuitsOfType('intake_request');
   const dnCircuitByRequestId = circuitsOfType('dn_director_annotation');
   const dnCircuitRows = [...dnCircuitByRequestId.values()];
+  const formalDnByRequestId = circuitsOfType('formal_request_dn_annotation');
   const letterCircuitByRequestId = circuitsOfType('formal_request_letter');
   const declarationCircuitByRequestId = circuitsOfType('pre_evaluation');
   const meetingsByPhaseId = groupBy(actionRows.meetings, (meeting) => meeting.phaseId);
@@ -540,6 +543,8 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
       meetingAwaitingDn: (open.phaseCode === 'M4' ? [authorityByPhaseId.get(row.id)?.meeting].filter(meeting => meeting !== null && meeting !== undefined) : phaseMeetings)
         .some((meeting) => meeting.status === 'scheduled' && isAwaitingDn(meeting)),
       formalRecoveryRequired: open.phaseCode === 'M4' && authorityByPhaseId.get(row.id)?.blockerCode === 'FORMAL_MEETING_RECOVERY_REQUIRED',
+      formalDnRequired: open.phaseCode === 'M4' && verifiedFormalReturns.get(requestId) === true && formalDnReturns.get(requestId) !== true && !authorityByPhaseId.get(row.id)?.meeting,
+      formalDnCircuitStatus: formalDnByRequestId.get(requestId)?.status ?? null,
       formalGateMissing: open.phaseCode === 'M4' && (formalGateDocuments.get(requestId) !== true || formalGateProvenance.get(requestId) !== true),
       openPhasePayment: payment ? { status: payment.status, invoiceFileUrl: payment.invoiceFileUrl } : null,
       m6VisitHeldWithoutVerdict:

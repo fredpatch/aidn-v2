@@ -49,6 +49,9 @@ import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evid
 import { assertFormalGateDocument, assertFormalGateCircuitSource, loadFormalGateCircuitSources, assertVerifiedFormalGateReturn } from '../formal-request/formal-gate-evidence.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { storedFileExistsIn } from '../files/stored-file.js';
+import { cleanupGeneratedFileOnFailure } from '../files/generated-file-cleanup.js';
+import { loadFormalSourceDocuments, type FormalSourceDocument } from '../formal-request/formal-source-documents.js';
+import { ensureFormalDnCircuit } from '../formal-request/formal-dn-circuit.js';
 
 /** The reception-family circuits (Courriers cockpit; ROLE-ANALYTICS-1C history). */
 /** The DG circuit sources (dg_circuit_documents.entity_type). */
@@ -102,6 +105,7 @@ function phaseCodeFor(entityType: string): 'M3' | 'M4' | null {
 
 /** C2c - read once per list (or per mutation), never per row. */
 interface TaskContext {
+  formalSources: Map<number, FormalSourceDocument[]>;
   formalGates: Map<number, boolean>;
   now: Date;
   thresholds: { dgAlertWorkingDays: number; depositDays: number };
@@ -202,6 +206,7 @@ async function loadTaskContext(
           ),
   ]);
   return {
+    formalSources: await loadFormalSourceDocuments(db, rows.filter(row => row.entityType === 'formal_request_letter').map(row => row.requestId)),
     formalGates: await loadFormalGateCircuitSources(db, rows.filter(row => row.entityType === 'formal_request_letter').map(row => row.requestId)),
     now: new Date(),
     thresholds: { dgAlertWorkingDays: limits.dgAlertWorkingDays, depositDays: limits.signatureDepositDays },
@@ -333,7 +338,7 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
     op = {
       bucket: 'returned', state: 'done', owner: null, blockReason: null, urgency: 'normal',
       // B6 - since M1-1 an initial request goes to the Assistante DN (Circuit Directeur DN).
-      actionKey: row.entityType === 'intake_request' ? 'handed_to_assistant_dn' : 'handed_to_dn',
+      actionKey: ['intake_request', 'formal_request_letter'].includes(row.entityType) ? 'handed_to_assistant_dn' : 'handed_to_dn',
     };
   } else op = inactive('done', null, null); // legacy `signed` or an unknown status: history
 
@@ -355,6 +360,7 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
     circuitStep: circuitStepFor(row.status),
     fileUrl: currentDocument?.fileUrl ?? null,
     mimeType: currentDocument?.mimeType ?? null,
+    sourceDocuments: row.entityType === 'formal_request_letter' ? ctx.formalSources.get(row.requestId) ?? [] : [],
     depositedAt: row.depositedAt,
     signatureSentAt: row.signatureSentAt,
     signedAt: row.signedAt,
@@ -532,6 +538,8 @@ export async function returnSigned(
     const updated=await returnPreliminaryDgCircuit(found.requestId,found.entityType,actorUserId,attachment);
     const task=await buildTaskView(updated,await loadTaskContext([updated]));if(!task)throw new Error('COURRIER_TASK_NOT_FOUND');return task;
   }
+  let dnCopyPath: string | undefined;
+  const onCopyCreated = (storagePath: string) => { dnCopyPath = storagePath; };
   const updated = await db.transaction(async (tx) => {
     // FORMAL-V2B1: request -> M4 phase -> circuit -> upload asset/version.
     await lockFormalPhase(tx, found.requestId);
@@ -552,6 +560,7 @@ export async function returnSigned(
         eq(documentVersions.isCurrent, true),
       ));
       if (current?.fileUrl !== attachment.fileUrl) throw new Error('FORMAL_RETURN_EVIDENCE_REQUIRED');
+      await ensureFormalDnCircuit(tx, circuit.requestId, actorUserId, onCopyCreated);
       return circuit;
     }
     if (circuit.status !== 'in_signature_circuit') throw new Error('INVALID_CIRCUIT_TRANSITION');
@@ -595,7 +604,11 @@ export async function returnSigned(
     );
     await assertVerifiedFormalReturn(tx, signed.requestId);
     await assertVerifiedFormalGateReturn(tx, signed.requestId);
+    await ensureFormalDnCircuit(tx, signed.requestId, actorUserId, onCopyCreated);
     return signed;
+  }).catch(async error => {
+    if (dnCopyPath) await cleanupGeneratedFileOnFailure(dnCopyPath, 'formal-dn-circuit');
+    throw error;
   });
 
   await relocateDossierAssetAfterCommit(attachment.assetId, target);

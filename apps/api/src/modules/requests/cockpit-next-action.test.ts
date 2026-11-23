@@ -355,6 +355,15 @@ describe('resolveCockpitNextAction - open phase (D9)', () => {
     assert.equal(back.nextActionLabel, 'Traiter Demande formelle');
   });
 
+  it('routes a verified Formal DG return through Assistante DN until its own return is verified', () => {
+    const base = { phases: phases({ M3: 'closed', M4: 'open' }), openPhaseCircuitStatus: 'pending_review', formalDnRequired: true };
+    const pending = resolveCockpitNextAction(facts({ ...base, formalDnCircuitStatus: null }));
+    assert.equal(pending.nextActionLabel, 'À transmettre au Directeur DN');
+    assert.deepEqual(pending.nextActionOwner, OWNERS.assistantDn);
+    const waiting = resolveCockpitNextAction(facts({ ...base, formalDnCircuitStatus: 'in_signature_circuit' }));
+    assert.equal(waiting.nextActionState, 'waiting');
+    assert.deepEqual(waiting.nextActionOwner, OWNERS.assistantDn);
+  });
   it('step 5: open phase, nothing else → Traiter <label>, DN', () => {
     const r = resolveCockpitNextAction(facts({ phases: phases({ M3: 'open' }) }));
     assert.equal(r.nextActionLabel, 'Traiter Préliminaire');

@@ -125,13 +125,13 @@ describe('SESSION1-COCKPIT-1 courrier queue (real PostgreSQL)', { skip }, () => 
     assert.equal(item.urgency, 'overdue');
   });
 
-  it('B6: a returned initial request is handed to the Assistante DN; a returned letter to the DN', async () => {
+  it('returned initial and Formal requests are handed to the Assistante DN', async () => {
     const intake = await circuit('intake_request', 'pending_review');
     const letter = await circuit('formal_request_letter', 'pending_review');
     const a = await find(intake.request);
     const b = await find(letter.request);
     assert.deepEqual([a.bucket, a.state, a.owner, a.actionKey], ['returned', 'done', null, 'handed_to_assistant_dn']);
-    assert.deepEqual([b.bucket, b.actionKey], ['returned', 'handed_to_dn']);
+    assert.deepEqual([b.bucket, b.actionKey], ['returned', 'handed_to_assistant_dn']);
   });
 
   it('B1: pending on a closed dossier is inactive (in items), never in an action bucket count', async () => {
@@ -166,12 +166,12 @@ describe('SESSION1-COCKPIT-1 courrier queue (real PostgreSQL)', { skip }, () => 
 
   // WORKFLOW-FOUNDATION-1B - 7: the closure courriers (phase and current
   // document joined) are one more query, whatever their number.
-  it('issues exactly 9 queries including batched physical Form010 proof whatever the number of courriers', async () => {
+  it('issues exactly 13 queries including batched Form010 and optional letter sources whatever the number of courriers', async () => {
     await circuit('formal_request_letter', 'submitted');
     const first = await countQueries(() => service.listCourrierTasks({}));
     for (let i = 0; i < 3; i += 1) await circuit('pre_evaluation', 'submitted');
     const second = await countQueries(() => service.listCourrierTasks({}));
-    assert.equal(first.count, 9);
-    assert.equal(second.count, 9);
+    assert.equal(first.count, 13);
+    assert.equal(second.count, 13);
   });
 });

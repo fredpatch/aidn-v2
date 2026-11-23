@@ -47,6 +47,8 @@ export interface CockpitFacts {
   /** Ambiguous historical formal meetings require an explicit staff decision. */
   formalRecoveryRequired?: boolean;
   formalGateMissing?: boolean;
+  formalDnRequired?: boolean;
+  formalDnCircuitStatus?: string | null;
 }
 
 export interface CockpitNextAction {
@@ -275,6 +277,12 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
 
   if (open.phaseCode === 'M4' && facts.formalGateMissing) {
     return result('En attente du postulant', 'Le formulaire DN-AIR-R2-3-F-E-010 obligatoire doit être déposé.', href, 'warning', 'waiting', OWNERS.applicant);
+  }
+  if (open.phaseCode === 'M4' && facts.formalDnRequired) {
+    if (facts.formalDnCircuitStatus === 'in_signature_circuit') {
+      return result('En attente du retour du Directeur DN', 'Le dossier formel est dans le circuit Directeur DN.', '/circuit-directeur-dn', 'warning', 'waiting', OWNERS.assistantDn);
+    }
+    return result('À transmettre au Directeur DN', 'Retour DG reçu. L’Assistante DN doit préparer et traiter le circuit Directeur DN.', '/circuit-directeur-dn', 'warning', 'action_required', OWNERS.assistantDn);
   }
 
   // 1. Applicant expected (the shared policy).

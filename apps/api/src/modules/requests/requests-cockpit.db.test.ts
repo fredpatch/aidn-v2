@@ -5,7 +5,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { seedFormalGateSource, seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
+import { seedFormalGateSource, seedVerifiedFormalReturn, seedVerifiedFormalDnReturn } from '../../shared/testing/formal-fixtures.js';
 import { seedMeetingFinalReport } from '../../shared/testing/preliminary-fixtures.js';
 
 describe('effectiveRequestStatus (D2)', () => {
@@ -244,8 +244,9 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
        VALUES ($1, 'preliminary', $2, now() - interval '2 days', 'held', 'confirmed', now() - interval '3 days', '/api/files/999999')`,
       [d.phase.M3, await agent()]
     );
-    // The current Form 010 has a proven DG return; the closed M3 report does not create a new action.
+    // Both real Formal circuits are complete; the closed M3 report creates no action.
     await seedVerifiedFormalReturn(pool, d.request);
+    await seedVerifiedFormalDnReturn(pool, d.request);
     const item = await cockpitItem(d.request);
     assert.equal(item.nextActionLabel, 'Traiter Demande formelle');
     assert.equal(item.nextActionOwner.label, 'DN');
@@ -356,7 +357,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
       withOne.length,
       `same query count with 1 and 4 seeded dossiers (${withOne.length})`
     );
-    // Absolute count without a viewer, 37 statements (12 M3 +10 formal evidence reads):
+    // Absolute count without a viewer, 41 statements (12 M3 +14 formal evidence reads):
     //   1  requests ⋈ organisations ⋈ applicants
     //  10  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
     //      formal_request_documents, dg_circuit_documents, payments, document_evaluations, certificates,
@@ -365,17 +366,17 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     //   2  audit_logs (activity window + last activity per request, by design)
     //   1  document_versions of the returned DN circuits (conditional; seeded above, so always issued here)
     //  12  M3 artifact projection, including current circuit versions (constant for any dossier count)
-    //  10  current Form010/source/returned circuit, recovery and final report proof, all batched
+    //  14  current Form010/source/DG and DN returned circuits, recovery and final report proof, all batched
     assert.equal(
       withFour.length,
-      37,
+      41,
       `fixed cockpit query count without a viewer (got ${withFour.length})`
     );
     // With a viewer: + request_views.
     const withViewer = await capture(await agent());
     assert.equal(
       withViewer.length,
-      38,
+      42,
       `fixed cockpit query count with a viewer (got ${withViewer.length})`
     );
 
@@ -400,7 +401,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
         'document_versions',
         'phase_closure_circuits',
       ]) {
-        const formalEvidenceBudget = ['dg_circuit_documents', 'phases'].includes(table) ? 5 : table === 'document_versions' ? 4 : undefined;
+        const formalEvidenceBudget = table === 'dg_circuit_documents' ? 6 : table === 'phases' || table === 'document_versions' ? 5 : undefined;
         assert.ok(
           readsOf(table) <= (formalEvidenceBudget ??
             ([
@@ -417,11 +418,11 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
           `${table} stays within its fixed primary-table read budget (got ${readsOf(table)})`
         );
       }
-      // Activity window + last activity + authority decisions + documentary return provenance.
+      // Activity window + last activity + authority decisions + DG and DN return provenance.
       assert.equal(
         readsOf('audit_logs'),
-        4,
-        `audit_logs read exactly four times (got ${readsOf('audit_logs')})`
+        5,
+        `audit_logs read exactly five times (got ${readsOf('audit_logs')})`
       );
       // Every captured statement is attributed to a known table.
       assert.ok(

@@ -13,6 +13,7 @@ import {
 } from '../../shared/db/schema.js';
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
+import { assertVerifiedFormalDnReturn } from '../formal-request/formal-dn-circuit.js';
 import { assertVerifiedFormalGateReturn } from '../formal-request/formal-gate-evidence.js';
 import { loadAuthoritativeFormalMeeting, recordFormalMeetingAuthority } from '../formal-request/formal-meeting-policy.js';
 import { logAudit } from '../auth/auth.service.js';
@@ -419,6 +420,7 @@ export async function scheduleMeeting(
       if (authority.blockerCode) throw new Error(authority.blockerCode);
       if (authority.meeting?.status === 'scheduled') throw new Error('FORMAL_MEETING_ACTIVE_EXISTS');
       await assertVerifiedFormalGateReturn(tx, phase.requestId);
+      await assertVerifiedFormalDnReturn(tx, phase.requestId);
     }
 
     const softOverlapWarning = await hasSameDayMeeting(tx, params.dnAgentId, scheduledAt);

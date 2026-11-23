@@ -19,6 +19,7 @@ export interface CourrierQueueItem extends OperationalQueueItem<CourrierBucket, 
   circuitStep: CourrierCircuitStep;
   fileUrl: string | null;
   mimeType: string | null;
+  sourceDocuments: import('../formal-request/formal-source-documents.js').FormalSourceDocument[];
   depositedAt: Date;
   signatureSentAt: Date | null;
   signedAt: Date | null;

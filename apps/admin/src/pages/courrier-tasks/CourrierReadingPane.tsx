@@ -36,8 +36,10 @@ export function CourrierReadingPane({
   const copy = courrierCallout(task, thresholds);
   const allowed = canAct(task.owner, roles as InternalRole[]);
   const sourceLabel = courrierSourceLabel(task);
+  const sources = task.sourceDocuments ?? [];
+  const printableTask = sources[0] ? { ...task, fileUrl: sources[0].fileUrl } : task;
   const cta = task.availableActions.includes('print') ? (
-    <Button ref={actionButtonRef} type="button" size="sm" disabled={busy || !task.fileUrl} onClick={() => onPrint(task)}>
+    <Button ref={actionButtonRef} type="button" size="sm" disabled={busy || !printableTask.fileUrl} onClick={() => onPrint(printableTask)}>
       <Printer size={14} aria-hidden="true" /> Ouvrir / imprimer
     </Button>
   ) : task.availableActions.includes('upload_signed_return') ? (
@@ -75,6 +77,19 @@ export function CourrierReadingPane({
       callout={{ state: task.state, title: copy.title, description: copy.description, owner: task.owner, canAct: allowed && !!cta, cta, secondary, blockReason: copy.blockReason }}
     >
       <Section title="Circuit DG"><CircuitStepper task={task} /></Section>
+      {sources.length > 0 ? <Section title="Documents à imprimer">
+        <div className="space-y-3">{sources.map(document => {
+          const sourceTask = { ...task, fileUrl: document.fileUrl, mimeType: document.mimeType };
+          return <section key={document.kind} aria-label={document.label} className="rounded-lg border border-anac-border p-4">
+            <h3 className="text-sm font-semibold text-anac-navy">{document.label}</h3>
+            {document.kind === 'formal_letter' ? <p className="mt-1 text-xs text-anac-muted">Facultative</p> : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {!task.dossierClosed && roles.some(role => ['reception', 'assistant_dg', 'SU'].includes(role)) ? <Button type="button" size="sm" disabled={busy} onClick={() => onPrint(sourceTask)}><Printer size={14} aria-hidden="true" /> Ouvrir / imprimer</Button> : null}
+              <Button type="button" variant="secondary" size="sm" onClick={() => onPreview(sourceTask)}><Eye size={14} aria-hidden="true" /> Voir le document</Button>
+            </div>
+          </section>;
+        })}</div>
+      </Section> : null}
       <section className="flex items-center gap-4 rounded-lg border border-anac-border p-4">
         <div className="grid h-12 w-12 flex-shrink-0 place-items-center rounded-lg bg-anac-gray text-anac-blue">
           <FileText size={20} strokeWidth={1.6} aria-hidden="true" />

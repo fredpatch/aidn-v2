@@ -13,6 +13,7 @@ function fixture() {
     gateCircuit: { id: 8, status: 'pending_review', fileUrl: '/api/files/45' },
     gateSatisfied: true,
     verifiedGateReturn: true,
+    verifiedDnReturn: true,
     gateNeedsResubmission: false,
     documents: [{ id: 9, slot: 'form_dn_air_r2_3_f_e_010', label: 'Formulaire DN-AIR-R2-3-F-E-010', status: 'submitted' as const, fileUrl: '/api/files/44', submittedAt: null }],
     completionRate: 1,
@@ -42,6 +43,12 @@ beforeEach(() => {
   });
 });
 describe('FORMAL-RECON-3 applicant workspace', () => {
+  it('waits for DN processing after DG return before announcing meeting planning', () => {
+    const waiting = { ...bundle, meeting: null, verifiedDnReturn: false };
+    expect(buildFormalPresentation(waiting).title).toBe('Traitement par la DN');
+    expect(buildFormalPresentation(waiting).description).toContain('traitement');
+    expect(buildFormalPresentation({ ...waiting, verifiedDnReturn: true }).title).toBe('Réunion formelle');
+  });
   it('offers explicit real-file resubmission of a historical Form 010 through the existing command', async () => {
     bundle.gateNeedsResubmission = true;
     bundle.verifiedGateReturn = false;

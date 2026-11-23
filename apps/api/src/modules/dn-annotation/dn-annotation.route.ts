@@ -9,6 +9,7 @@ const router = Router();
 router.use(authenticate, requireRole('assistant_dn', 'SU'));
 
 router.get('/', controller.list);
+router.post('/:taskId/prepare', controller.prepareFormalDn);
 router.post('/:taskId/send-to-director', controller.sendToDirector);
 router.post('/:taskId/return-annotated', controller.returnAnnotated);
 

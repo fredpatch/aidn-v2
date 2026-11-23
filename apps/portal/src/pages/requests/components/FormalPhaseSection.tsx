@@ -61,7 +61,10 @@ export function buildFormalPresentation(bundle: FormalBundle) {
     description = 'Le formulaire DN-AIR-R2-3-F-E-010 doit être déposé pour poursuivre la demande formelle.';
   } else if (!returned) {
     title = 'Formulaire transmis';
-    description = 'Votre formulaire suit le circuit de signature de l’ANAC. La réunion sera planifiée après son retour signé.';
+    description = 'Votre formulaire suit le circuit de signature de l’ANAC. La DN poursuivra ensuite le traitement de votre dossier.';
+  } else if (!bundle.verifiedDnReturn && !bundle.meeting) {
+    title = 'Traitement par la DN';
+    description = 'Le retour du formulaire a été reçu. Le traitement se poursuit auprès de la DN avant la proposition de rendez-vous.';
   } else if (bundle.meeting?.status === 'scheduled' && bundle.meeting.confirmationStatus === 'awaiting_applicant') {
     title = 'Rendez-vous proposé';
     description = 'La DN vous a proposé un rendez-vous pour la réunion formelle.';
@@ -91,7 +94,8 @@ export function buildFormalPresentation(bundle: FormalBundle) {
     steps: [
       { key: 'form010', label: 'Formulaire DN-AIR-R2-3-F-E-010', detail: gateDone ? 'Document obligatoire déposé' : 'Document obligatoire à déposer', state: stepState(gateDone || phaseClosed, !gateDone && !phaseClosed) },
       { key: 'gateCircuit', label: 'Circuit du formulaire', detail: returned ? 'Retour signé reçu' : 'En attente du retour signé', state: stepState(returned || phaseClosed, gateDone && !returned && !phaseClosed) },
-      { key: 'meeting', label: 'Réunion formelle et compte rendu', detail: bundle.meeting ? labelOf(MEETING_STATUS_LABELS, bundle.meeting.status) + ' - ' + formatDateTime(bundle.meeting.scheduledAt) : 'En attente de planification', state: stepState(meetingDone || phaseClosed, returned && !meetingDone && !phaseClosed) },
+      { key: 'dn', label: 'Traitement par la DN', detail: bundle.verifiedDnReturn ? 'Traitement terminé' : 'Traitement en cours', state: stepState(bundle.verifiedDnReturn === true || phaseClosed, returned && !bundle.verifiedDnReturn && !phaseClosed) },
+      { key: 'meeting', label: 'Réunion formelle et compte rendu', detail: bundle.meeting ? labelOf(MEETING_STATUS_LABELS, bundle.meeting.status) + ' - ' + formatDateTime(bundle.meeting.scheduledAt) : 'En attente de planification', state: stepState(meetingDone || phaseClosed, bundle.verifiedDnReturn === true && !meetingDone && !phaseClosed) },
     ],
   };
 }

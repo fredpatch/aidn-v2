@@ -33,7 +33,7 @@ interface FormalMeetingCardProps {
   meeting: FormalMeetingView | null;
   dnAgentId: number;
   requestId: string | undefined;
-  verifiedGateReturn: boolean;
+  canInviteFormalMeeting: boolean;
   canManage: boolean;
   canFinalize?: boolean;
   setActionError: (message: string | null) => void;
@@ -44,7 +44,7 @@ export default function FormalMeetingCard({
   meeting,
   dnAgentId,
   requestId,
-  verifiedGateReturn,
+  canInviteFormalMeeting,
   canManage,
   canFinalize = false,
   setActionError,
@@ -146,9 +146,9 @@ export default function FormalMeetingCard({
         ) : (
           <ClosedDossierNote>Aucune réunion planifiée - dossier clos.</ClosedDossierNote>
         )
-      ) : !verifiedGateReturn && !meeting ? (
+      ) : !canInviteFormalMeeting && !meeting ? (
         <p className="text-anac-muted text-sm">
-          La réunion formelle sera planifiable après le retour vérifié du formulaire obligatoire DN-AIR-R2-3-F-E-010 dans le circuit DG.
+          La réunion formelle sera planifiable après le retour vérifié du formulaire obligatoire DN-AIR-R2-3-F-E-010 dans le circuit DG, puis après le retour annoté du Directeur DN.
         </p>
       ) : !meeting ? (
         scheduling ? (

@@ -65,7 +65,7 @@ describe('M3 / M4 meeting cards', () => {
         })}
         dnAgentId={1}
         requestId="9"
-        verifiedGateReturn
+        canInviteFormalMeeting
         canManage
         setActionError={noop}
       />

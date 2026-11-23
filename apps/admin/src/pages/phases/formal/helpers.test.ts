@@ -6,11 +6,22 @@ import { APPLICANT_OWNER, ASSISTANT_DG_OWNER, DN_OWNER, RECEPTION_OWNER } from '
 const bundle = (over: Partial<FormalPhaseBundle> = {}): FormalPhaseBundle => ({
   phase: { id: 1, status: 'open', openedAt: '2026-01-01', closedAt: null },
   letterCircuit: null, gateCircuit: null, gateSatisfied: true, verifiedGateReturn: true,
+  verifiedDnReturn: true, canInviteFormalMeeting: true,
   documents: [], completionRate: 1,
   meeting: { id: 3, scheduledAt: '2026-02-01', location: null, status: 'held', crDocumentUrl: '/api/files/1', crUploadedAt: null, signedCrDocumentUrl: '/api/files/2', signedCrUploadedAt: null, finalCrDocumentUrl: '/api/files/3', finalCrUploadedAt: null, negotiation: CONFIRMED_NEGOTIATION },
   ...over,
 });
 describe('Formal workshop requirements', () => {
+  it('waits for real Director DN completion after DG return, including historical recovery', () => {
+    for (const status of [null, 'submitted', 'in_signature_circuit']) {
+      const b = bundle({ meeting: null, verifiedDnReturn: false, canInviteFormalMeeting: false,
+        dnCircuit: status ? { id: 8, status, fileUrl: null, signedAt: null, dnAgentId: null, currentVersionUploadedAt: null, versionCount: 0, hasPreviousVersions: false } : null });
+      expect(canScheduleMeeting(b)).toBe(false);
+      expect(formalNextAction(b).owner.roles).toEqual(['assistant_dn', 'SU']);
+      expect(formalNextAction(b).description).toContain('Directeur DN');
+    }
+    expect(canScheduleMeeting(bundle({ meeting: null }))).toBe(true);
+  });
   it('assigns historical Form010 resubmission to the applicant rather than DG', () => {
     const state = formalNextAction(bundle({ gateNeedsResubmission: true, verifiedGateReturn: false }));
     expect(state.owner).toEqual(APPLICANT_OWNER);
@@ -54,7 +65,7 @@ describe('Formal workshop requirements', () => {
     expect(formalNextAction(bundle()).title).toBe('Phase prête à clôturer');
   });
   it('the optional letter cannot replace Form010 return proof', () => {
-    expect(canScheduleMeeting(bundle({ verifiedGateReturn: false }))).toBe(false);
+    expect(canScheduleMeeting(bundle({ verifiedGateReturn: false, canInviteFormalMeeting: false }))).toBe(false);
     expect(closureBlockReason(bundle({ verifiedGateReturn: false }))).toContain('010');
     expect(formalNextAction(bundle({ gateSatisfied: false, verifiedGateReturn: false })).title).toContain('010');
   });

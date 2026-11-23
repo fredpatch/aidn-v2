@@ -5,7 +5,7 @@ import type {
   OperationalQueueItem,
 } from '@aidn/shared';
 
-export type DnAnnotationAction = 'send_to_director' | 'upload_annotated_return';
+export type DnAnnotationAction = 'prepare' | 'send_to_director' | 'upload_annotated_return';
 
 export interface DnCircuitQueueItem extends OperationalQueueItem<
   DnCircuitBucket,

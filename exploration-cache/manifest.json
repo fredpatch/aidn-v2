@@ -4,9 +4,9 @@
   "repo": "fredpatch/aidn-v2",
   "branch": "main",
   "lastUpdated": "2026-11-23T00:00:00+01:00",
-  "currentSprint": "FORMAL-RECON-3",
-  "currentSprintFocus": "Form010 mandatory and official letter optional; Formal prepared/signed/final CR; authoritative signed Phase II closure and existing M5 transition.",
-  "status": "Workshop corrections implemented with explicit authorization of migration0020 changing only meetings_final_cr_coherent. Historical evidence preserved; explicit real Form010 resubmission for unproven open legacy slots. Disposable verification only. Report docs/technical/formal-recon-3.md; manual browser retest remains. No FORMAL-V2B3, push or amend.",
+  "currentSprint": "FORMAL-RECON-4",
+  "currentSprintFocus": "Correct Form010/optional-letter DG print packet; reused Director DN circuit after DG return; authenticated DN completion before new Formal scheduling.",
+  "status": "Implemented with authorized enum-only0021 migration. API1131/Admin579/Portal214 pass; typecheck/build/lint/diff/drift green. Real evidence, historical explicit recovery and closed immutability retained. Report docs/technical/formal-recon-4.md. Test environment migration/browser retest remain; demo dossier preserved. No FORMAL-V2B3, push or amend.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,9 +14,9 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "FORMAL-RECON-3 workshop corrections and verification.",
-    "startedAt": "2026-11-16",
-    "nextAction": "Review dedicated local commit and replay focused Formal manual acceptance. Stop before FORMAL-V2B3. No push or amend.",
+    "task": "FORMAL-RECON-4 DG/DN acceptance corrections.",
+    "startedAt": "2026-11-23",
+    "nextAction": "Review local commit, migrate test environment0021 and replay focused DG/DN browser acceptance. Preserve demo dossier28. Stop before FORMAL-V2B3; no push/amend.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
       "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",

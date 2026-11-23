@@ -89,6 +89,7 @@ const m4 = (status: string, over: Record<string, unknown> = {}) => ({
   letterCircuit: { id: 1, status: 'pending_review', fileUrl: 'u/l' },
   gateSatisfied: true,
   verifiedGateReturn: true,
+  verifiedDnReturn: true,
   documents: [],
   meeting: null,
   completionRate: 11,

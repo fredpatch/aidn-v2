@@ -22,7 +22,7 @@ export const COURRIER_TAB_MODES: Record<CourrierTab, QueueMode> = {
 
 export const SOURCE_LABELS: Record<string, string> = {
   intake_request: 'Demande initiale',
-  formal_request_letter: 'Lettre formelle',
+  formal_request_letter: 'Demande formelle OMA',
   pre_evaluation: 'Déclaration de pré-évaluation',
   pre_evaluation_proposal: 'Proposition validée après consultation CI',
 };

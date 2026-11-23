@@ -52,6 +52,9 @@ export interface FormalPhaseBundle {
   gateCircuit?: FormalLetterCircuitView | null;
   gateSatisfied?: boolean;
   verifiedGateReturn?: boolean;
+  verifiedDnReturn?: boolean;
+  dnCircuit?: FormalLetterCircuitView | null;
+  canInviteFormalMeeting?: boolean;
   gateNeedsResubmission?: boolean;
   documents: FormalDocumentView[];
   meeting: FormalMeetingView | null;

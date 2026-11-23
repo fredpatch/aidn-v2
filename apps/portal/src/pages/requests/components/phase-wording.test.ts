@@ -81,6 +81,7 @@ function m4(
     phase: { id: 4, status: over.phase ?? 'open' },
     gateSatisfied: over.letter !== null,
     verifiedGateReturn: over.letter === undefined || over.letter === 'pending_review',
+    verifiedDnReturn: true,
     letterCircuit:
       over.letter === null
         ? null
@@ -298,7 +299,7 @@ describe('passive phase builders (SESSION1-UX-1)', () => {
     expect(buildFormalPresentation(m4({ letter: 'submitted', completionRate: 3 }))).toMatchObject({
       title: 'Formulaire transmis',
       description:
-        'Votre formulaire suit le circuit de signature de l’ANAC. La réunion sera planifiée après son retour signé.',
+        'Votre formulaire suit le circuit de signature de l’ANAC. La DN poursuivra ensuite le traitement de votre dossier.',
     });
     expect(buildFormalPresentation(m4({ completionRate: 7 }))).toMatchObject({
       title: 'Réunion formelle',

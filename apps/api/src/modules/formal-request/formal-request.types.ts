@@ -28,6 +28,10 @@ export interface FormalLetterCircuitView {
 }
 
 export interface FormalPhaseBundle {
+  /** Staff circuit detail; applicants receive only the neutral completion flag. */
+  dnCircuit: FormalLetterCircuitView | null;
+  verifiedDnReturn: boolean;
+  canInviteFormalMeeting: boolean;
   gateCircuit: FormalLetterCircuitView | null;
   gateSatisfied: boolean;
   /** Explicit replacement upload is available for an open historical Form010. */

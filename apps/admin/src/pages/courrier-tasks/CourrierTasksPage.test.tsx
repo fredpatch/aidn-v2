@@ -67,6 +67,38 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('<CourrierTasksPage> cockpit', () => {
+  it('shows Form010 and its optional letter as distinct printable sources of the same task', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(seed([task(1, {
+      sourceDocuments: [
+        { kind: 'form010', label: 'Formulaire DN-AIR-R2-3-F-E-010 - Demande d’agrément OMA', fileUrl: '/api/files/101', mimeType: 'application/pdf' },
+        { kind: 'formal_letter', label: 'Lettre de demande officielle', fileUrl: '/api/files/102', mimeType: 'application/pdf' },
+      ],
+    })]));
+    renderPage();
+    const article = await screen.findByRole('article', { name: /Détail du courrier/ });
+    expect(within(article).getByText('Documents à imprimer')).toBeInTheDocument();
+    expect(within(article).getByText('Formulaire DN-AIR-R2-3-F-E-010 - Demande d’agrément OMA')).toBeInTheDocument();
+    const letter = within(article).getByText('Lettre de demande officielle').closest('section')!;
+    fireEvent.click(within(letter).getByRole('button', { name: /Ouvrir \/ imprimer/ }));
+    expect(await screen.findByRole('button', { name: /Impression OK/ })).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith('/files/102/access', { disposition: 'inline' });
+    expect(api.post).not.toHaveBeenCalledWith(expect.stringContaining('confirm-printed-for-signature'));
+    expect(within(article).queryByText('Lettre formelle')).not.toBeInTheDocument();
+  });
+
+  it('Form010 only shows no invented letter; printing after DG return opens the original and cannot restart the circuit', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(seed([task(1, {
+      bucket: 'returned', circuitStep: 'returned', availableActions: [], fileUrl: '/api/files/199',
+      sourceDocuments: [{ kind: 'form010', label: 'Formulaire DN-AIR-R2-3-F-E-010', fileUrl: '/api/files/101', mimeType: 'application/pdf' }],
+    })]));
+    renderPage('/courriers?tab=returned');
+    const article = await screen.findByRole('article', { name: /Détail du courrier/ });
+    expect(within(article).queryByText('Lettre de demande officielle')).not.toBeInTheDocument();
+    fireEvent.click(within(article).getByRole('button', { name: /Ouvrir \/ imprimer/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/files/101/access', { disposition: 'inline' }));
+    expect(screen.queryByRole('button', { name: /Impression OK/ })).not.toBeInTheDocument();
+  });
+
   it('Réception lands on « À imprimer »; Assistant DG alone on « Retour DG attendu »', async () => {
     roles = ['reception'];
     renderPage();

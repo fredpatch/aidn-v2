@@ -36,8 +36,9 @@ export function dnCircuitCallout(item: DnAnnotationTask): {
   if (item.actionKey === 'send_to_director') {
     return {
       title: 'À transmettre au Directeur DN',
-      description:
-        'Annotation du DG reçue. Remettez le dossier au Directeur DN, puis marquez-le transmis.',
+      description: item.availableActions.includes('prepare')
+        ? 'Retour DG reçu. Préparez le circuit DN, puis transmettez le dossier au Directeur DN.'
+        : 'Annotation du DG reçue. Remettez le dossier au Directeur DN, puis marquez-le transmis.',
       blockReason: null,
     };
   }
@@ -61,7 +62,9 @@ export function dnCircuitCallout(item: DnAnnotationTask): {
   if (item.actionKey === 'handed_to_dn') {
     return {
       title: 'Transmis à la DN',
-      description: 'Annotation du Directeur DN reçue. La DN peut ouvrir la phase préliminaire.',
+      description: item.source === 'formal_request_dn_annotation'
+        ? 'Annotation du Directeur DN reçue. La réunion formelle peut être planifiée.'
+        : 'Annotation du Directeur DN reçue. La DN peut ouvrir la phase préliminaire.',
       blockReason: null,
     };
   }

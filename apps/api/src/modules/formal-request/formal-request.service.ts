@@ -1,3 +1,4 @@
+import { hasVerifiedFormalDnReturn, FORMAL_DN_ENTITY_TYPE } from './formal-dn-circuit.js';
 import { eq, and, inArray } from 'drizzle-orm';
 import {
   canApplicantSubmitFormalDocument,
@@ -321,7 +322,7 @@ export async function getBundleForRequest(
     .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M4')));
 
   if (!phase) {
-    return { phase: null, letterCircuit: null, gateCircuit: null, gateSatisfied: false, gateNeedsResubmission: false, verifiedGateReturn: false, documents: [], meeting: null, completionRate: 0 };
+    return { dnCircuit: null, verifiedDnReturn: false, canInviteFormalMeeting: false, phase: null, letterCircuit: null, gateCircuit: null, gateSatisfied: false, gateNeedsResubmission: false, verifiedGateReturn: false, documents: [], meeting: null, completionRate: 0 };
   }
 
   const [circuit] = await db
@@ -333,6 +334,9 @@ export async function getBundleForRequest(
         eq(dgCircuitDocuments.entityType, 'formal_request_letter')
       )
     );
+
+  const [dnCircuit] = await db.select().from(dgCircuitDocuments).where(and(eq(dgCircuitDocuments.requestId, requestId), eq(dgCircuitDocuments.entityType, FORMAL_DN_ENTITY_TYPE)));
+  const dnVersions = dnCircuit ? await db.select().from(documentVersions).where(and(eq(documentVersions.ownerType, 'dg_circuit_document'), eq(documentVersions.ownerId, dnCircuit.id))) : [];
 
   const docs = await db
     .select()
@@ -418,7 +422,12 @@ export async function getBundleForRequest(
     && !isDossierClosed(request?.status ?? 'cancelled')
     && ((await hasVerifiedFormalPreparedAndSignedReportsForMeetings(db, [meetingRow])).get(meetingRow.id) ?? false);
 
+  const verifiedGateReturn = await hasVerifiedFormalGateReturn(db, requestId);
+  const verifiedDnReturn = await hasVerifiedFormalDnReturn(db, requestId);
   return {
+    dnCircuit: audience === 'staff' && dnCircuit ? toCircuitView(dnCircuit, dnVersions) : null,
+    verifiedDnReturn,
+    canInviteFormalMeeting: phase.status === 'open' && !frozen && !isDossierClosed(request?.status ?? 'cancelled') && verifiedGateReturn && verifiedDnReturn && !authority.blockerCode && authority.meeting?.status !== 'scheduled',
     phase: {
       id: phase.id,
       status: phase.status,
@@ -433,7 +442,7 @@ export async function getBundleForRequest(
     gateNeedsResubmission: phase.status === 'open' && !frozen && !isDossierClosed(request?.status ?? 'cancelled')
       && docs.some(doc => doc.slot === FORMAL_GATE_SLOT && doc.status === 'submitted')
       && !(await loadFormalGateSubmissionProvenance(db, [requestId])).get(requestId),
-    verifiedGateReturn: await hasVerifiedFormalGateReturn(db, requestId),
+    verifiedGateReturn,
     documents,
     meetingRecoveryRequired: !!authority.blockerCode,
     // SESSION1-MEET-1 - negotiation part depends on who reads the bundle.

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { OPERATIONAL_OWNERS } from '@aidn/shared';
 import { seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
+import { seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const skip = DATABASE_URL ? false : 'DATABASE_URL not set (needs a migrated, disposable database)';
@@ -25,6 +26,7 @@ describe('SESSION1-COCKPIT-1 Directeur DN circuit queue (real PostgreSQL)', { sk
   const createdAssetIds: number[] = [];
   const startedAt = new Date(Date.now() - 1000);
   let n = 0;
+  let formalRecoverySeeded = false;
 
   before(async () => {
     pool = new pg.Pool({ connectionString: DATABASE_URL });
@@ -107,6 +109,15 @@ describe('SESSION1-COCKPIT-1 Directeur DN circuit queue (real PostgreSQL)', { sk
     return { user, request, circuit, taskId: `dn_director_annotation:${request}` };
   }
 
+  async function ensureFormalRecoveryCandidate() {
+    if (formalRecoverySeeded) return;
+    const d = await dossierInDgCircuit();
+    await pool.query("UPDATE requests SET status='in_progress' WHERE id=$1", [d.request]);
+    await pool.query("INSERT INTO phases(request_id,phase_code,status) VALUES($1,'M4','open')", [d.request]);
+    await seedVerifiedFormalReturn(pool, d.request, d.user);
+    formalRecoverySeeded = true;
+  }
+
   /** The DG return creates the DN circuit (status submitted). */
   async function dossierAtDnToSend() {
     const d = await dossierInDgCircuit();
@@ -118,6 +129,7 @@ describe('SESSION1-COCKPIT-1 Directeur DN circuit queue (real PostgreSQL)', { sk
     (await m.dn.listDnAnnotationTasks({})).items.find((i: { requestId: number }) => i.requestId === requestId);
 
   it('T059: second-DG transmission is discoverable only after CI and disappears after the existing send command', async () => {
+    await ensureFormalRecoveryCandidate();
     const d = await dossierInDgCircuit();
     const phase = await one(
       "INSERT INTO phases(request_id,phase_code,status) VALUES ($1,'M3','open') RETURNING id",
@@ -185,8 +197,8 @@ describe('SESSION1-COCKPIT-1 Directeur DN circuit queue (real PostgreSQL)', { sk
       [another.request, another.user]
     );
     const twoCandidates = await countQueries(() => m.dn.listDnAnnotationTasks({}));
-    assert.equal(oneCandidate.count, 17);
-    assert.equal(twoCandidates.count, 17, 'bulk policy reads must not grow per candidate');
+    assert.equal(oneCandidate.count, 24);
+    assert.equal(twoCandidates.count, 24, 'bulk policy reads including verified Formal recovery must not grow per candidate');
     assert.equal(
       (twoCandidates.value as { items: Array<{ id: string }> }).items.some(
         (i: { id: string }) => i.id === `pre_evaluation_proposal:${another.request}`
@@ -269,12 +281,13 @@ describe('SESSION1-COCKPIT-1 Directeur DN circuit queue (real PostgreSQL)', { sk
     assert.ok(!toSend.items.some((i: { requestId: number }) => i.requestId === d.request));
   });
 
-  it('issues exactly 5 queries whatever the number of circuits without pending CI proposals', async () => {
+  it('issues exactly 12 queries with real Formal recovery evidence regardless of circuit count without pending CI proposals', async () => {
+    await ensureFormalRecoveryCandidate();
     await dossierAtDnToSend();
     const first = await countQueries(() => m.dn.listDnAnnotationTasks({}));
     for (let i = 0; i < 3; i += 1) await dossierAtDnToSend();
     const second = await countQueries(() => m.dn.listDnAnnotationTasks({}));
-    assert.equal(first.count, 5);
-    assert.equal(second.count, 5);
+    assert.equal(first.count, 12);
+    assert.equal(second.count, 12);
   });
 });

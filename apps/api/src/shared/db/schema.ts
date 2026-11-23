@@ -54,6 +54,7 @@ export const dgCircuitEntityTypeEnum = pgEnum('dg_circuit_entity_type', [
   'dn_director_annotation', // M1 - SESSION1-M1-1: 2nd physical circuit, Assistante DN <-> Directeur DN
   'pre_evaluation_dn_annotation',
   'pre_evaluation_proposal',
+  'formal_request_dn_annotation',
 ]);
 
 /** Overall dossier status - includes terminal states not part of the DG circuit.

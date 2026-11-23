@@ -1,11 +1,13 @@
 ﻿import type { NextActionOwner, OperationalState } from '@aidn/shared';
 import type { ChecklistItem, FormalPhaseBundle } from './types';
+import { OPERATIONAL_OWNERS } from '@aidn/shared';
 import { APPLICANT_OWNER, ASSISTANT_DG_OWNER, DN_OWNER, RECEPTION_OWNER, scheduledMeetingState } from '../owners';
 
 export function buildChecklist(bundle: FormalPhaseBundle): ChecklistItem[] {
   return [
     { label: 'Formulaire DN-AIR-R2-3-F-E-010 obligatoire déposé', done: !!bundle.gateSatisfied },
     { label: 'Retour du formulaire 010 vérifié', done: !!bundle.verifiedGateReturn },
+    { label: 'Annotation du Directeur DN reçue', done: !!bundle.verifiedDnReturn },
     { label: 'Lettre de demande officielle facultative', done: !!bundle.letterCircuit, optional: true },
     { label: `Documents soumis (${bundle.completionRate}/11)`, done: bundle.completionRate === 11, optional: true },
     { label: 'Réunion formelle tenue', done: bundle.meeting?.status === 'held' },
@@ -17,7 +19,7 @@ export function buildChecklist(bundle: FormalPhaseBundle): ChecklistItem[] {
 }
 
 export function canScheduleMeeting(bundle: FormalPhaseBundle | null): boolean {
-  return bundle?.phase?.status === 'open' && !!bundle.verifiedGateReturn;
+  return bundle?.phase?.status === 'open' && bundle.canInviteFormalMeeting === true;
 }
 
 export function closureBlockReason(bundle: FormalPhaseBundle | null): string | null {
@@ -44,7 +46,15 @@ export function formalNextAction(bundle: FormalPhaseBundle | null): FormalNextAc
     if (bundle.gateCircuit?.status === 'submitted') return action('Mise en signature attendue', 'Réception / assistant DG prend en charge le formulaire 010.', RECEPTION_OWNER);
     return action('Retour du formulaire 010 attendu', 'Le retour du circuit DG avec son document vérifié permettra la réunion formelle.', ASSISTANT_DG_OWNER, 'waiting');
   }
-  if (!meeting) return action('Réunion formelle à planifier', 'Planifier la réunion formelle après le retour vérifié du formulaire 010.');
+  if (!meeting && !bundle.verifiedDnReturn) return action(
+    bundle.dnCircuit?.status === 'in_signature_circuit' ? 'Annotation du Directeur DN attendue' : 'Transmettre au Directeur DN',
+    bundle.dnCircuit?.status === 'in_signature_circuit'
+      ? 'L’Assistante DN attend le retour annoté du Directeur DN avant la planification.'
+      : 'L’Assistante DN doit transmettre le retour DG dans le circuit Directeur DN.',
+    OPERATIONAL_OWNERS.assistantDn,
+    'waiting'
+  );
+  if (!meeting) return action('Réunion formelle à planifier', 'Planifier la réunion formelle après les retours vérifiés DG et Directeur DN.');
   if (meeting.status === 'scheduled') return scheduledMeetingState(meeting, 'formelle');
   if (meeting.status !== 'held') return action('Réunion formelle à tenir', 'Une réunion formelle tenue est requise avant la clôture.');
   if (!meeting.crDocumentUrl) return action('Compte rendu à préparer', 'Déposer le compte rendu préparé par la DN.');

@@ -189,7 +189,7 @@ export default function CourrierTasksPage() {
         file={
           viewerTask?.fileUrl
             ? {
-                title: `${courrierSourceLabel(viewerTask)} ${viewerTask.requestReference}`,
+                title: `${viewerTask.sourceDocuments?.find(document => document.fileUrl === viewerTask.fileUrl)?.label ?? courrierSourceLabel(viewerTask)} ${viewerTask.requestReference}`,
                 url: viewerTask.fileUrl,
               }
             : null
@@ -199,17 +199,17 @@ export default function CourrierTasksPage() {
           setPreviewTask(null);
         }}
         primaryActionLabel={
-          printTask
+          printTask?.availableActions.includes('confirm_signature_circuit')
             ? busyId === printTask.id
               ? 'Confirmation...'
               : 'Impression OK - mettre en circuit DG'
             : undefined
         }
-        primaryActionDisabled={!printTask || busyId !== null}
+        primaryActionDisabled={!printTask?.availableActions.includes('confirm_signature_circuit') || busyId !== null}
         actionHint={
-          printTask
+          printTask?.availableActions.includes('confirm_signature_circuit')
             ? 'Imprimez le document, vérifiez le contenu, puis confirmez sa mise en circuit DG.'
-            : 'Prévisualisation intégrée du document courant.'
+            : printTask ? 'Imprimez le document source.' : 'Prévisualisation intégrée du document courant.'
         }
         onPrimaryAction={() =>
           printTask &&

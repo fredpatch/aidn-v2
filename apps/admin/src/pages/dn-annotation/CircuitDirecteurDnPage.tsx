@@ -14,6 +14,7 @@ import { Button, buttonVariants } from '../../components/ui/button';
 import { useAuth } from '../../hooks/useAuth';
 import {
   fetchDnAnnotationTasks,
+  prepareDnAnnotation,
   returnDirectorAnnotation,
   sendToDirectorDn,
   type DnAnnotationTask,
@@ -79,6 +80,7 @@ export default function CircuitDirecteurDnPage() {
             item.organisationName,
             item.applicantName,
             REQUEST_TYPE_LABELS[item.requestType],
+            item.sourceLabel,
           ].join(' ')
         ),
         mode,
@@ -98,7 +100,15 @@ export default function CircuitDirecteurDnPage() {
   const actionButtonRef = useRef<HTMLButtonElement>(null);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
 
-  const reload = () => queryClient.invalidateQueries({ queryKey: queryKeys.dnCircuit.queue() });
+  const reload = () => Promise.all([
+    queryKeys.dnCircuit.all,
+    queryKeys.formal.all,
+    queryKeys.meetings.all,
+    queryKeys.requests.all,
+    queryKeys.phases.all,
+    queryKeys.phaseClosure.all,
+    queryKeys.courrierTasks.all,
+  ].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   async function run(
     task: DnAnnotationTask,
@@ -193,6 +203,8 @@ export default function CircuitDirecteurDnPage() {
           actionButtonRef={actionButtonRef}
           previewButtonRef={previewButtonRef}
           onPreview={setPreviewTask}
+          onPrepare={(task) => run(task, () => prepareDnAnnotation(task.id),
+            'Préparation du circuit DN impossible.', () => undefined)}
           onSend={(task) =>
             run(
               task,
@@ -242,7 +254,9 @@ export default function CircuitDirecteurDnPage() {
           title="Téléverser le retour annoté"
           subtitle={`Annotation du Directeur DN - ${returnTask.requestReference}`}
           label="Document annoté par le Directeur DN"
-          hint="Une fois enregistré, la DN peut ouvrir la phase préliminaire du dossier."
+          hint={returnTask.source === 'formal_request_dn_annotation'
+            ? 'Une fois enregistré, la réunion formelle peut être planifiée.'
+            : 'Une fois enregistré, la DN peut ouvrir la phase préliminaire du dossier.'}
           accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
           submitLabel="Enregistrer le retour"
           busySubmitLabel="Enregistrement..."
@@ -313,6 +327,7 @@ function DnCircuitReadingPane({
   actionButtonRef,
   previewButtonRef,
   onPreview,
+  onPrepare,
   onSend,
   onSendProposal,
   onReturn,
@@ -323,6 +338,7 @@ function DnCircuitReadingPane({
   actionButtonRef: RefObject<HTMLButtonElement>;
   previewButtonRef: RefObject<HTMLButtonElement>;
   onPreview: (task: DnAnnotationTask) => void;
+  onPrepare: (task: DnAnnotationTask) => void;
   onSend: (task: DnAnnotationTask) => void;
   onSendProposal: (task: DnAnnotationTask) => void;
   onReturn: (task: DnAnnotationTask) => void;
@@ -336,12 +352,18 @@ function DnCircuitReadingPane({
     );
   const copy = dnCircuitCallout(task);
   const secondDg = task.actionKey === 'send_proposal_to_dg';
+  const authorized = roles.some((role) => role === 'assistant_dn' || role === 'SU') &&
+    !task.dossierClosed && !task.blockReason;
   const cta =
-    secondDg && task.state === 'action_required' && !task.dossierClosed && !task.blockReason &&
-    roles.some((role) => role === 'assistant_dn' || role === 'SU') ? (
+    !authorized ? undefined : secondDg && task.state === 'action_required' ? (
       <Button ref={actionButtonRef} type="button" size="sm" disabled={busy}
         onClick={() => onSendProposal(task)}>
         <Send size={14} aria-hidden="true" /> Transmettre la proposition validée au DG
+      </Button>
+    ) : task.availableActions.includes('prepare') ? (
+      <Button ref={actionButtonRef} type="button" size="sm" disabled={busy}
+        onClick={() => onPrepare(task)}>
+        <Send size={14} aria-hidden="true" /> Préparer le circuit DN
       </Button>
     ) : task.availableActions.includes('send_to_director') ? (
       <Button
@@ -378,7 +400,9 @@ function DnCircuitReadingPane({
       ) : null}
       {roles.some((role) => DN_VIEW_ROLES.includes(role)) ? (
         <Link
-          to={`/demandes/${task.requestId}/phase-preliminaire`}
+          to={task.source === 'formal_request_dn_annotation'
+            ? `/demandes/${task.requestId}/phase-formelle`
+            : `/demandes/${task.requestId}/phase-preliminaire`}
           className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-2')}
         >
           <FolderOpen size={14} aria-hidden="true" /> Voir le dossier
@@ -404,6 +428,9 @@ function DnCircuitReadingPane({
             <span className="font-semibold">{task.organisationName}</span>
             <span className="text-anac-muted"> · {task.applicantName}</span>
           </p>
+          {task.source === 'formal_request_dn_annotation' ? (
+            <p className="mt-1.5 text-sm text-anac-muted">Demande formelle - retour DG reçu</p>
+          ) : null}
         </>
       }
       callout={{

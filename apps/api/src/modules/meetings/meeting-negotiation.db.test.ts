@@ -2,7 +2,7 @@
  *  PostgreSQL (skipped without DATABASE_URL; needs a migrated, disposable
  *  database). Seeds its own dossiers and only reads them back. */
 import { after, before, describe, it } from 'node:test';
-import { seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
+import { seedVerifiedFormalDnReturn, seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 
@@ -78,6 +78,7 @@ describe('SESSION1-MEET-1 meeting negotiation (real PostgreSQL)', { skip }, () =
       phase[code] = (await one(`INSERT INTO phases (request_id, phase_code) VALUES ($1, $2) RETURNING id`, [request, code])).id;
     }
     await seedVerifiedFormalReturn(pool, request);
+    await seedVerifiedFormalDnReturn(pool, request);
     return { applicant, request, phase };
   }
 

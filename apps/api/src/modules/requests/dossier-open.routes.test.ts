@@ -95,6 +95,7 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'requests POST /:id/send-to-signature': 'guarded',
   'requests POST /:id/confirm-printed-for-signature': 'guarded',
   'dn-annotation POST /:taskId/send-to-director': 'guarded',
+    'dn-annotation POST /:taskId/prepare': 'guarded',
   'dn-annotation POST /:taskId/return-annotated': 'guarded',
   'requests POST /:id/return-signed-from-dg': 'guarded',
   'requests POST /:id/cancel': 'guarded',

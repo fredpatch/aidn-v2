@@ -29,6 +29,7 @@ const COMMON_ERRORS: ErrorMap = {
   SUPPORTING_DOCUMENT_ALREADY_SUBMITTED: { status: 409, message: 'Ce document a déjà été déposé. Utilisez la demande de correction si nécessaire.' },
   FORMAL_PHASE_NOT_OPEN: { status: 409, message: 'La phase de demande formelle est clôturée. Cette action n’est plus disponible.' },
   FORMAL_GATE_DOCUMENT_REQUIRED: { status: 409, message: 'Le formulaire DN-AIR-R2-3-F-E-010 obligatoire doit être déposé avec son document courant.' },
+  FORMAL_DN_RETURN_REQUIRED: { status: 409, message: 'Le retour annoté du Directeur DN est requis avant la planification de la réunion formelle.' },
   FORMAL_GATE_RETURN_REQUIRED: { status: 409, message: 'Le retour signé du formulaire DN-AIR-R2-3-F-E-010 est requis.' },
   FORMAL_GATE_SOURCE_REQUIRED: { status: 409, message: 'Le document courant du circuit doit correspondre au formulaire DN-AIR-R2-3-F-E-010 déposé.' },
   FORMAL_RETURN_EVIDENCE_REQUIRED: { status: 409, message: 'Le retour signé du formulaire DN-AIR-R2-3-F-E-010 doit être enregistré avec son document.' },
@@ -614,6 +615,8 @@ export const handleFormalRequestError = createErrorHandler(
 
 export const handleDnAnnotationError = createErrorHandler(
   {
+    REQUEST_NOT_FOUND: { status: 404, message: 'Circuit Directeur DN introuvable.' },
+    PHASE_NOT_FOUND: { status: 404, message: 'Circuit Directeur DN introuvable.' },
     DN_TASK_INVALID: { status: 400, message: 'Identifiant de tâche invalide.' },
     DN_TASK_NOT_FOUND: { status: 404, message: 'Circuit Directeur DN introuvable.' },
     INVALID_CIRCUIT_TRANSITION: {

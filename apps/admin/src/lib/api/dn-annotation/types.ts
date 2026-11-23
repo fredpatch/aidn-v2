@@ -5,13 +5,13 @@ import type {
   OperationalQueueItem,
 } from '@aidn/shared';
 
-export type DnAnnotationAction = 'send_to_director' | 'upload_annotated_return';
+export type DnAnnotationAction = 'prepare' | 'send_to_director' | 'upload_annotated_return';
 
 export interface DnAnnotationTask extends OperationalQueueItem<
   DnCircuitBucket,
   DnCircuitActionKey
 > {
-  source?: 'dn_director_annotation' | 'pre_evaluation_dn_annotation' | 'pre_evaluation_proposal';
+  source?: 'dn_director_annotation' | 'pre_evaluation_dn_annotation' | 'pre_evaluation_proposal' | 'formal_request_dn_annotation';
   sourceLabel?: string;
   /** Existing phase workspace containing the authorized second-DG command. */
   phaseHref?: string;

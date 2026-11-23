@@ -11,8 +11,10 @@ import { closureNextAction } from '../../../components/phase-closure/closureNext
 import { queryKeys } from '../../../lib/react-query/queryKeys';
 import FormalLetterCard from './components/FormalLetterCard';
 import FormalMeetingCard from './components/FormalMeetingCard';
+import FormalDnCircuitCard from './components/FormalDnCircuitCard';
 import {
   buildChecklist,
+  canScheduleMeeting,
   closureBlockReason,
   formalNextAction,
   formatDate,
@@ -116,12 +118,14 @@ export default function FormalPhasePage() {
               phaseClosed={bundle.phase.status === 'closed'}
             />
 
+            <FormalDnCircuitCard circuit={bundle.dnCircuit} dgReturned={verifiedGateReturn} verifiedReturn={bundle.verifiedDnReturn === true} />
+
             <FormalMeetingCard
               phaseId={bundle.phase.id}
               meeting={bundle.meeting}
               dnAgentId={user?.id ?? 0}
               requestId={requestId}
-              verifiedGateReturn={verifiedGateReturn}
+              canInviteFormalMeeting={canScheduleMeeting(bundle)}
               canManage={canManageFormal && bundle.phase.status === 'open'}
               canFinalize={user?.roles.some((role) => ['dn_supervisor', 'SU'].includes(role)) ?? false}
               setActionError={setActionError}

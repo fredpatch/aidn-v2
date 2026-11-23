@@ -28,3 +28,8 @@ export async function returnAnnotated(req: Request, res: Response): Promise<void
     handleDnAnnotationError(res, error);
   }
 }
+
+export async function prepareFormalDn(req: Request, res: Response): Promise<void> {
+  try { res.json(await service.prepareFormalDn(String(req.params.taskId), req.user!.userId)); }
+  catch (error) { handleDnAnnotationError(res, error); }
+}

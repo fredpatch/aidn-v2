@@ -24,6 +24,14 @@ describe('dnCircuitCallout', () => {
   it('a closed dossier is consultation only', () => {
     expect(dnCircuitCallout(dnInactive()).title).toBe('Dossier clos - consultation uniquement');
   });
+
+  it('describes authentic Formal completion without referring to Preliminary opening', () => {
+    expect(dnCircuitCallout(dnReturned({ source: 'formal_request_dn_annotation' })).description)
+      .toBe('Annotation du Directeur DN reçue. La réunion formelle peut être planifiée.');
+    expect(dnCircuitCallout(dnTask({ source: 'formal_request_dn_annotation',
+      circuitDocumentId: null, availableActions: ['prepare'] })).description)
+      .toBe('Retour DG reçu. Préparez le circuit DN, puis transmettez le dossier au Directeur DN.');
+  });
 });
 
 describe('tabs', () => {

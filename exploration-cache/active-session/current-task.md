@@ -1,3 +1,29 @@
+# Current task — FORMAL-RECON-4 DG/DN acceptance corrections
+
+23 November 2026. Baselinef7b15fb8f00cebef5cdbb83b20d1084cf2584a07.
+Correct Form010 and optional-letter labels/printing from the same DG task.
+Actual DG return creates/exposes reused Director DN circuit. Assistante DN/SU
+prepares historical missing circuits explicitly, transmits to Director DN and
+uploads annotated DN return. Only verified actual completion unlocks new Formal
+scheduling; no UI checkbox, fabricated completion or read-time backfill.
+
+Authorized migration0021 adds only dg_circuit_entity_type value
+formal_request_dn_annotation. No other structural change or dev/staging DB write.
+Existing local demo dossier28, its prior untracked seed/PDF artifacts and dirty
+reference submodule remain preserved/excluded from this task commit.
+
+Verification: API1131/1131,Admin579/579,Portal214/214 =1924 passing tests.
+Workspace typecheck/build, touched ESLint/diff, fresh disposable migration replay
+and schema drift checks pass. Disposable databases dropped. Independent review
+findings fixed with real historical-print and deferred-COMMIT cleanup regressions.
+
+Report: docs/technical/formal-recon-4.md (22-point report and browser checklist).
+Mapping: exploration-cache/06-workflows/FORMAL_RECON_4_CIRCUIT.md.
+Next: review dedicated local commit, migrate test environment0021, then focused
+browser acceptance with an Assistante DN/SU step. No push/amend; stop before B3.
+
+## Previous task notes (historical)
+
 # Current task — FORMAL-RECON-3 workshop corrections
 
 23 November 2026. Baseline51587b6978d09522e25644c2511c8320917cb800.

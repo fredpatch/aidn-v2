@@ -36,6 +36,11 @@ const proposalTask = (over: Partial<DnAnnotationTask> = {}) => dnTask({
 
 const renderPage = (route = '/circuit-directeur-dn') =>
   renderWithProviders(<CircuitDirecteurDnPage />, { route });
+const formalTask = (over: Partial<DnAnnotationTask> = {}) => dnTask({
+  id: 'formal_request_dn_annotation:64', requestId: 64, requestReference: 'DEM-FORMAL-64',
+  source: 'formal_request_dn_annotation', sourceLabel: 'Demande formelle - retour DG reçu',
+  phaseHref: '/demandes/64/phase-formelle', ...over,
+});
 const tabBtn = (name: RegExp) => screen.getByRole('button', { name });
 
 beforeEach(() => {
@@ -49,6 +54,91 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('<CircuitDirecteurDnPage> cockpit', () => {
+  it.each(['assistant_dn', 'SU'])('%s sends the Formal DG return through the existing DN circuit', async (role) => {
+    roles = [role];
+    vi.mocked(api.get).mockResolvedValue({ data: { items: [formalTask()], counts: COUNTS } });
+    renderPage();
+    const article = await screen.findByRole('article', { name: /DEM-FORMAL-64/ });
+    expect(within(article).getByText('Demande formelle - retour DG reçu')).toBeInTheDocument();
+    expect(within(article).getByRole('link', { name: 'Voir le dossier' }))
+      .toHaveAttribute('href', '/demandes/64/phase-formelle');
+    fireEvent.click(within(article).getByRole('button', { name: 'Marquer transmis au Directeur DN' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      '/dn-annotation-tasks/formal_request_dn_annotation%3A64/send-to-director'));
+  });
+
+  it.each(['dn_agent', 'dn_supervisor', 'reception'])('%s cannot mutate a Formal circuit', async (role) => {
+    roles = [role];
+    vi.mocked(api.get).mockResolvedValue({ data: { items: [formalTask()], counts: COUNTS } });
+    renderPage();
+    await screen.findByRole('article', { name: /DEM-FORMAL-64/ });
+    expect(screen.queryByRole('button', { name: /Marquer transmis|Préparer le circuit DN|Téléverser le retour/ })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('prepares a historical Formal return once without claiming completion and refreshes the task', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { items: [formalTask({
+      circuitDocumentId: null, availableActions: ['prepare'],
+    })], counts: COUNTS } }).mockResolvedValue({ data: { items: [formalTask()], counts: COUNTS } });
+    let complete!: () => void;
+    vi.mocked(api.post).mockImplementation(() => new Promise((resolve) => {
+      complete = () => resolve({ data: null });
+    }));
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Préparer le circuit DN' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/dn-annotation-tasks/formal_request_dn_annotation%3A64/prepare');
+    expect(screen.queryByText(/La réunion formelle peut être planifiée/)).not.toBeInTheDocument();
+    complete();
+    expect(await screen.findByRole('button', { name: 'Marquer transmis au Directeur DN' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Préparer le circuit DN' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { dossierClosed: true, blockReason: 'dossier_closed' as const },
+    { actionKey: 'handed_to_dn' as const, state: 'done' as const, availableActions: [] },
+  ])('keeps a closed or completed Formal circuit read only: %j', async (over) => {
+    vi.mocked(api.get).mockResolvedValue({ data: { items: [formalTask(over)], counts: COUNTS } });
+    renderPage();
+    await screen.findByRole('article', { name: /DEM-FORMAL-64/ });
+    expect(screen.queryByRole('button', { name: /Marquer transmis|Préparer le circuit DN|Téléverser le retour/ })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('records the Formal DN return once and refreshes meeting readiness and circuit caches', async () => {
+    const task = formalTask({ bucket: 'with_director', state: 'waiting', actionKey: 'record_director_annotation',
+      availableActions: ['upload_annotated_return'] });
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { items: [task], counts: COUNTS } })
+      .mockResolvedValue({ data: { items: [], counts: { ...COUNTS, with_director: 0 } } });
+    let complete!: () => void;
+    vi.mocked(api.post).mockImplementation(() => new Promise((resolve) => {
+      complete = () => resolve({ data: null });
+    }));
+    const { queryClient } = renderPage('/circuit-directeur-dn?tab=with_director');
+    const keys = [queryKeys.formal.bundle('64'), queryKeys.requests.cockpit(), queryKeys.phases.summary('64'),
+      queryKeys.phaseClosure.byPhase(64), queryKeys.courrierTasks.queue(),
+      queryKeys.meetings.cockpit('', '', '', '', '', '')];
+    keys.forEach((key) => queryClient.setQueryData(key, {}));
+    fireEvent.click(await screen.findByRole('button', { name: 'Téléverser le retour annoté' }));
+    expect(screen.getByText('Une fois enregistré, la réunion formelle peut être planifiée.')).toBeInTheDocument();
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['%PDF'], 'retour-dn.pdf', { type: 'application/pdf' })] },
+    });
+    const button = screen.getByRole('button', { name: 'Enregistrer le retour' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(uploadFile).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/dn-annotation-tasks/formal_request_dn_annotation%3A64/return-annotated', { uploadAssetId: 42 });
+    complete();
+    await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument());
+    keys.forEach((key) => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['assistant_dn', 'SU'])(
     'T059: %s discovers the validated proposal from the normal home',
     async (role) => {

@@ -66,6 +66,30 @@ export async function seedVerifiedFormalReturn(pool: pg.Pool, requestId: number,
   retainedFiles.push(...files);
 }
 
+/** Complete the real reused DN commands after an existing real DG fixture.
+ * Tests for DG-only historical recovery intentionally do not call this helper. */
+export async function seedVerifiedFormalDnReturn(pool: pg.Pool, requestId: number, actor = 1): Promise<void> {
+  const [{ db }, { ensureFormalDnCircuit }, dn, { prepareUploadAttachment }] = await Promise.all([
+    import('../db/index.js'),
+    import('../../modules/formal-request/formal-dn-circuit.js'),
+    import('../../modules/dn-annotation/dn-annotation.service.js'),
+    import('../../modules/uploads/upload-attachment.js'),
+  ]);
+  const circuit = await db.transaction(tx => ensureFormalDnCircuit(tx, requestId, actor));
+  const task = `formal_request_dn_annotation:${requestId}`;
+  if (circuit.status === 'pending_review') return;
+  if (circuit.status === 'submitted') await dn.sendToDirector(task, actor);
+  const key = `formal-dn-test-${randomUUID()}.pdf`;
+  const file = path.join(UPLOADS_ROOT, key);
+  fs.writeFileSync(file, '%PDF-1.4 real fixture DN return');
+  retainedFiles.push(file);
+  const asset = (await pool.query("INSERT INTO upload_assets(file_url,storage_key,original_name,mime_type,size_bytes,uploaded_by_user_id,uploaded_from_app) VALUES('pending',$1,'dn-return.pdf','application/pdf',30,$2,'admin') RETURNING id", [key, actor])).rows[0];
+  await pool.query('UPDATE upload_assets SET file_url=$1 WHERE id=$2', [`/api/files/${asset.id}`, asset.id]);
+  await dn.returnAnnotated(task, await prepareUploadAttachment(asset.id, { kind: 'staff', userId: actor }), actor);
+  const files = await pool.query("SELECT storage_key FROM upload_assets WHERE linked_owner_type='dg_circuit_document' AND linked_owner_id=$1", [circuit.id]);
+  retainedFiles.push(...files.rows.map(row => path.join(UPLOADS_ROOT, row.storage_key)));
+}
+
 // Keep documentary fixtures through suite reads; remove only these task-owned
 // physical files when this test worker exits, with one listener for all dossiers.
 const retainedFiles: string[] = [];

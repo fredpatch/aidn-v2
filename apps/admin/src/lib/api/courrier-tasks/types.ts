@@ -26,6 +26,7 @@ export interface CourrierTask extends OperationalQueueItem<CourrierBucket, Courr
   circuitStep: CourrierCircuitStep;
   fileUrl: string | null;
   mimeType: string | null;
+  sourceDocuments?: Array<{ kind: 'form010' | 'formal_letter'; label: string; fileUrl: string; mimeType: string }>;
   depositedAt: string;
   signatureSentAt: string | null;
   signedAt: string | null;

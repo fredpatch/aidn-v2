@@ -30,13 +30,14 @@ describe('FORMAL-RECON-3 real Form010 gate and existing DG circuit', { skip: !pr
     database = await import('../../shared/db/index.js');
     root = (await import('../../shared/uploads-root.js')).UPLOADS_ROOT;
     actor = (await one("INSERT INTO users(employee_code,full_name,email) VALUES($1,'Gate',$2) RETURNING id", [tag, `${tag}@test.local`])).id;
-    const [{ default: express }, { default: cookieParser }, { default: filesRoute }] = await Promise.all([
-      import('express'), import('cookie-parser'), import('../files/files.route.js'),
+    const [{ default: express }, { default: cookieParser }, { default: filesRoute }, { default: dnRoute }] = await Promise.all([
+      import('express'), import('cookie-parser'), import('../files/files.route.js'), import('../dn-annotation/dn-annotation.route.js'),
     ]);
     const app = express();
     app.use(express.json());
     app.use(cookieParser());
     app.use('/api/files', filesRoute);
+    app.use('/api/dn-annotation-tasks', dnRoute);
     server = await new Promise<Server>(resolve => { const listening = app.listen(0, () => resolve(listening)); });
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
@@ -185,6 +186,124 @@ describe('FORMAL-RECON-3 real Form010 gate and existing DG circuit', { skip: !pr
     assert.equal((await one("SELECT count(*)::int n FROM document_versions WHERE owner_type='dg_circuit_document' AND owner_id=$1", [old.id])).n, 2);
     await tasks.confirmPrintedForSignature(f.task, actor);
   });
+  it('requires a distinct completed Director DN return after the DG return, with replay and closed-M4 protection', async () => {
+    const f = await fixture();
+    const dn = await import('../dn-annotation/dn-annotation.service.js');
+    const meeting = await import('../meetings/meetings.service.js');
+    const command = () => meeting.scheduleMeeting({ phaseId: f.phase, meetingType: 'formal', dnAgentId: actor, actorUserId: actor, scheduledAt: '2035-01-05T10:00:00Z', location: 'DN' });
+    await service.submitDocument(f.request, 'form_dn_air_r2_3_f_e_010', await asset(f.applicant));
+    await assert.rejects(command(), /FORMAL_GATE_RETURN_REQUIRED/);
+    await tasks.confirmPrintedForSignature(f.task, actor);
+    await assert.rejects(command(), /FORMAL_GATE_RETURN_REQUIRED/);
+    const dgReturn = await asset();
+    await tasks.returnSigned(f.task, dgReturn, actor);
+    const taskId = `formal_request_dn_annotation:${f.request}`;
+    const initial = (await dn.listDnAnnotationTasks({})).items.find(row => row.id === taskId);
+    assert.ok(initial);
+    assert.equal(initial.source, 'formal_request_dn_annotation');
+    assert.equal(initial.bucket, 'to_send');
+    assert.notEqual(initial.fileUrl, dgReturn.fileUrl);
+    await assert.rejects(command(), /FORMAL_DN_RETURN_REQUIRED/);
+    await dn.sendToDirector(taskId, actor);
+    await assert.rejects(command(), /FORMAL_DN_RETURN_REQUIRED/);
+    const annotated = await asset();
+    await dn.returnAnnotated(taskId, annotated, actor);
+    await dn.returnAnnotated(taskId, annotated, actor);
+    const bundle = await service.getBundleForRequest(f.request, 'staff');
+    assert.equal((bundle as unknown as { verifiedDnReturn: boolean }).verifiedDnReturn, true);
+    assert.equal((await one("SELECT count(*)::int n FROM dg_circuit_documents WHERE request_id=$1 AND entity_type='formal_request_dn_annotation'", [f.request])).n, 1);
+    await command();
+    await pool.query("UPDATE phases SET status='closed',closed_at=now() WHERE id=$1", [f.phase]);
+    await assert.rejects(dn.returnAnnotated(taskId, annotated, actor), /FORMAL_PHASE_NOT_OPEN/);
+  });
+  it('discovers historical DG returns without writes and explicitly prepares one real DN copy', async () => {
+    const f = await fixture();
+    const dn = await import('../dn-annotation/dn-annotation.service.js');
+    await service.submitDocument(f.request, 'form_dn_air_r2_3_f_e_010', await asset(f.applicant));
+    await tasks.confirmPrintedForSignature(f.task, actor);
+    await tasks.returnSigned(f.task, await asset(), actor);
+    await pool.query("DELETE FROM dg_circuit_documents WHERE request_id=$1 AND entity_type='formal_request_dn_annotation'", [f.request]);
+    const taskId = `formal_request_dn_annotation:${f.request}`;
+    for (let i = 0; i < 2; i++) {
+      const item = (await dn.listDnAnnotationTasks({})).items.find(row => row.id === taskId);
+      assert.equal(item?.circuitDocumentId, null);
+      assert.deepEqual(item?.availableActions, ['prepare']);
+    }
+    assert.equal((await one("SELECT count(*)::int n FROM dg_circuit_documents WHERE request_id=$1 AND entity_type='formal_request_dn_annotation'", [f.request])).n, 0);
+    const prepared = await dn.prepareFormalDn(taskId, actor);
+    assert.ok(prepared.circuitDocumentId);
+    assert.equal((await dn.prepareFormalDn(taskId, actor)).circuitDocumentId, prepared.circuitDocumentId);
+    assert.equal((await service.getBundleForRequest(f.request, 'staff')).canInviteFormalMeeting, false);
+    await dn.sendToDirector(taskId, actor);
+    await dn.returnAnnotated(taskId, await asset(), actor);
+    assert.equal((await service.getBundleForRequest(f.request, 'staff')).canInviteFormalMeeting, true);
+    const applicantBundle = await service.getBundleForRequest(f.request, 'applicant');
+    assert.equal(applicantBundle.dnCircuit, null);
+    assert.equal(applicantBundle.verifiedDnReturn, true);
+    await pool.query("UPDATE audit_logs SET details=details || '{\"dgReturnedVersionId\":-1}'::jsonb WHERE request_id=$1 AND action='FORMAL_DN_CIRCUIT_PREPARED'", [f.request]);
+    assert.equal((await service.getBundleForRequest(f.request, 'staff')).verifiedDnReturn, false);
+  });
+  it('refuses DN completion when its copied source provenance was tampered with', async () => {
+    const f = await fixture();
+    const dn = await import('../dn-annotation/dn-annotation.service.js');
+    await service.submitDocument(f.request, 'form_dn_air_r2_3_f_e_010', await asset(f.applicant));
+    await tasks.confirmPrintedForSignature(f.task, actor);
+    await tasks.returnSigned(f.task, await asset(), actor);
+    const taskId = `formal_request_dn_annotation:${f.request}`;
+    await dn.sendToDirector(taskId, actor);
+    await pool.query("UPDATE audit_logs SET details=details || '{\"dnSourceVersionId\":-1}'::jsonb WHERE request_id=$1 AND action='FORMAL_DN_CIRCUIT_PREPARED'", [f.request]);
+    const returned = await asset();
+    await assert.rejects(dn.returnAnnotated(taskId, returned, actor), /FORMAL_DN_RETURN_REQUIRED/);
+    assert.equal((await service.getBundleForRequest(f.request, 'staff')).dnCircuit?.status, 'in_signature_circuit');
+    assert.equal((await one('SELECT linked_owner_id FROM upload_assets WHERE id=$1', [returned.assetId])).linked_owner_id, null);
+  });
+  it('denies foreign actors and foreign attachments on the existing DN routes', async () => {
+    const f = await fixture();
+    const foreign = await fixture();
+    const dn = await import('../dn-annotation/dn-annotation.service.js');
+    const jwt = await import('../../shared/utils/jwt.js');
+    const taskId = `formal_request_dn_annotation:${f.request}`;
+    const url = `${baseUrl}/api/dn-annotation-tasks/${taskId}`;
+    const staff = (role: string) => `aidn_access=${jwt.signAccessToken({ kind: 'staff', userId: actor, employeeCode: tag, roles: [role] })}`;
+    const applicant = `aidn_applicant_access=${jwt.signApplicantAccessToken({ kind: 'applicant', applicantId: foreign.applicant, organisationId: foreign.org, email: 'foreign@test.local' })}`;
+    for (const action of ['prepare', 'send-to-director', 'return-annotated']) {
+      for (const cookie of [staff('reception'), staff('assistant_dg'), staff('dn_agent'), applicant]) {
+        const response = await fetch(`${url}/${action}`, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: '{}' });
+        assert.ok([401, 403].includes(response.status), `${action}: ${response.status}`);
+      }
+    }
+    await assert.rejects(dn.prepareFormalDn(taskId, actor), /FORMAL_GATE_DOCUMENT_REQUIRED/);
+    await service.submitDocument(f.request, 'form_dn_air_r2_3_f_e_010', await asset(f.applicant));
+    await tasks.confirmPrintedForSignature(f.task, actor);
+    await tasks.returnSigned(f.task, await asset(), actor);
+    await dn.sendToDirector(taskId, actor);
+    const ownedElsewhere = await asset(foreign.applicant);
+    await service.submitDocument(foreign.request, 'form_dn_air_r2_3_f_e_010', ownedElsewhere);
+    await assert.rejects(dn.returnAnnotated(taskId, ownedElsewhere, actor), /UPLOAD_ASSET_/);
+    assert.equal((await service.getBundleForRequest(f.request, 'staff')).verifiedDnReturn, false);
+  });
+  it('removes the generated DN copy if the DG-return transaction fails at commit', async () => {
+    const f = await fixture();
+    await service.submitDocument(f.request, 'form_dn_air_r2_3_f_e_010', await asset(f.applicant));
+    await tasks.confirmPrintedForSignature(f.task, actor);
+    const returned = await asset();
+    const directory = path.join(root, 'generated', 'dn-annotation-circuit');
+    const names = () => fs.existsSync(directory) ? fs.readdirSync(directory) : [];
+    const before = new Set(names());
+    await pool.query(`CREATE FUNCTION recon4_reject_dn_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.request_id = ${Number(f.request)} THEN RAISE EXCEPTION 'recon4-test deferred commit failure'; END IF; RETURN NEW; END; $$`);
+    await pool.query("CREATE CONSTRAINT TRIGGER recon4_reject_dn_commit AFTER INSERT ON dg_circuit_documents DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.entity_type='formal_request_dn_annotation') EXECUTE FUNCTION recon4_reject_dn_commit()");
+    try {
+      await assert.rejects(tasks.returnSigned(f.task, returned, actor), (error: unknown) => error instanceof Error && error.cause instanceof Error && /recon4-test deferred commit failure/.test(error.cause.message));
+      assert.equal((await one('SELECT status FROM dg_circuit_documents WHERE request_id=$1', [f.request])).status, 'in_signature_circuit');
+      assert.equal(Number((await one("SELECT count(*) n FROM dg_circuit_documents WHERE request_id=$1 AND entity_type='formal_request_dn_annotation'", [f.request])).n), 0);
+      assert.deepEqual(names().filter(name => !before.has(name)), []);
+    } finally {
+      await pool.query('DROP TRIGGER recon4_reject_dn_commit ON dg_circuit_documents');
+      await pool.query('DROP FUNCTION recon4_reject_dn_commit()');
+      for (const name of names().filter(name => !before.has(name))) fs.rmSync(path.join(directory, name), { force: true });
+    }
+  });
+
   it('allows existing DG staff to print only the verified Form010 source and keeps applicant ownership', async () => {
     const f = await fixture();
     const foreign = await fixture();

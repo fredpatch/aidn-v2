@@ -2,7 +2,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import { pgConnectionConfig } from '../../shared/db/connection.js';
-import { seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
+import { seedVerifiedFormalDnReturn, seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
 import type { PreparedAttachment } from '../uploads/upload-attachment.js';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
@@ -49,6 +49,7 @@ describe('FORMAL-V2B2 authoritative attempts', { skip: !process.env.DATABASE_URL
     const request = await one("INSERT INTO requests(reference,organisation_id,applicant_id,request_type,status) VALUES($1,$2,$3,'issuance','in_progress') RETURNING id", [key, org.id, applicant.id]);
     const phase = await one("INSERT INTO phases(request_id,phase_code) VALUES($1,'M4') RETURNING id", [request.id]);
     await seedVerifiedFormalReturn(pool, request.id);
+    await seedVerifiedFormalDnReturn(pool, request.id);
     const schedule = (day = 1) => service.scheduleMeeting({ phaseId: phase.id, meetingType: 'formal', dnAgentId: 1, actorUserId: 1, scheduledAt: new Date(Date.now() + (serial * 30 + day) * 86400000).toISOString(), location: 'L' });
     return { phase: phase.id as number, request: request.id as number, applicant: applicant.id as number, schedule };
   }
