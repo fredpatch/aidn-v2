@@ -6,6 +6,9 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import fs from 'node:fs';
+import path from 'node:path';
+import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import type { PreparedAttachment } from '../uploads/upload-attachment.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -23,6 +26,7 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
   const tag = Date.now().toString(36);
   let n = 0;
   let slotSeq = 0;
+  const physicalFiles: string[] = [];
   const slot = (days: number) => new Date(Date.now() + days * DAY + ++slotSeq * 60_000);
 
   before(async () => {
@@ -47,6 +51,7 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
   after(async () => {
     await pool.end();
     await closeAppPool();
+    for (const file of physicalFiles) fs.rmSync(file, { force: true });
   });
 
   const one = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows[0];
@@ -97,11 +102,16 @@ describe('SESSION1-MEET-2 signed meeting report (real PostgreSQL)', { skip }, ()
   async function asset(owner: { userId: number } | { applicantId: number }): Promise<PreparedAttachment> {
     const userId = 'userId' in owner ? owner.userId : null;
     const applicantId = 'applicantId' in owner ? owner.applicantId : null;
+    const storageKey = `meet2-test/${tag}-${++n}.pdf`;
+    const physicalFile = path.join(UPLOADS_ROOT, storageKey);
+    fs.mkdirSync(path.dirname(physicalFile), { recursive: true });
+    fs.writeFileSync(physicalFile, '%PDF-1.4\n');
+    physicalFiles.push(physicalFile);
     const { id } = await one(
       `INSERT INTO upload_assets (file_url, storage_key, original_name, mime_type, size_bytes,
                                   uploaded_by_user_id, uploaded_by_applicant_id, uploaded_from_app)
        VALUES ('pending', $1, 'cr.pdf', 'application/pdf', 4, $2, $3, $4) RETURNING id`,
-      [`meet2-test/${tag}-${++n}.pdf`, userId, applicantId, userId ? 'admin' : 'portal']
+      [storageKey, userId, applicantId, userId ? 'admin' : 'portal']
     );
     const fileUrl = `/api/files/${id}`;
     await pool.query(`UPDATE upload_assets SET file_url = $1 WHERE id = $2`, [fileUrl, id]);

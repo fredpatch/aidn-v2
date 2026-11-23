@@ -75,12 +75,17 @@ export function canApplicantSubmitLetter(phase: { status: string }, existingLett
   return phase.status === 'open' && existingLetter === null;
 }
 export function expectsFormalLetter(phase: { status: string }, existingLetter: unknown | null): boolean {
-  return canApplicantSubmitLetter(phase, existingLetter);
+  void phase;
+  void existingLetter;
+  return false;
 }
 
-/** An M4 piece still expected from the applicant - the definition the closure
- *  gate (DOCUMENTS_INCOMPLETE) enforces. All 11 slots are mandatory today: any
- *  future optionality rule belongs here only. */
+export const FORMAL_GATE_SLOT = 'form_dn_air_r2_3_f_e_010' as const;
+export function isFormalGateDocument(doc: { slot: string; status: string }): boolean {
+  return doc.slot === FORMAL_GATE_SLOT && doc.status === 'submitted';
+}
+
+/** Checklist follow-up stays independent of the mandatory Form010 core gate. */
 export function isFormalDocumentMissing(doc: { status: string }): boolean {
   return doc.status === 'missing';
 }

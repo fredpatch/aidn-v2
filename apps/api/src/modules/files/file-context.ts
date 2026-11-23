@@ -3,9 +3,10 @@
  *  broken link in the chain makes the file "unresolvable" (SU only). */
 import { and, eq, isNull } from 'drizzle-orm';
 import { fileAddress } from '@aidn/shared';
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { DbExecutor } from '../../shared/db/index.js';
 import * as schema from '../../shared/db/schema.js';
 import type { FileContext } from './file-access.policy.js';
+import { isFormalGateCircuitSourceAsset } from '../formal-request/formal-gate-evidence.js';
 
 export interface AssetForContext {
   id: number;
@@ -27,6 +28,7 @@ type PhaseOwnedType =
 // Final orientation CR follows its meeting -> phase -> request.
 
 export interface FileContextStore {
+  isFormalGateCircuitSource(ownerId: number, assetId: number): Promise<boolean>;
   findRequestApplicant(requestId: number): Promise<number | null>;
   findDgCircuit(dgCircuitDocumentId: number): Promise<{ requestId: number; entityType: string } | null>;
   findPhase(phaseId: number): Promise<{ requestId: number; phaseCode: string } | null>;
@@ -87,7 +89,10 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
     return dossier(store, ownerType, circuit?.requestId ?? null, stage);
   }
   if (PHASE_OWNED.has(ownerType)) {
-    return phaseDossier(store, ownerType, await store.findOwnerPhaseId(ownerType as PhaseOwnedType, ownerId));
+    const context = await phaseDossier(store, ownerType, await store.findOwnerPhaseId(ownerType as PhaseOwnedType, ownerId));
+    if (ownerType === 'formal_request_document' && context.kind === 'dossier' && context.stage === 'M4'
+      && await store.isFormalGateCircuitSource(ownerId, asset.id)) return { ...context, formalGateCircuitSource: true };
+    return context;
   }
   if (ownerType === 'phase_closure_document') {
     const context = await phaseDossier(store, ownerType, ownerId);
@@ -122,7 +127,7 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
   return UNRESOLVABLE;
 }
 
-type Executor = NodePgDatabase<typeof schema>;
+type Executor = DbExecutor;
 
 /** A single evidence chain serves both Portal projection and asset authorization.
  * Missing, stale, unsigned or foreign evidence never produces an applicant link. */
@@ -153,6 +158,7 @@ export async function findSignedPreliminaryClosureDocument(
 export function createDbFileContextStore(executor: Executor): FileContextStore {
   const one = async <T>(rows: Promise<T[]>): Promise<T | null> => (await rows)[0] ?? null;
   return {
+    isFormalGateCircuitSource: (ownerId, assetId) => isFormalGateCircuitSourceAsset(executor, ownerId, assetId),
     findSignedPreliminaryClosure: (phaseId) => findSignedPreliminaryClosureDocument(executor, phaseId),
     async findRequestApplicant(requestId) {
       const row = await one(

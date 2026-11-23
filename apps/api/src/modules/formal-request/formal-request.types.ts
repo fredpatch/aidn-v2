@@ -28,6 +28,11 @@ export interface FormalLetterCircuitView {
 }
 
 export interface FormalPhaseBundle {
+  gateCircuit: FormalLetterCircuitView | null;
+  gateSatisfied: boolean;
+  /** Explicit replacement upload is available for an open historical Form010. */
+  gateNeedsResubmission: boolean;
+  verifiedGateReturn: boolean;
   /** Ambiguous historical attempts require an explicit staff decision. */
   meetingRecoveryRequired?: boolean;
   phase: {
@@ -41,6 +46,6 @@ export interface FormalPhaseBundle {
   letterCircuit: FormalLetterCircuitView | null;
   documents: FormalDocumentView[];
   /** SESSION1-MEET-1 - applicant block or staff negotiation view, by audience. */
-  meeting: BundleMeeting | null;
+  meeting: (BundleMeeting & { canFinalizeReport: boolean }) | null;
   completionRate: number; // 0-11
 }

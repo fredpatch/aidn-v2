@@ -55,7 +55,7 @@ export default function DocumentsChecklistCard({
                   <div className="min-w-0">
                     <p className="text-xs leading-tight text-anac-navy">{doc.label}</p>
                     <p className="mt-1 text-[10px] font-medium text-anac-muted">
-                      {doc.status === 'submitted' ? 'Déposé' : 'Manquant'} - Obligatoire
+                      {doc.status === 'submitted' ? 'Déposé' : 'Manquant'} - {doc.slot === 'form_dn_air_r2_3_f_e_010' ? 'DN-AIR-R2-3-F-E-010 · Obligatoire' : 'Pièce de suivi non bloquante pour la phase formelle'}
                     </p>
                   </div>
                   <span

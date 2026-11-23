@@ -87,6 +87,7 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'meetings POST /:id/confirm': 'guarded',
   'meetings POST /:id/propose-alternate': 'guarded',
   'meetings POST /:id/signed-report': 'guarded',
+  'meetings POST /:id/final-report': 'guarded',
   'meetings POST /:id/recover-formal-authority': 'formal guard and closed dossier DB matrix',
   'courrier-tasks POST /:taskId/confirm-printed-for-signature': 'guarded',
   'courrier-tasks POST /:taskId/return-signed': 'guarded',

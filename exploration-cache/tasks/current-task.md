@@ -1,3 +1,25 @@
+# Current task — FORMAL-RECON-3 workshop corrections
+
+23 November 2026. Baseline51587b6978d09522e25644c2511c8320917cb800.
+Form010 replaces the official letter as the mandatory Formal gate; the letter
+is optional and preserved. Existing sole DG circuit and fixed slots reused.
+Formal held → DN prepared CR → applicant signed return → supervisor/SU final.
+Core closure readiness includes current physical three-chain report evidence.
+Generic signed Phase II closure and M5 opening are preserved.
+
+User explicitly authorized only meetings_final_cr_coherent widening for Formal,
+implemented in0020; all other constraints/model unchanged. Disposable DB replay,
+no development/staging mutation or backfill. Open historical unproven Form010
+requires explicit real-file resubmission through existing upload command; prior
+letters/versions preserved. Closed historical M4 stays closed/read-only.
+
+Verification: API1119/1119, Admin564/564, Portal213/213;1896 passing tests. Workspace typecheck/build, touched ESLint/diff, fresh migration replay and drift check pass. Disposable DB dropped. Report: docs/technical/formal-recon-3.md (21-point delivery).
+Mapping: exploration-cache/06-workflows/FORMAL_RECON_3_WORKSHOP.md.
+Next: review the dedicated local commit and run focused manual browser acceptance.
+No push/amend; stop before FORMAL-V2B3.
+
+## Previous task notes (historical)
+
 # Current task — PRELIM-FIX-FINAL-ACCEPTANCE implemented
 
 2026-11-16 FINAL ACCEPTANCE UPDATE (supersedes conflicting 13 November notes): direct second-DG inbox action reuses the existing command; preliminary CR now follows DN prepared → owner applicant signed → supervisor/SU final, with current physical evidence required for open-M3 readiness. Portal offers signing until finalization and protected final signed M3 closure download only to the owner. Two existing SQL CHECKs widened by0019; no new model or FORMAL changes. See docs/technical/prelim-final-acceptance.md for implementation and verification.

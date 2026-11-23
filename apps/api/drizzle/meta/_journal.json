@@ -141,6 +141,13 @@
       "when": 1794816000000,
       "tag": "0019_preliminary_report_signed_return",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794844800000,
+      "tag": "0020_formal_report_signed_return",
+      "breakpoints": true
     }
   ]
 }

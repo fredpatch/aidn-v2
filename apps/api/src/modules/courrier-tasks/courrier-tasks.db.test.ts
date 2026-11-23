@@ -5,6 +5,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import { seedFormalGateSource } from '../../shared/testing/formal-fixtures.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const skip = DATABASE_URL ? false : 'DATABASE_URL not set (needs a migrated, disposable database)';
@@ -67,6 +68,7 @@ describe('C2c courrier tasks: phase guard and signature delay (real PostgreSQL)'
        VALUES ('formal_request_letter', $1, $2, CASE WHEN $3::int IS NULL THEN NULL ELSE now() - ($3::int * interval '1 day') END)`,
       [request, circuit, sentDaysAgo ?? null]
     );
+    if (m4 !== 'none') await seedFormalGateSource(pool, request);
     return request as number;
   }
 
@@ -134,15 +136,11 @@ describe('C2c courrier tasks: phase guard and signature delay (real PostgreSQL)'
     const circuit = (
       await one(`SELECT id FROM dg_circuit_documents WHERE request_id = $1`, [request])
     ).id;
-    await pool.query(
-      `INSERT INTO document_versions (owner_type, owner_id, file_url, mime_type, is_current)
-       VALUES ('dg_circuit_document', $1, '/api/files/c2d.pdf', 'application/pdf', true)`,
-      [circuit]
-    );
+    const document = await one("SELECT file_url FROM document_versions WHERE owner_type='dg_circuit_document' AND owner_id=$1 AND is_current", [circuit]);
     const { task } = await taskOf(request);
     assert.match(task.requestReference, /^DEM-C2C-/);
     assert.match(task.organisationName, /^OMA C2c /);
     assert.equal(task.applicantName, 'P');
-    assert.equal(task.fileUrl, '/api/files/c2d.pdf');
+    assert.equal(task.fileUrl, document.file_url);
   });
 });

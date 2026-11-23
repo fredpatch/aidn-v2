@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   attachMeetingReport,
+  finalizeFormalMeetingReport,
   markMeetingStatus,
   rescheduleMeeting,
   scheduleFormalMeeting,
@@ -69,11 +70,23 @@ export function useFormalMeetingActions(
     },
   });
 
+  const finalReportMutation = useMutation({
+    mutationFn: async ({ meetingId, file }: { meetingId: number; file: File }) => {
+      const uploaded = await uploadFile(file);
+      await finalizeFormalMeetingReport(meetingId, uploaded.uploadAssetId);
+    },
+    onSuccess: async () => {
+      await invalidate();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.phaseClosure.all });
+    },
+    onError: (err) => setActionError(apiErrorMessage(err, 'Impossible de finaliser le compte rendu.')),
+  });
+
   const busy =
     scheduleMutation.isPending ||
     rescheduleMutation.isPending ||
     markStatusMutation.isPending ||
-    sendReportMutation.isPending;
+    sendReportMutation.isPending || finalReportMutation.isPending;
 
   async function schedule(params: {
     phaseId: number;
@@ -128,5 +141,11 @@ export function useFormalMeetingActions(
     }
   }
 
-  return { busy, schedule, reschedule, markStatus, sendReport };
+  async function finalizeReport(meetingId: number, file: File): Promise<boolean> {
+    setActionError(null);
+    try { await finalReportMutation.mutateAsync({ meetingId, file }); return true; }
+    catch { return false; }
+  }
+
+  return { busy, schedule, reschedule, markStatus, sendReport, finalizeReport };
 }

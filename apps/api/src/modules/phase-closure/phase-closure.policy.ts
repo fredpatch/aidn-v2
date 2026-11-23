@@ -1,7 +1,8 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { type PhaseClosureReadiness } from '@aidn/shared';
 import type { DbExecutor } from '../../shared/db/index.js';
-import { hasVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
+import { hasFormalGateDocument, hasVerifiedFormalGateReturn } from '../formal-request/formal-gate-evidence.js';
+import { hasVerifiedFormalMeetingReports } from '../meetings/formal-meeting-report.evidence.js';
 import { loadAuthoritativeFormalMeeting } from '../formal-request/formal-meeting-policy.js';
 import {loadPreliminaryArtifacts,preliminaryReadinessBlocker,type PreliminaryArtifacts} from '../preliminary-workflow/preliminary-workflow.facts.js';
 import {
@@ -57,7 +58,9 @@ function preliminaryBlocker(facts: ClosureFacts): string | null {
 
 /** Core M4 facts, shared by commands and read projections. */
 export interface FormalCoreReadinessFacts {
+  gateSatisfied?: boolean;
   verifiedFormalReturn: boolean;
+  verifiedFinalReport?: boolean;
   authoritativeMeeting: { status: string } | null;
   meetingBlockerCode?: string | null;
   closureInProgress?: boolean;
@@ -66,10 +69,12 @@ export interface FormalCoreReadinessFacts {
 /** Artifact authority shared by closure commands and B3 projections. Supporting
  * slots deliberately do not participate in this policy. */
 export function formalCoreReadiness(facts: FormalCoreReadinessFacts): PhaseClosureReadiness {
-  const code = !facts.verifiedFormalReturn ? 'FORMAL_RETURN_EVIDENCE_REQUIRED'
+  const code = !facts.gateSatisfied ? 'FORMAL_GATE_DOCUMENT_REQUIRED'
+    : !facts.verifiedFormalReturn ? 'FORMAL_RETURN_EVIDENCE_REQUIRED'
     : facts.meetingBlockerCode ? facts.meetingBlockerCode
     : !facts.authoritativeMeeting ? 'FORMAL_MEETING_REQUIRED'
     : facts.authoritativeMeeting.status !== 'held' ? 'FORMAL_MEETING_NOT_HELD'
+    : !facts.verifiedFinalReport ? 'FORMAL_FINAL_REPORT_REQUIRED'
     : facts.closureInProgress ? 'FORMAL_CLOSURE_IN_PROGRESS'
     : null;
   return { ready: code === null, blockerCode: code, blockerMessage: code ? READINESS_BLOCKER_MESSAGES[code] : null };
@@ -109,7 +114,9 @@ export function closureBlocker(phaseCode: string, facts: ClosureFacts): string |
 /** WORKFLOW-FOUNDATION-1B - the French wording of every readiness refusal,
  *  one place for the error responses and the read model's blocker. */
 export const READINESS_BLOCKER_MESSAGES: Record<string, string> = {
-  FORMAL_RETURN_EVIDENCE_REQUIRED: 'Le retour signé du courrier de demande formelle doit être enregistré avec son document.',
+  FORMAL_GATE_DOCUMENT_REQUIRED: 'Le formulaire DN-AIR-R2-3-F-E-010 obligatoire doit être déposé avec son document courant.',
+  FORMAL_RETURN_EVIDENCE_REQUIRED: 'Le retour signé du formulaire DN-AIR-R2-3-F-E-010 doit être enregistré avec son document.',
+  FORMAL_FINAL_REPORT_REQUIRED: 'Le CR final de la réunion formelle est requis après le retour signé du postulant.',
   FORMAL_MEETING_REQUIRED: 'Une réunion formelle faisant autorité est requise.',
   FORMAL_MEETING_NOT_HELD: 'La réunion formelle doit avoir été tenue.',
   FORMAL_MEETING_RECOVERY_REQUIRED: 'Les tentatives de réunion formelle nécessitent une sélection explicite de la réunion faisant autorité.',
@@ -178,7 +185,13 @@ export async function loadClosureFacts(executor: DbExecutor, phase: ClosurePhase
     const authority = await loadAuthoritativeFormalMeeting(executor, phase.id);
     return {
       ...NO_FACTS,
-      formal: { verifiedFormalReturn: await hasVerifiedFormalReturn(executor, phase.requestId), authoritativeMeeting: authority.meeting, meetingBlockerCode: authority.blockerCode },
+      formal: {
+        gateSatisfied: await hasFormalGateDocument(executor, phase.requestId),
+        verifiedFormalReturn: await hasVerifiedFormalGateReturn(executor, phase.requestId),
+        authoritativeMeeting: authority.meeting,
+        meetingBlockerCode: authority.blockerCode,
+        verifiedFinalReport: authority.meeting ? await hasVerifiedFormalMeetingReports(executor, authority.meeting) : false,
+      },
       meetings: await phaseMeetings(executor, phase.id),
       letterCircuitStatus: await circuitStatus(executor, phase.requestId, 'formal_request_letter'),
       formalDocuments: await executor

@@ -57,5 +57,9 @@ export async function attachMeetingReport(meetingId: number, uploadAssetId: numb
   await api.post(`/meetings/${meetingId}/report`, { uploadAssetId });
 }
 
+export async function finalizeFormalMeetingReport(meetingId: number, uploadAssetId: number): Promise<void> {
+  await api.post(`/meetings/${meetingId}/final-report`, { uploadAssetId });
+}
+
 // STORAGE-0B - one shared upload helper (returns uploadAssetId).
 export { uploadFile } from '../uploads';

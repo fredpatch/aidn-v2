@@ -56,8 +56,8 @@ describe('M3 declaration', () => {
 });
 
 describe('M4 letter and pieces', () => {
-  it('letter: M4 open and no letter circuit yet', () => {
-    assert.equal(expectsFormalLetter({ status: 'open' }, null), true);
+  it('the optional letter never generates a required applicant action', () => {
+    assert.equal(expectsFormalLetter({ status: 'open' }, null), false);
     assert.equal(expectsFormalLetter({ status: 'open' }, { status: 'submitted' }), false);
     assert.equal(expectsFormalLetter({ status: 'closed' }, null), false);
     for (const status of PHASE_STATUSES) {

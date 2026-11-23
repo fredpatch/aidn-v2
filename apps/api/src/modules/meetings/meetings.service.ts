@@ -2,7 +2,6 @@ import { eq, ne, and, or, gte, inArray, lt, notInArray, type SQL } from 'drizzle
 import { db } from '../../shared/db/index.js';
 import {
   applicants,
-  dgCircuitDocuments,
   meetings,
   organisations,
   phases,
@@ -14,7 +13,7 @@ import {
 } from '../../shared/db/schema.js';
 import { lockOpenPreliminary } from '../dossier-teams/team-validation.js';
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
-import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
+import { assertVerifiedFormalGateReturn } from '../formal-request/formal-gate-evidence.js';
 import { loadAuthoritativeFormalMeeting, recordFormalMeetingAuthority } from '../formal-request/formal-meeting-policy.js';
 import { logAudit } from '../auth/auth.service.js';
 import { logoDataUri, renderHtmlToPdf } from '../../shared/pdf/html-pdf.js';
@@ -158,7 +157,7 @@ interface CockpitRow {
 function toCockpitItem(row: CockpitRow, negotiation: MeetingNegotiationView): MeetingCockpitItem {
   // K7c - a closed dossier's meetings stay listed for history, without action.
   const flags = dossierFlags(row.request.status);
-  const readOnly = flags.dossierClosed || (row.phase.phaseCode === 'M3' && row.phase.status !== 'open');
+  const readOnly = flags.dossierClosed || (['M3', 'M4'].includes(row.phase.phaseCode) && row.phase.status !== 'open');
   return {
     id: row.meeting.id,
     phaseId: row.phase.id,
@@ -214,7 +213,7 @@ async function cockpitRows(conditions: SQL[]): Promise<CockpitRow[]> {
 }
 
 async function toCockpitItems(rows: CockpitRow[]): Promise<MeetingCockpitItem[]> {
-  const closedById = new Map(rows.map((row) => [row.meeting.id, isDossierClosed(row.request.status) || (row.phase.phaseCode === 'M3' && row.phase.status !== 'open')]));
+  const closedById = new Map(rows.map((row) => [row.meeting.id, isDossierClosed(row.request.status) || (['M3', 'M4'].includes(row.phase.phaseCode) && row.phase.status !== 'open')]));
   const views = await negotiationViewsFor(
     rows.map((row) => row.meeting),
     (meeting) => closedById.get(meeting.id) ?? true
@@ -361,7 +360,7 @@ export async function listApplicantMeetings(applicantId: number): Promise<Applic
     .where(eq(requests.applicantId, applicantId))
     .orderBy(meetings.scheduledAt);
 
-  const closedById = new Map(rows.map(({ meeting, phase, request }) => [meeting.id, isDossierClosed(request.status) || (phase.phaseCode === 'M3' && phase.status !== 'open')]));
+  const closedById = new Map(rows.map(({ meeting, phase, request }) => [meeting.id, isDossierClosed(request.status) || (['M3', 'M4'].includes(phase.phaseCode) && phase.status !== 'open')]));
   const blocks = await applicantBlocksFor(
     rows.map(({ meeting }) => meeting),
     (meeting) => closedById.get(meeting.id) ?? true
@@ -419,19 +418,7 @@ export async function scheduleMeeting(
       const authority = await loadAuthoritativeFormalMeeting(tx, phase.id);
       if (authority.blockerCode) throw new Error(authority.blockerCode);
       if (authority.meeting?.status === 'scheduled') throw new Error('FORMAL_MEETING_ACTIVE_EXISTS');
-      const [letterCircuit] = await tx
-        .select()
-        .from(dgCircuitDocuments)
-        .where(
-          and(
-            eq(dgCircuitDocuments.requestId, phase.requestId),
-            eq(dgCircuitDocuments.entityType, 'formal_request_letter')
-          )
-        );
-      if (!letterCircuit || letterCircuit.status !== 'pending_review') {
-        throw new Error('FORMAL_LETTER_RETURN_REQUIRED');
-      }
-      await assertVerifiedFormalReturn(tx, phase.requestId);
+      await assertVerifiedFormalGateReturn(tx, phase.requestId);
     }
 
     const softOverlapWarning = await hasSameDayMeeting(tx, params.dnAgentId, scheduledAt);
@@ -536,7 +523,7 @@ export async function getMeeting(
 ): Promise<StaffMeetingView | ApplicantMeetingView> {
   const { meeting, phase, request } = await getMeetingForAuthorizedActor(meetingId, actor);
   const view = toMeetingView(meeting);
-  const closed = () => isDossierClosed(request?.status ?? 'cancelled') || (phase?.phaseCode === 'M3' && phase.status !== 'open');
+  const closed = () => isDossierClosed(request?.status ?? 'cancelled') || (!!phase && ['M3', 'M4'].includes(phase.phaseCode) && phase.status !== 'open');
   if (actor.applicant) {
     const blocks = await applicantBlocksFor([meeting], closed);
     return toApplicantMeetingView(view, blocks.get(meeting.id)!, canApplicantSubmitSignedReport(meeting, closed()));

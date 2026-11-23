@@ -38,8 +38,8 @@ export default function FormalPhasePage() {
   if (loading) return <p className="p-6 text-anac-muted">Chargement...</p>;
   if (error) return <p className="p-6 text-anac-danger">{error}</p>;
 
-  const letterReturned = bundle?.letterCircuit?.status === 'pending_review';
-  const blockReason = closureBlockReason(bundle);
+  const verifiedGateReturn = !!bundle?.verifiedGateReturn;
+  const blockReason = closure.state ? closure.state.readiness?.blockerMessage ?? null : closureBlockReason(bundle);
   const checklist = bundle ? buildChecklist(bundle) : [];
   const closureAction = closureNextAction(closure.state);
   const nextAction = closureAction ?? formalNextAction(bundle);
@@ -52,9 +52,9 @@ export default function FormalPhasePage() {
     { label: 'Documents soumis', value: `${bundle?.completionRate ?? 0}/11` },
     {
       label: 'Circuit signature',
-      value: letterReturned ? 'Retour signé' : 'En attente',
-      tone: letterReturned ? 'success' : 'warning',
-      closedValue: letterReturned ? undefined : 'Non retourné',
+      value: verifiedGateReturn ? 'Retour du formulaire 010 vérifié' : 'En attente du formulaire 010',
+      tone: verifiedGateReturn ? 'success' : 'warning',
+      closedValue: verifiedGateReturn ? undefined : 'Non retourné',
     },
     {
       label: 'Réunion formelle',
@@ -108,6 +108,7 @@ export default function FormalPhasePage() {
         ) : (
           <>
             <FormalLetterCard circuit={bundle.letterCircuit} />
+            <FormalLetterCard circuit={bundle.gateCircuit ?? null} mandatoryForm />
 
             <DocumentsChecklistCard
               documents={bundle.documents}
@@ -120,8 +121,9 @@ export default function FormalPhasePage() {
               meeting={bundle.meeting}
               dnAgentId={user?.id ?? 0}
               requestId={requestId}
-              letterReturned={letterReturned}
+              verifiedGateReturn={verifiedGateReturn}
               canManage={canManageFormal && bundle.phase.status === 'open'}
+              canFinalize={user?.roles.some((role) => ['dn_supervisor', 'SU'].includes(role)) ?? false}
               setActionError={setActionError}
             />
 

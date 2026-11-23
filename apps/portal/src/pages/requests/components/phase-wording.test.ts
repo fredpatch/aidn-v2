@@ -79,6 +79,8 @@ function m4(
 ): FormalBundle {
   return {
     phase: { id: 4, status: over.phase ?? 'open' },
+    gateSatisfied: over.letter !== null,
+    verifiedGateReturn: over.letter === undefined || over.letter === 'pending_review',
     letterCircuit:
       over.letter === null
         ? null
@@ -289,18 +291,18 @@ describe('passive phase builders (SESSION1-UX-1)', () => {
 
   it('M4 passive states', () => {
     expect(buildFormalPresentation(m4({ letter: null }))).toMatchObject({
-      title: 'Lettre officielle',
-      description: "La lettre officielle de demande d'agrément OMA n'a pas encore été déposée.",
+      title: 'Formulaire obligatoire',
+      description: 'Le formulaire DN-AIR-R2-3-F-E-010 doit être déposé pour poursuivre la demande formelle.',
       tone: 'info',
     });
     expect(buildFormalPresentation(m4({ letter: 'submitted', completionRate: 3 }))).toMatchObject({
-      title: 'Lettre transmise',
+      title: 'Formulaire transmis',
       description:
-        "Votre lettre a bien été transmise et suivra le circuit de signature de l'ANAC. La réunion formelle sera planifiée après le retour signé.",
+        'Votre formulaire suit le circuit de signature de l’ANAC. La réunion sera planifiée après son retour signé.',
     });
     expect(buildFormalPresentation(m4({ completionRate: 7 }))).toMatchObject({
-      title: 'Pièces du dossier formel',
-      description: '7/11 pièces déposées.',
+      title: 'Réunion formelle',
+      description: 'La DN vous proposera une date de réunion formelle.',
     });
     expect(
       buildFormalPresentation(m4({ meeting: meeting({ confirmation: 'awaiting_applicant' }) }))
@@ -309,9 +311,9 @@ describe('passive phase builders (SESSION1-UX-1)', () => {
       description: 'La DN vous a proposé un rendez-vous pour la réunion formelle.',
     });
     expect(buildFormalPresentation(m4())).toMatchObject({
-      title: 'Pièces déposées',
+      title: 'Réunion formelle',
       description:
-        'Votre dossier formel est complet. La DN vous proposera une date de réunion formelle.',
+        'La DN vous proposera une date de réunion formelle.',
     });
   });
 

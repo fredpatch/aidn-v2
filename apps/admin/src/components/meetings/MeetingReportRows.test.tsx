@@ -12,6 +12,23 @@ const rows = (report: MeetingReportFiles, extra: Partial<Parameters<typeof Meeti
   renderWithProviders(<MeetingReportRows title="Réunion préliminaire" report={report} canUpload {...extra} />);
 
 describe('<MeetingReportRows>', () => {
+  it('required Formal reports expose a final upload after signed return and retain the final file', async () => {
+    const onFinalize = vi.fn().mockResolvedValue(true);
+    rows(received, { required: true, canFinalize: true, onFinalize });
+    expect(screen.queryByText(/Facultatif/)).not.toBeInTheDocument();
+    const finalFile = new File(['%PDF'], 'final.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('Fichier du compte rendu final'), { target: { files: [finalFile] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Déposer le compte rendu final' }));
+    await waitFor(() => expect(onFinalize).toHaveBeenCalledWith(finalFile));
+  });
+
+  it('final Formal evidence stays readable on closed phases without mutation controls', () => {
+    rows({ ...received, finalCrDocumentUrl: '/api/files/103', finalCrUploadedAt: '2026-10-13' }, { required: true, canUpload: false });
+    const final = screen.getByRole('region', { name: 'Compte rendu final' });
+    expect(within(final).getByRole('button', { name: 'Consulter' })).toBeInTheDocument();
+    expect(within(final).getByRole('button', { name: 'Télécharger' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Fichier du compte rendu final')).not.toBeInTheDocument();
+  });
   it('no DN CR: « Non déposé », deposit form, no signed row', () => {
     rows(none);
     expect(screen.getByText('Facultatif : la phase peut être clôturée sans compte rendu.')).toBeInTheDocument();

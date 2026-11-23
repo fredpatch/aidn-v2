@@ -3,6 +3,7 @@ import { z } from 'zod';
 import * as meetingsService from './meetings.service.js';
 import * as negotiationService from './meeting-negotiation.service.js';
 import * as signedReportService from './meeting-signed-report.service.js';
+import { finalizeFormalReport } from './formal-meeting-report.service.js';
 import { handleMeetingsError } from '../../shared/utils/error.js';
 import {
   actorFromRequest,
@@ -259,6 +260,19 @@ export async function submitSignedReport(req: Request, res: Response): Promise<v
       attachment
     );
     res.json(await meetingsService.getMeeting(meetingId, { applicant }));
+  } catch (error) {
+    handleMeetingsError(res, error);
+  }
+}
+
+export async function finalizeReport(req: Request, res: Response): Promise<void> {
+  try {
+    const body = parseBody(signedReportBody, req, res, 'Seul le fichier téléversé (uploadAssetId) est attendu.');
+    if (!body) return;
+    const meetingId = Number(req.params.id);
+    const attachment = await prepareUploadAttachment(parseUploadAssetId(body.uploadAssetId), actorFromRequest(req));
+    await finalizeFormalReport(meetingId, req.user!.userId, attachment);
+    res.json(await meetingsService.getMeeting(meetingId, { user: req.user }));
   } catch (error) {
     handleMeetingsError(res, error);
   }

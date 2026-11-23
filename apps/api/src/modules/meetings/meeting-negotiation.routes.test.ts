@@ -44,7 +44,11 @@ describe('meetings write routes', () => {
   it('keeps every other write route DN-only with the same three roles', () => {
     for (const route of writeRoutes.filter((r) => !APPLICANT_WRITES.includes(r.route))) {
       assert.match(route.guards, /\bauthenticate\b/, route.route);
-      assert.match(route.guards, DN_GUARD, `${route.route} must require exactly dn_agent, dn_supervisor, SU`);
+      if (route.route === 'POST /:id/final-report') {
+        assert.match(route.guards, /requireRole\(\s*'dn_supervisor',\s*'SU'\s*\)/, 'finalization retains supervisor authority');
+      } else {
+        assert.match(route.guards, DN_GUARD, `${route.route} must require exactly dn_agent, dn_supervisor, SU`);
+      }
     }
   });
 });

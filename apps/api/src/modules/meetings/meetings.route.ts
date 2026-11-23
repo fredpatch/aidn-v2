@@ -65,6 +65,7 @@ router.post('/:id/confirm', authenticateApplicant, meetingsController.confirm);
 router.post('/:id/propose-alternate', authenticateApplicant, meetingsController.proposeAlternate);
 // SESSION1-MEET-2 - signed return of the DN compte-rendu.
 router.post('/:id/signed-report', authenticateApplicant, meetingsController.submitSignedReport);
+router.post('/:id/final-report', authenticate, requireRole('dn_supervisor', 'SU'), meetingsController.finalizeReport);
 
 router.get(
   '/',

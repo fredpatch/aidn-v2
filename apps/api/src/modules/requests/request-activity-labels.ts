@@ -15,6 +15,8 @@ export interface RequestActivityPresentation {
 /** D3a - French titles and tones of the dossier events, all phases (audit
  *  actions linked to a request, modules/auth/audit-request.ts). The source of truth. */
 export const ACTIVITY_LABELS: Record<string, RequestActivityPresentation> = {
+  FORMAL_GATE_SUBMITTED: { title: 'Formulaire 010 transmis au circuit DG', tone: 'info' },
+  FORMAL_REPORT_FINALIZED: { title: 'CR final de la réunion formelle enregistré', tone: 'info' },
   ORIENTATION_REPORT_FINALIZED:{title:'CR final d’orientation enregistré',tone:'info'},
   PRE_EVALUATION_DN_CIRCUIT_CREATED:{title:'Pré-évaluation transmise pour annotation Directeur DN',tone:'info'},
   PRE_EVALUATION_DN_RETURNED:{title:'Pré-évaluation annotée par le Directeur DN reçue',tone:'info'},

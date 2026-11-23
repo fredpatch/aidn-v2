@@ -56,8 +56,8 @@ export async function seedPreliminaryPostDgArtifacts(
 }
 
 /** Real evidence for downstream closure tests: three separate files and owner
- * chains, all tied to the actual held preliminary meeting. */
-export async function seedPreliminaryFinalReport(pool: pg.Pool, meetingId: number, actor: number) {
+ * chains, all tied to the actual held meeting. */
+export async function seedMeetingFinalReport(pool: pg.Pool, meetingId: number, actor: number) {
   const { mkdir, writeFile } = await import('node:fs/promises');
   const path = await import('node:path');
   const { randomUUID } = await import('node:crypto');
@@ -65,7 +65,7 @@ export async function seedPreliminaryFinalReport(pool: pg.Pool, meetingId: numbe
   const {
     rows: [context],
   } = await pool.query(
-    'SELECT r.reference FROM meetings m JOIN phases p ON p.id=m.phase_id JOIN requests r ON r.id=p.request_id WHERE m.id=$1',
+    'SELECT r.reference, p.phase_code FROM meetings m JOIN phases p ON p.id=m.phase_id JOIN requests r ON r.id=p.request_id WHERE m.id=$1',
     [meetingId]
   );
   const urls: string[] = [];
@@ -74,7 +74,7 @@ export async function seedPreliminaryFinalReport(pool: pg.Pool, meetingId: numbe
     const storageKey =
       'dossiers/' +
       context.reference +
-      '/M3-phase-preliminaire/test-evidence/' +
+      (context.phase_code === 'M4' ? '/M4-demande-formelle/test-evidence/' : '/M3-phase-preliminaire/test-evidence/') +
       randomUUID() +
       '.pdf';
     await mkdir(path.dirname(path.join(UPLOADS_ROOT, storageKey)), { recursive: true });
@@ -100,3 +100,5 @@ export async function seedPreliminaryFinalReport(pool: pg.Pool, meetingId: numbe
   );
   return assetIds;
 }
+
+export const seedPreliminaryFinalReport = seedMeetingFinalReport;

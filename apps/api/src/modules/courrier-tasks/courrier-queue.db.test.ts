@@ -5,6 +5,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import { OPERATIONAL_OWNERS } from '@aidn/shared';
+import { seedFormalGateSource } from '../../shared/testing/formal-fixtures.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const skip = DATABASE_URL ? false : 'DATABASE_URL not set (needs a migrated, disposable database)';
@@ -90,6 +91,7 @@ describe('SESSION1-COCKPIT-1 courrier queue (real PostgreSQL)', { skip }, () => 
          CASE WHEN $6::text = 'pending_review' THEN now() END)`,
       [entityType, request, status, opts.depositedAt ?? null, opts.signatureSentAt ?? null, status]
     );
+    if (entityType === 'formal_request_letter') await seedFormalGateSource(pool, request);
     return { request: request as number };
   }
 
@@ -164,12 +166,12 @@ describe('SESSION1-COCKPIT-1 courrier queue (real PostgreSQL)', { skip }, () => 
 
   // WORKFLOW-FOUNDATION-1B - 7: the closure courriers (phase and current
   // document joined) are one more query, whatever their number.
-  it('issues exactly 7 queries whatever the number of courriers', async () => {
+  it('issues exactly 9 queries including batched physical Form010 proof whatever the number of courriers', async () => {
     await circuit('formal_request_letter', 'submitted');
     const first = await countQueries(() => service.listCourrierTasks({}));
     for (let i = 0; i < 3; i += 1) await circuit('pre_evaluation', 'submitted');
     const second = await countQueries(() => service.listCourrierTasks({}));
-    assert.equal(first.count, 7);
-    assert.equal(second.count, 7);
+    assert.equal(first.count, 9);
+    assert.equal(second.count, 9);
   });
 });

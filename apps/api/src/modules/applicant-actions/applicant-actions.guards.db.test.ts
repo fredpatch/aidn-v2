@@ -1,4 +1,4 @@
-import { seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
+import { seedMeetingFinalReport, seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
 /** SESSION1-UX-1 - characterization of the applicant write guards against a
  *  real PostgreSQL (skipped without DATABASE_URL; needs a migrated, disposable
  *  database). Pins the error codes and their order so the services can reuse
@@ -157,7 +157,7 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
     const d = await dossier();
     await slots(d.phase.M4);
     const slot = formal.ALL_SLOTS[0];
-    const first = await asset(d.applicant);
+    const first = await asset(d.applicant, true);
     await formal.submitDocument(d.request, slot, first);
     assert.equal((await slotStatus(d.phase.M4, slot)).status, 'submitted');
 
@@ -196,11 +196,14 @@ describe('SESSION1-UX-1 applicant write guards (real PostgreSQL)', { skip }, () 
        VALUES ('formal_request_letter', $1, 'pending_review', now())`,
       [d.request]
     );
-    await pool.query(
+    const held = await one(
       `INSERT INTO meetings (phase_id, meeting_type, dn_agent_id, scheduled_at, status, confirmation_status, confirmed_at)
-       VALUES ($1, 'formal', $2, $3, 'held', 'confirmed', now())`,
+       VALUES ($1, 'formal', $2, $3, 'held', 'confirmed', now()) RETURNING id`,
       [d.phase.M4, agent, new Date(Date.now() - 86_400_000)]
     );
+    const reportAssets = await seedMeetingFinalReport(pool, held.id, agent);
+    const reportFiles = await pool.query('SELECT storage_key FROM upload_assets WHERE id=ANY($1::int[])', [reportAssets]);
+    createdFiles.push(...reportFiles.rows.map(row => path.join(uploadsRoot, row.storage_key)));
     for (const slot of formal.ALL_SLOTS.slice(0, 10)) {
       await formal.submitDocument(d.request, slot, await asset(d.applicant));
     }

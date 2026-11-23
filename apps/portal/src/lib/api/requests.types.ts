@@ -61,6 +61,10 @@ export interface FormalDoc {
 }
 
 export interface FormalBundle {
+  gateCircuit?: { id: number; status: string; fileUrl: string | null } | null;
+  gateSatisfied?: boolean;
+  verifiedGateReturn?: boolean;
+  gateNeedsResubmission?: boolean;
   /** WORKFLOW-FOUNDATION-1B - closure courrier in progress (neutral wording only). */
   phase: { id: number; status: string; closureInProgress?: boolean } | null;
   letterCircuit: { id: number; status: string; fileUrl: string | null } | null;

@@ -26,6 +26,14 @@ function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
 }
 
 describe('resolveStorageContext', () => {
+  it('places Formal final reports under their own M4 phase while retaining historical M3 paths', async () => {
+    assert.deepEqual(await resolveStorageContext('orientation_report_final', 7, deps({ meetingReport: async () => ({ reference: 'DEM-FORMAL', phaseCode: 'M4' }) })), {
+      requestReference: 'DEM-FORMAL', phaseFolder: PHASE_FOLDERS.M4, categorySlug: 'meeting-final-reports',
+    });
+    assert.deepEqual(await resolveStorageContext('orientation_report_final', 8, deps({ meetingReport: async () => ({ reference: 'DEM-PRELIM', phaseCode: 'M3' }) })), {
+      requestReference: 'DEM-PRELIM', phaseFolder: PHASE_FOLDERS.M3, categorySlug: 'orientation-final-reports',
+    });
+  });
   it('places the official legal Decision under M3 legal-decisions', async () => {
     assert.deepEqual(await resolveStorageContext('legal_decision', 1, deps({ legalDecision: async () => ({ reference: 'DEM-LEGAL' }) })), { requestReference: 'DEM-LEGAL', phaseFolder: PHASE_FOLDERS.M3, categorySlug: 'legal-decisions' });
   });

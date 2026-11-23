@@ -70,6 +70,16 @@ const ASSISTANT_DN = { kind: 'staff', label: 'Assistante DN', roles: ['assistant
 const FINANCE = { kind: 'staff', label: 'Finance', roles: ['s5_agent', 'SU'] };
 const APPLICANT = { kind: 'applicant', label: 'Postulant' };
 
+it('requires actual Form 010 before an old optional-letter DG circuit', () => {
+  const state = resolveCockpitNextAction(facts({
+    phases: phases({ M3: 'closed', M4: 'open' }),
+    formalGateMissing: true,
+    openPhaseCircuitStatus: 'submitted',
+  }));
+  assert.equal(state.nextActionOwner?.kind, 'applicant');
+  assert.match(state.nextActionDescription, /DN-AIR-R2-3-F-E-010/);
+});
+
 describe('resolveCockpitNextAction - pre-phase branches (§7.4)', () => {
   it('intake submitted → Impression et mise en circuit DG, action_required, owner Réception with route roles', () => {
     const r = resolveCockpitNextAction(facts({ status: 'submitted', circuitStatus: 'submitted', phases: [] }));

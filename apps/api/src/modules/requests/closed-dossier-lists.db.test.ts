@@ -6,6 +6,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import { seedFormalGateSource } from '../../shared/testing/formal-fixtures.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const skip = DATABASE_URL ? false : 'DATABASE_URL not set (needs a migrated, disposable database)';
@@ -60,6 +61,7 @@ describe('K7c closed dossier in the staff work lists (real PostgreSQL)', { skip 
     )).id;
     await pool.query(`INSERT INTO meetings (phase_id, meeting_type, dn_agent_id, scheduled_at, status, confirmation_status) VALUES ($1, 'site_visit', $2, now() + interval '1 hour', 'scheduled', 'not_required')`, [phase.M6, user]);
     await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('formal_request_letter', $1, 'submitted')`, [request]);
+    await seedFormalGateSource(pool, request, user);
     return { user, request, meeting };
   }
 

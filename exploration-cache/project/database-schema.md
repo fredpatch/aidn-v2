@@ -1,3 +1,5 @@
+2026-11-23 FORMAL-RECON-3 update: Form010 is the mandatory M4 gate; the official letter is optional. Formal CR now requires DN prepared → owner applicant signed → supervisor/SU final before closure readiness. Generic Phase II signed closure and M5 transition remain. Historical open Form010 without provenance needs explicit real-file resubmission; closed history unchanged. Migration0020 changes one CHECK only. See [workshop mapping](../06-workflows/FORMAL_RECON_3_WORKSHOP.md) and docs/technical/formal-recon-3.md. This supersedes earlier conflicting M4 descriptions.
+
 # 🗄️ AIDN v2 - Database Schema
 
 20 tables, all in `apps/api/src/shared/db/schema.ts`. Generated/applied via

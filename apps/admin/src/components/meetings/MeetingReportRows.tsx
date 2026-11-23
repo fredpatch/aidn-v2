@@ -4,16 +4,19 @@ import DocumentPreviewLink from '../documents/DocumentPreviewLink';
 import FileLink from '../files/FileLink';
 import { Button } from '../ui/button';
 
-/** SESSION1-MEET-2 - the two compte-rendu files of a held M3/M4 meeting, in
+/** SESSION1-MEET-2 - the compte-rendu files of a held M3/M4 meeting, in
  *  two separate rows: the DN original (upload / replace until the applicant
  *  returns a signed copy) and the applicant's signed return (read only - no
- *  validation step exists). */
+ *  validation step exists). Formal meetings additionally require a distinct
+ *  final report after the signed return. */
 
 export interface MeetingReportFiles {
   crDocumentUrl: string | null;
   crUploadedAt: string | null;
   signedCrDocumentUrl: string | null;
   signedCrUploadedAt: string | null;
+  finalCrDocumentUrl?: string | null;
+  finalCrUploadedAt?: string | null;
 }
 
 interface MeetingReportRowsProps {
@@ -25,6 +28,9 @@ interface MeetingReportRowsProps {
   busy?: boolean;
   /** Resolves false (or rejects) when the caller already reported an error. */
   onUpload?: (file: File) => Promise<unknown>;
+  required?: boolean;
+  canFinalize?: boolean;
+  onFinalize?: (file: File) => Promise<unknown>;
 }
 
 const FROZEN =
@@ -48,10 +54,12 @@ function Badge({ tone, children }: { tone: 'muted' | 'info' | 'success'; childre
   return <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${tones[tone]}`}>{children}</span>;
 }
 
-export function MeetingReportRows({ title, report, canUpload, busy = false, onUpload }: MeetingReportRowsProps) {
+export function MeetingReportRows({ title, report, canUpload, busy = false, onUpload, required = false, canFinalize = false, onFinalize }: MeetingReportRowsProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
+  const [finalFile, setFinalFile] = useState<File | null>(null);
+  const finalInputRef = useRef<HTMLInputElement>(null);
   const { crDocumentUrl, signedCrDocumentUrl } = report;
 
   async function submit() {
@@ -70,12 +78,25 @@ export function MeetingReportRows({ title, report, canUpload, busy = false, onUp
     }
   }
 
+  async function finalize() {
+    if (!finalFile || !onFinalize) return;
+    setSending(true);
+    try {
+      if (await onFinalize(finalFile) !== false) {
+        setFinalFile(null);
+        if (finalInputRef.current) finalInputRef.current.value = '';
+      }
+    } catch {
+      // The caller displays the API error.
+    } finally { setSending(false); }
+  }
+
   return (
     <div className="space-y-2 pt-1">
       <section aria-label="Compte rendu DN" className="rounded-lg border border-anac-border p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-medium text-anac-navy">
-            <FileText size={14} aria-hidden="true" /> Compte rendu DN
+            <FileText size={14} aria-hidden="true" /> {required ? 'Compte rendu préparé par la DN' : 'Compte rendu DN'}
           </p>
           <Badge tone={crDocumentUrl ? 'info' : 'muted'}>{crDocumentUrl ? 'Disponible' : 'Non déposé'}</Badge>
         </div>
@@ -104,7 +125,7 @@ export function MeetingReportRows({ title, report, canUpload, busy = false, onUp
             </Button>
           </div>
         )}
-        {canUpload && (
+        {canUpload && !required && (
           <p className="mt-1 text-[11px] text-anac-muted">Facultatif : la phase peut être clôturée sans compte rendu.</p>
         )}
       </section>
@@ -129,6 +150,23 @@ export function MeetingReportRows({ title, report, canUpload, busy = false, onUp
               </FileLink>
             </div>
           )}
+        </section>
+      )}
+      {required && (
+        <section aria-label="Compte rendu final" className="rounded-lg border border-anac-border p-3">
+          <p className="text-sm font-medium text-anac-navy">Compte rendu final</p>
+          {report.finalCrDocumentUrl ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-xs text-anac-muted">Déposé le {frDate(report.finalCrUploadedAt ?? null)}</span>
+              <DocumentPreviewLink title={`Compte rendu final - ${title}`} url={report.finalCrDocumentUrl} label="Consulter" className={LINK} />
+              <FileLink address={report.finalCrDocumentUrl} download className={LINK}>Télécharger</FileLink>
+            </div>
+          ) : canFinalize ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input ref={finalInputRef} type="file" aria-label="Fichier du compte rendu final" className="text-xs" onChange={(event) => setFinalFile(event.target.files?.[0] ?? null)} />
+              <Button size="sm" variant="secondary" onClick={finalize} disabled={!finalFile || busy || sending}>Déposer le compte rendu final</Button>
+            </div>
+          ) : <p className="mt-2 text-xs text-anac-muted">Le compte rendu préparé et le retour signé sont requis avant la finalisation par la DN.</p>}
         </section>
       )}
     </div>

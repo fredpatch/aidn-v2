@@ -33,8 +33,9 @@ interface FormalMeetingCardProps {
   meeting: FormalMeetingView | null;
   dnAgentId: number;
   requestId: string | undefined;
-  letterReturned: boolean;
+  verifiedGateReturn: boolean;
   canManage: boolean;
+  canFinalize?: boolean;
   setActionError: (message: string | null) => void;
 }
 
@@ -43,8 +44,9 @@ export default function FormalMeetingCard({
   meeting,
   dnAgentId,
   requestId,
-  letterReturned,
+  verifiedGateReturn,
   canManage,
+  canFinalize = false,
   setActionError,
 }: FormalMeetingCardProps) {
   // K7b - closed dossier: the meeting and its report stay viewable, no action.
@@ -57,7 +59,7 @@ export default function FormalMeetingCard({
   const [rescheduling, setRescheduling] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
 
-  const { busy, schedule, reschedule, markStatus, sendReport } = useFormalMeetingActions(
+  const { busy, schedule, reschedule, markStatus, sendReport, finalizeReport } = useFormalMeetingActions(
     requestId,
     setActionError
   );
@@ -130,7 +132,7 @@ export default function FormalMeetingCard({
               fallbackTone="bg-anac-info/10 text-anac-info"
             />
             {meeting.status === 'held' && (
-              <MeetingReportRows title="Réunion formelle" report={meeting} canUpload={false} />
+              <MeetingReportRows title="Réunion formelle" report={meeting} canUpload={false} required />
             )}
             <MeetingNegotiationCard
               meeting={meeting}
@@ -144,10 +146,9 @@ export default function FormalMeetingCard({
         ) : (
           <ClosedDossierNote>Aucune réunion planifiée - dossier clos.</ClosedDossierNote>
         )
-      ) : !letterReturned && !meeting ? (
+      ) : !verifiedGateReturn && !meeting ? (
         <p className="text-anac-muted text-sm">
-          La réunion formelle sera planifiable une fois la lettre de demande officielle revenue
-          signée et scannée dans AIDN.
+          La réunion formelle sera planifiable après le retour vérifié du formulaire obligatoire DN-AIR-R2-3-F-E-010 dans le circuit DG.
         </p>
       ) : !meeting ? (
         scheduling ? (
@@ -291,9 +292,12 @@ export default function FormalMeetingCard({
             <MeetingReportRows
               title="Réunion formelle"
               report={meeting}
+              required
               canUpload={canManage}
+              canFinalize={canManage && canFinalize && !!meeting.canFinalizeReport}
               busy={busy}
               onUpload={(file) => sendReport(meeting.id, file)}
+              onFinalize={(file) => finalizeReport(meeting.id, file)}
             />
           )}
           {!canManage && meeting.status === 'scheduled' && (

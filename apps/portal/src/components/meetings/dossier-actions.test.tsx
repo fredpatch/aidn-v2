@@ -87,6 +87,8 @@ const m3 = (status: string, over: Record<string, unknown> = {}) => ({
 const m4 = (status: string, over: Record<string, unknown> = {}) => ({
   phase: { id: 4, status },
   letterCircuit: { id: 1, status: 'pending_review', fileUrl: 'u/l' },
+  gateSatisfied: true,
+  verifiedGateReturn: true,
   documents: [],
   meeting: null,
   completionRate: 11,
@@ -250,7 +252,7 @@ describe('dossier banner = top dossier action (server order)', () => {
     renderDossier(bundles({ M4: m4('open') }), []);
     const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent('Aucune action requise de votre part');
-    expect(banner).toHaveTextContent('Pièces déposées');
+    expect(banner).toHaveTextContent('Réunion formelle');
     expect(within(banner).queryByRole('link')).not.toBeInTheDocument();
   });
 });

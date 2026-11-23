@@ -21,6 +21,7 @@ import {
 } from '../uploads/upload-attachment.js';
 import { acceptsApplicantSignedReport } from './meeting-confirmation.js';
 import { lockOwnedMeeting, phaseCodeOf, type MeetingRow } from './meeting-write.js';
+import { assertCurrentFormalReportDocument } from './formal-meeting-report.evidence.js';
 
 export async function submitSignedMeetingReport(
   meetingId: number,
@@ -36,12 +37,14 @@ export async function submitSignedMeetingReport(
       throw new Error('MEETING_REPORT_NOT_APPLICABLE');
     if (meeting.finalCrDocumentUrl)
       throw new Error(
-        meeting.meetingType === 'preliminary'
+        meeting.meetingType === 'preliminary' || meeting.meetingType === 'formal'
           ? 'MEETING_REPORT_ALREADY_FINALIZED'
           : 'ORIENTATION_REPORT_ALREADY_FINALIZED'
       );
     if (meeting.status !== 'held') throw new Error('MEETING_NOT_HELD');
     if (meeting.crDocumentUrl === null) throw new Error('MEETING_REPORT_MISSING');
+    if (meeting.meetingType === 'formal')
+      await assertCurrentFormalReportDocument(tx, 'meeting_report', meetingId, meeting.crDocumentUrl, 'MEETING_REPORT_MISSING');
     if (meeting.signedCrDocumentUrl !== null)
       throw new Error('MEETING_SIGNED_REPORT_ALREADY_SUBMITTED');
 

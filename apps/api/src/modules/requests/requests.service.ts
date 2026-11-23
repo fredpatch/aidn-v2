@@ -49,7 +49,8 @@ import { resolveRequestActivityPresentation } from './request-activity-labels.js
 import { closureBlocker, type ClosureFacts } from '../phase-closure/phase-closure.policy.js';
 import { loadPreliminaryArtifactsForRequests } from '../preliminary-workflow/preliminary-workflow.facts.js';
 import { derivePreliminaryWorkflow } from '../preliminary-workflow/preliminary-workflow.view.js';
-import { loadVerifiedFormalReturns } from '../formal-request/formal-letter-evidence.js';
+import { loadFormalGateDocuments, loadFormalGateSubmissionProvenance, loadVerifiedFormalGateReturns } from '../formal-request/formal-gate-evidence.js';
+import { hasVerifiedFormalMeetingReportsForMeetings } from '../meetings/formal-meeting-report.evidence.js';
 import { resolveFormalMeetingAuthority } from '../formal-request/formal-meeting-authority.js';
 
 export type { SubmitRequestParams, RequestView } from './requests.types.js';
@@ -369,9 +370,12 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
   ]);
 
   const phaseRowsByRequestId = groupBy(actionRows.phases, (phase) => phase.requestId);
-  const [preliminaryFacts, verifiedFormalReturns] = await Promise.all([
+  const [preliminaryFacts, verifiedFormalReturns, formalGateDocuments, formalFinalReports, formalGateProvenance] = await Promise.all([
     loadPreliminaryArtifactsForRequests(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M3').map((phase) => phase.requestId)),
-    loadVerifiedFormalReturns(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M4').map((phase) => phase.requestId)),
+    loadVerifiedFormalGateReturns(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M4').map((phase) => phase.requestId)),
+    loadFormalGateDocuments(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M4').map((phase) => phase.requestId)),
+    hasVerifiedFormalMeetingReportsForMeetings(db, actionRows.meetings.filter(meeting => meeting.meetingType === 'formal').map(meeting => ({ ...meeting, finalCrDocumentUrl: meeting.finalCrDocumentUrl ?? null }))),
+    loadFormalGateSubmissionProvenance(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M4').map((phase) => phase.requestId)),
   ]);
   const closureStatusByPhaseId = new Map((actionRows.closures ?? []).map((row) => [row.phaseId, row.status]));
   const circuitsOfType = (entityType: string) =>
@@ -397,7 +401,9 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
     return {
       preliminary: preliminaryFacts.get(requestId),
       formal: {
+        gateSatisfied: formalGateDocuments.get(requestId) ?? false,
         verifiedFormalReturn: verifiedFormalReturns.get(requestId) ?? false,
+        verifiedFinalReport: formalFinalReports.get(authorityByPhaseId.get(phaseId)?.meeting?.id ?? 0) ?? false,
         authoritativeMeeting: authorityByPhaseId.get(phaseId)?.meeting ?? null,
         meetingBlockerCode: authorityByPhaseId.get(phaseId)?.blockerCode ?? null,
       },
@@ -534,6 +540,7 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
       meetingAwaitingDn: (open.phaseCode === 'M4' ? [authorityByPhaseId.get(row.id)?.meeting].filter(meeting => meeting !== null && meeting !== undefined) : phaseMeetings)
         .some((meeting) => meeting.status === 'scheduled' && isAwaitingDn(meeting)),
       formalRecoveryRequired: open.phaseCode === 'M4' && authorityByPhaseId.get(row.id)?.blockerCode === 'FORMAL_MEETING_RECOVERY_REQUIRED',
+      formalGateMissing: open.phaseCode === 'M4' && (formalGateDocuments.get(requestId) !== true || formalGateProvenance.get(requestId) !== true),
       openPhasePayment: payment ? { status: payment.status, invoiceFileUrl: payment.invoiceFileUrl } : null,
       m6VisitHeldWithoutVerdict:
         open.phaseCode === 'M6' &&

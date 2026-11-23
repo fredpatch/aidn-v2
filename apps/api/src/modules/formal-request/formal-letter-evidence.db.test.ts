@@ -63,12 +63,17 @@ describe('FORMAL-V2B1 physical DG return evidence', { skip }, () => {
     const original = await asset();
     await pool.query(`UPDATE upload_assets SET linked_owner_type='dg_circuit_document',linked_owner_id=$1,linked_at=now() WHERE id=$2`, [circuit, original.assetId]);
     await pool.query(`INSERT INTO document_versions (owner_type,owner_id,file_url,mime_type) VALUES ('dg_circuit_document',$1,$2,'application/pdf')`, [circuit, original.fileUrl]);
+    const slot = (await one("INSERT INTO formal_request_documents(phase_id,slot,status,file_url,submitted_at) VALUES($1,'form_dn_air_r2_3_f_e_010','submitted',$2,now()) RETURNING id", [phase, original.fileUrl])).id;
+    await pool.query("UPDATE upload_assets SET linked_owner_type='formal_request_document',linked_owner_id=$1 WHERE id=$2", [slot, original.assetId]);
+    const slotVersion = await one("INSERT INTO document_versions(owner_type,owner_id,file_url,mime_type) VALUES('formal_request_document',$1,$2,'application/pdf') RETURNING id", [slot, original.fileUrl]);
+    const source = await one("SELECT id FROM document_versions WHERE owner_type='dg_circuit_document' AND owner_id=$1 AND is_current", [circuit]);
+    await pool.query("INSERT INTO audit_logs(request_id,action,module,entity_id,details) VALUES($1,'FORMAL_GATE_SUBMITTED','M4',$2,$3)", [request, circuit, { requestId: request, slotId: slot, slotVersionId: slotVersion.id, circuitSourceVersionId: source.id }]);
     return { request, phase, circuit, original, task: `formal_request_letter:${request}` };
   }
   it('prints and returns an actual distinct scan, preserving current version, linked asset and audit; replay is idempotent', async () => {
     const f = await fixture();
     await service.confirmPrintedForSignature(f.task, actor);
-    await assert.rejects(service.returnSigned(f.task, f.original, actor), /FORMAL_RETURN_EVIDENCE_REQUIRED/);
+    await assert.rejects(service.returnSigned(f.task, f.original, actor), /UPLOAD_ASSET_ALREADY_LINKED/);
     assert.equal((await one('SELECT status FROM dg_circuit_documents WHERE id=$1', [f.circuit])).status, 'in_signature_circuit');
     const returned = await asset();
     await service.returnSigned(f.task, returned, actor);
@@ -149,6 +154,6 @@ describe('FORMAL-V2B1 physical DG return evidence', { skip }, () => {
     await assert.rejects(service.returnSigned(f.task, returned, actor), /FORMAL_PHASE_NOT_OPEN/);
     assert.equal((await one('SELECT linked_owner_id FROM upload_assets WHERE id=$1', [returned.assetId])).linked_owner_id, null);
     assert.equal((await one(`SELECT count(*)::int AS n FROM document_versions WHERE owner_type='dg_circuit_document' AND owner_id=$1`, [f.circuit])).n, 1);
-    assert.equal((await one(`SELECT count(*)::int AS n FROM audit_logs WHERE entity_id=$1 AND module='M4'`, [f.circuit])).n, 0);
+    assert.equal((await one(`SELECT count(*)::int AS n FROM audit_logs WHERE entity_id=$1 AND request_id=$2 AND module='M4' AND action IN ('COURRIER_SENT_TO_SIGNATURE','COURRIER_SIGNED_RETURNED')`, [f.circuit, f.request])).n, 0);
   });
 });

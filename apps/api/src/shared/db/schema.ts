@@ -627,7 +627,7 @@ export const meetings = pgTable(
       'meetings_signed_cr_coherent_chk',
       sql`(${t.signedCrDocumentUrl} IS NULL) = (${t.signedCrUploadedAt} IS NULL) AND (${t.signedCrDocumentUrl} IS NULL OR ${t.crDocumentUrl} IS NOT NULL) AND (${t.signedCrDocumentUrl} IS NULL OR ${t.meetingType} IN ('orientation', 'preliminary', 'formal'))`
     ),
-    check('meetings_final_cr_coherent', sql`(${t.finalCrDocumentUrl} IS NULL AND ${t.finalCrUploadedAt} IS NULL AND ${t.finalCrUploadedBy} IS NULL) OR (${t.meetingType} IN ('orientation', 'preliminary') AND ${t.status} = 'held' AND ${t.finalCrDocumentUrl} IS NOT NULL AND ${t.finalCrUploadedAt} IS NOT NULL AND ${t.finalCrUploadedBy} IS NOT NULL AND (${t.meetingType} <> 'preliminary' OR (${t.crDocumentUrl} IS NOT NULL AND ${t.signedCrDocumentUrl} IS NOT NULL)))`),
+    check('meetings_final_cr_coherent', sql`(${t.finalCrDocumentUrl} IS NULL AND ${t.finalCrUploadedAt} IS NULL AND ${t.finalCrUploadedBy} IS NULL) OR (${t.meetingType} IN ('orientation', 'preliminary', 'formal') AND ${t.status} = 'held' AND ${t.finalCrDocumentUrl} IS NOT NULL AND ${t.finalCrUploadedAt} IS NOT NULL AND ${t.finalCrUploadedBy} IS NOT NULL AND (${t.meetingType} = 'orientation' OR (${t.crDocumentUrl} IS NOT NULL AND ${t.signedCrDocumentUrl} IS NOT NULL)))`),
   ]
 );
 

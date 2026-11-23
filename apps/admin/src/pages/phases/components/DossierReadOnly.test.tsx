@@ -260,7 +260,7 @@ describe('phase cards on a closed dossier: documents stay, actions go (K7b)', ()
           meeting={{ ...meeting, id: 8, status: 'scheduled', crDocumentUrl: null, crUploadedAt: null }}
           dnAgentId={1}
           requestId="9"
-          letterReturned
+          verifiedGateReturn
           canManage
           setActionError={noop}
         />
@@ -283,7 +283,7 @@ describe('phase cards on a closed dossier: documents stay, actions go (K7b)', ()
         meeting={null}
         dnAgentId={1}
         requestId="9"
-        letterReturned
+        verifiedGateReturn
         canManage
         setActionError={noop}
       />

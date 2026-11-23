@@ -33,6 +33,9 @@ export interface FormalMeetingView {
   /** SESSION1-MEET-2 - the applicant's signed return of the CR. */
   signedCrDocumentUrl: string | null;
   signedCrUploadedAt: string | null;
+  finalCrDocumentUrl?: string | null;
+  finalCrUploadedAt?: string | null;
+  canFinalizeReport?: boolean;
   negotiation: MeetingNegotiationView;
 }
 
@@ -46,6 +49,10 @@ export interface FormalPhaseView {
 export interface FormalPhaseBundle {
   phase: FormalPhaseView | null;
   letterCircuit: FormalLetterCircuitView | null;
+  gateCircuit?: FormalLetterCircuitView | null;
+  gateSatisfied?: boolean;
+  verifiedGateReturn?: boolean;
+  gateNeedsResubmission?: boolean;
   documents: FormalDocumentView[];
   meeting: FormalMeetingView | null;
   completionRate: number;

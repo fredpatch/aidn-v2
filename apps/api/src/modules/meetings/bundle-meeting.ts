@@ -55,7 +55,7 @@ export async function toBundleMeeting(
   };
   const [request] = await db.select({ status: requests.status }).from(requests).where(eq(requests.id, requestId));
   const [phase] = await db.select().from(phases).where(eq(phases.id, meeting.phaseId));
-  const closed = () => isDossierClosed(request?.status ?? 'cancelled') || (phase?.phaseCode === 'M3' && phase.status !== 'open');
+  const closed = () => isDossierClosed(request?.status ?? 'cancelled') || (!!phase && ['M3', 'M4'].includes(phase.phaseCode) && phase.status !== 'open');
   if (audience === 'applicant') {
     const blocks = await applicantBlocksFor([meeting], closed);
     return { ...base, ...blocks.get(meeting.id)!, canSubmitSignedReport: canApplicantSubmitSignedReport(meeting, closed()) };

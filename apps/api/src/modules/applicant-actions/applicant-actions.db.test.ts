@@ -1,4 +1,4 @@
-import { seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
+import { seedMeetingFinalReport, seedOrientationFinal } from '../../shared/testing/preliminary-fixtures.js';
 /** SESSION1-UX-1 - applicant actions against a real PostgreSQL (skipped
  *  without DATABASE_URL; needs a migrated, disposable database). Each action
  *  appears when eligible and disappears once the real write service resolves
@@ -158,7 +158,7 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     const d = await dossier(undefined, ['M4']);
     await slots(d.phase.M4);
     let actions = await list(d.applicant);
-    assert.deepEqual(keys(actions), ['formal_letter', 'formal_missing_documents']);
+    assert.deepEqual(keys(actions), ['formal_missing_documents']);
     assert.equal(actions.find((a) => a.key === 'formal_missing_documents')!.count, 11);
 
     await formal.submitFormalLetter(d.request, await asset(d.applicant));
@@ -169,7 +169,7 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     assert.deepEqual(await list(d.applicant), []);
   });
 
-  it('formal_missing_documents.count follows checklist completeness independently of held-only core readiness', async () => {
+  it('formal_missing_documents.count follows checklist completeness independently of the complete Formal core lifecycle', async () => {
     const d = await dossier(undefined, ['M4']);
     const agent = await user();
     await slots(d.phase.M4);
@@ -177,11 +177,14 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
       `INSERT INTO dg_circuit_documents (entity_type, request_id, status, pending_review_at) VALUES ('formal_request_letter', $1, 'pending_review', now())`,
       [d.request]
     );
-    await pool.query(
+    const held = await one(
       `INSERT INTO meetings (phase_id, meeting_type, dn_agent_id, scheduled_at, status, confirmation_status, confirmed_at)
-       VALUES ($1, 'formal', $2, $3, 'held', 'confirmed', now())`,
+       VALUES ($1, 'formal', $2, $3, 'held', 'confirmed', now()) RETURNING id`,
       [d.phase.M4, agent, new Date(Date.now() - 86_400_000)]
     );
+    const reportAssets = await seedMeetingFinalReport(pool, held.id, agent);
+    const reportFiles = await pool.query('SELECT storage_key FROM upload_assets WHERE id=ANY($1::int[])', [reportAssets]);
+    createdFiles.push(...reportFiles.rows.map(row => path.join(uploadsRoot, row.storage_key)));
     for (const slot of formal.ALL_SLOTS.slice(0, 4)) await formal.submitDocument(d.request, slot, await asset(d.applicant));
     const bundle = await formal.getBundleForRequest(d.request, 'applicant');
     const action = (await list(d.applicant)).find((a) => a.key === 'formal_missing_documents')!;

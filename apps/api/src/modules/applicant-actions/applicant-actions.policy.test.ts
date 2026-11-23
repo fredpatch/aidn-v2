@@ -30,7 +30,7 @@ const docs = (phaseId: number, missing: number, total = 11) =>
 describe('buildApplicantActions', () => {
   it('M4 confirmation remains in parallel with missing pieces, but frozen and closed M4 have no writes', () => {
     const data = rows({ phases: [phase(4, 1, 'M4')], meetings: [meeting({ phaseId: 4, meetingType: 'formal' })], formalDocuments: docs(4, 11) });
-    assert.deepEqual(buildApplicantActions(data, NOW).map(a => a.key), ['meeting_confirmation', 'formal_letter', 'formal_missing_documents']);
+    assert.deepEqual(buildApplicantActions(data, NOW).map(a => a.key), ['meeting_confirmation', 'formal_missing_documents']);
     for (const status of ['submitted', 'in_signature_circuit']) {
       assert.deepEqual(buildApplicantActions({ ...data, closures: [{ phaseId: 4, status }] }, NOW), []);
     }
@@ -89,11 +89,11 @@ describe('buildApplicantActions', () => {
     assert.equal(build(73)[0].urgent, false);
   });
 
-  it('letter only before the circuit; pieces from M4 opening, count = missing rows', () => {
+  it('optional letter does not generate an action; supporting pieces retain their informational count', () => {
     const p = phase(4, 1, 'M4');
     const a = buildApplicantActions(rows({ phases: [p], formalDocuments: docs(4, 11) }), NOW);
     assert.deepEqual(a.map((x) => [x.key, x.count, x.anchor]), [
-      ['formal_letter', undefined, 'lettre'], ['formal_missing_documents', 11, 'pieces'],
+      ['formal_missing_documents', 11, 'pieces'],
     ]);
     const b = buildApplicantActions(rows({
       phases: [p], formalDocuments: docs(4, 10),

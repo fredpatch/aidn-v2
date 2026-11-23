@@ -8,5 +8,6 @@ export {
   rescheduleMeeting,
   markMeetingStatus,
   attachMeetingReport,
+  finalizeFormalMeetingReport,
   uploadFile,
 } from '../../../lib/api/formal.api';

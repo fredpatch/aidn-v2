@@ -46,6 +46,7 @@ import { calendarDaysSince } from '../operational/aging.js';
 import { markPhaseClosureInCircuit, recordPhaseClosureReturn } from '../phase-closure/phase-closure.service.js';
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
 import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
+import { assertFormalGateDocument, assertFormalGateCircuitSource, loadFormalGateCircuitSources, assertVerifiedFormalGateReturn } from '../formal-request/formal-gate-evidence.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { storedFileExistsIn } from '../files/stored-file.js';
 
@@ -101,6 +102,7 @@ function phaseCodeFor(entityType: string): 'M3' | 'M4' | null {
 
 /** C2c - read once per list (or per mutation), never per row. */
 interface TaskContext {
+  formalGates: Map<number, boolean>;
   now: Date;
   thresholds: { dgAlertWorkingDays: number; depositDays: number };
   holidays: PublicHolidays;
@@ -200,6 +202,7 @@ async function loadTaskContext(
           ),
   ]);
   return {
+    formalGates: await loadFormalGateCircuitSources(db, rows.filter(row => row.entityType === 'formal_request_letter').map(row => row.requestId)),
     now: new Date(),
     thresholds: { dgAlertWorkingDays: limits.dgAlertWorkingDays, depositDays: limits.signatureDepositDays },
     holidays,
@@ -301,6 +304,7 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
   const pending = statusActions.length > 0;
   const phaseCode = phaseCodeFor(row.entityType);
   const phaseBlocked = !flags.dossierClosed && pending && phaseCode !== null && !ctx.openPhases.has(`${row.requestId}:${phaseCode}`);
+  const formalGateBlocked = row.entityType === 'formal_request_letter' && pending && !ctx.formalGates.get(row.requestId);
   const inSignature = row.status === 'in_signature_circuit' && row.signatureSentAt !== null;
   const signatureWorkingDays = inSignature ? Math.floor(workingDaysBetween(row.signatureSentAt!, ctx.now, ctx.holidays)) : null;
   // Exactly the alert job's cutoff: sent before it = more than N working days.
@@ -312,7 +316,7 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
   });
   let op: Operational;
   if (pending && flags.dossierClosed) op = inactive('done', null, 'dossier_closed');
-  else if (phaseBlocked) op = inactive('blocked', OPERATIONAL_OWNERS.dn, 'phase_not_open');
+  else if (phaseBlocked || formalGateBlocked) op = inactive('blocked', OPERATIONAL_OWNERS.dn, 'phase_not_open');
   else if (row.status === 'submitted') {
     op = {
       bucket: 'to_print', state: 'action_required', owner: OPERATIONAL_OWNERS.reception, actionKey: 'print_for_dg', blockReason: null,
@@ -355,7 +359,7 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
     signatureSentAt: row.signatureSentAt,
     signedAt: row.signedAt,
     pendingReviewAt: row.pendingReviewAt,
-    availableActions: flags.dossierClosed || phaseBlocked ? [] : statusActions,
+    availableActions: flags.dossierClosed || phaseBlocked || formalGateBlocked ? [] : statusActions,
     signatureWorkingDays,
     signatureLate,
   };
@@ -444,6 +448,7 @@ export async function confirmPrintedForSignature(
         .where(and(eq(dgCircuitDocuments.id, circuit.id), eq(dgCircuitDocuments.requestId, circuit.requestId),
           eq(dgCircuitDocuments.entityType, 'formal_request_letter'))).for('update');
       if (!locked || locked.status !== 'submitted') throw new Error('INVALID_CIRCUIT_TRANSITION');
+      await assertFormalGateCircuitSource(tx, circuit.requestId);
       const [saved] = await tx.update(dgCircuitDocuments)
         .set({ status: 'in_signature_circuit', signatureSentAt: new Date() })
         .where(eq(dgCircuitDocuments.id, locked.id)).returning();
@@ -537,10 +542,11 @@ export async function returnSigned(
         eq(dgCircuitDocuments.entityType, 'formal_request_letter')))
       .for('update');
     if (!circuit) throw new Error('COURRIER_TASK_NOT_FOUND');
+    await assertFormalGateDocument(tx, circuit.requestId);
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') {
       // The original deposit is linked to the same circuit too: it is never a
       // successful returned-scan replay. Only the committed returned asset is.
-      await assertVerifiedFormalReturn(tx, circuit.requestId);
+      await assertVerifiedFormalGateReturn(tx, circuit.requestId);
       const [current] = await tx.select().from(documentVersions).where(and(
         eq(documentVersions.ownerType, 'dg_circuit_document'), eq(documentVersions.ownerId, circuit.id),
         eq(documentVersions.isCurrent, true),
@@ -549,6 +555,7 @@ export async function returnSigned(
       return circuit;
     }
     if (circuit.status !== 'in_signature_circuit') throw new Error('INVALID_CIRCUIT_TRANSITION');
+    await assertFormalGateCircuitSource(tx, circuit.requestId);
 
     const [asset] = await tx.select().from(uploadAssets).where(eq(uploadAssets.id, attachment.assetId));
     const previous = await tx.select({ version: documentVersions, storageKey: uploadAssets.storageKey })
@@ -587,6 +594,7 @@ export async function returnSigned(
       tx
     );
     await assertVerifiedFormalReturn(tx, signed.requestId);
+    await assertVerifiedFormalGateReturn(tx, signed.requestId);
     return signed;
   });
 

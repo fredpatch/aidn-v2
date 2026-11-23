@@ -1,4 +1,4 @@
-import { seedOrientationFinal, seedPreliminaryPostDgArtifacts, seedPreliminaryFinalReport } from '../../shared/testing/preliminary-fixtures.js';
+import { seedOrientationFinal, seedPreliminaryPostDgArtifacts, seedPreliminaryFinalReport, seedMeetingFinalReport } from '../../shared/testing/preliminary-fixtures.js';
 import { seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
 /** WORKFLOW-FOUNDATION-1A - the closure courrier is the one way a phase
  *  closes: deposited on a business-ready open phase, sent to the DG circuit,
@@ -189,6 +189,7 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
       [phaseId, type, agent, ++n, status]
     );
     if (type === 'preliminary' && status === 'held') created.assets.push(...await seedPreliminaryFinalReport(pool, row.id, agent));
+    if (type === 'formal' && status === 'held') created.assets.push(...await seedMeetingFinalReport(pool, row.id, agent));
   }
 
   /** M3 readiness pieces; defaults to ready. */
@@ -217,11 +218,12 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
     else if (letter) await pool.query(`INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('formal_request_letter', $1, $2)`, [d.request, letter]);
     const ids: number[] = [];
     for (const [i, slot] of SLOTS.entries()) {
-      const missing = o.missingSlot && i === 0;
-      ids.push((await one(
-        `INSERT INTO formal_request_documents (phase_id, slot, status, file_url, submitted_at) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      const missing = o.missingSlot && i === 1;
+      const inserted = await one(
+        `INSERT INTO formal_request_documents (phase_id, slot, status, file_url, submitted_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
         [d.phase.M4, slot, missing ? 'missing' : 'submitted', missing ? null : '/api/files/1', missing ? null : new Date().toISOString()]
-      )).id);
+      );
+      ids.push(inserted?.id ?? (await one('SELECT id FROM formal_request_documents WHERE phase_id=$1 AND slot=$2', [d.phase.M4, slot])).id);
     }
     await meeting(d.phase.M4, 'formal', o.meeting ?? 'held', d.actor);
     return ids;
@@ -310,7 +312,7 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
       await prepareM4(d, { missingSlot: true });
       const first = await closure.startPhaseClosure(d.phase.M4, d.actor, await asset(d.actor));
       await closure.markPhaseClosureInCircuit(first.id, d.actor);
-      await pool.query(`UPDATE meetings SET status=$1 WHERE phase_id=$2`, [invalid, d.phase.M4]);
+      await pool.query(`UPDATE meetings SET status=$1, final_cr_document_url=NULL, final_cr_uploaded_at=NULL, final_cr_uploaded_by=NULL WHERE phase_id=$2`, [invalid, d.phase.M4]);
       const signed = await asset(d.actor);
       await assert.rejects(closure.recordPhaseClosureReturn(first.id, d.actor, signed), { message: 'FORMAL_MEETING_NOT_HELD' });
       assert.equal((await phaseRow(d.phase.M4)).status, 'open');
@@ -439,6 +441,70 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
       [phaseId]
     );
   const assetLink = (assetId: number) => one(`SELECT linked_owner_type, linked_owner_id FROM upload_assets WHERE id = $1`, [assetId]);
+
+  it('RECON-3 M4 closes only on a physical signed return; replay preserves evidence and M5 opens afterward', async () => {
+    const d = await dossier(['M4']);
+    await prepareM4(d, { missingSlot: true });
+    const dn = { userId: d.actor, roles: ['dn_supervisor'] };
+    const reception = { userId: d.actor, roles: ['reception'] };
+    const startM5 = () => http('POST', `/api/deep-evaluation/requests/${d.request}/start-deep-evaluation`, dn);
+    const assertM4Open = async () => {
+      assert.deepEqual(await phaseRow(d.phase.M4), { status: 'open', closed_at: null, closure_document_url: null });
+      assert.equal((await startM5()).status, 409);
+      assert.equal((await all("SELECT id FROM phases WHERE request_id=$1 AND phase_code='M5'", [d.request])).length, 0);
+    };
+
+    await assertM4Open();
+    const draft = await asset(d.actor, true);
+    const deposited = await http('POST', `/api/phase-closures/phases/${d.phase.M4}`, dn, { uploadAssetId: draft.assetId });
+    assert.equal(deposited.status, 201);
+    const closureId = deposited.json!.id as number;
+    assert.equal(deposited.json!.status, 'submitted');
+    await assertM4Open();
+    assert.equal((await http('POST', `/api/phase-closures/${closureId}/return`, reception, { uploadAssetId: draft.assetId })).status, 409);
+    assert.equal((await http('POST', `/api/phase-closures/${closureId}/in-circuit`, reception)).status, 200);
+    await assertM4Open();
+    assert.equal((await http('POST', `/api/phase-closures/${closureId}/return`, reception, { uploadAssetId: draft.assetId })).status, 409);
+
+    const absent = await asset(d.actor);
+    const rejected = await http('POST', `/api/phase-closures/${closureId}/return`, reception, { uploadAssetId: absent.assetId });
+    assert.equal(rejected.status, 409);
+    assert.equal(rejected.json!.code, 'UPLOAD_FILE_MISSING');
+    assert.equal((await assetLink(absent.assetId)).linked_owner_type, null);
+    assert.equal((await versions(d.phase.M4)).length, 1);
+    assert.equal((await closureRows(d.phase.M4))[0].status, 'in_signature_circuit');
+    await assertM4Open();
+
+    const signed = await asset(d.actor, true);
+    const returned = await http('POST', `/api/phase-closures/${closureId}/return`, reception, { uploadAssetId: signed.assetId });
+    assert.equal(returned.status, 200);
+    assert.equal(returned.json!.status, 'signed_returned');
+    assert.equal(returned.json!.signedDocumentUrl, signed.fileUrl);
+    const closed = await phaseRow(d.phase.M4);
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.closure_document_url, signed.fileUrl);
+    assert.equal(closed.closed_at.getTime(), (await closureRows(d.phase.M4))[0].signed_at.getTime());
+    assert.deepEqual((await versions(d.phase.M4)).map((v) => [v.file_url, v.is_current, v.trashed_at !== null]), [
+      [draft.fileUrl, false, true], [signed.fileUrl, true, false],
+    ]);
+    const evidence = await versions(d.phase.M4);
+    const audits = await closureAudits(d.request);
+    const replay = await http('POST', `/api/phase-closures/${closureId}/return`, reception, { uploadAssetId: signed.assetId });
+    assert.equal(replay.status, 200);
+    assert.deepEqual(replay.json, returned.json);
+    assert.deepEqual(await versions(d.phase.M4), evidence);
+    assert.deepEqual(await closureAudits(d.request), audits);
+    assert.equal(audits.filter((audit) => audit.action === 'PHASE_CLOSED').length, 1);
+    assert.equal(audits.filter((audit) => audit.action === 'PHASE_CLOSURE_RETURNED').length, 1);
+
+    const opened = await startM5();
+    assert.equal(opened.status, 201);
+    const m5Id = opened.json!.id as number;
+    created.phases.push(m5Id);
+    assert.equal((await phaseRow(m5Id)).status, 'open');
+    assert.equal((await all('SELECT id FROM payments WHERE phase_id=$1', [m5Id])).length, 1);
+    assert.equal((await all('SELECT id FROM document_evaluations WHERE formal_request_document_id IN (SELECT id FROM formal_request_documents WHERE phase_id=$1)', [d.phase.M4])).length, SLOTS.length);
+  });
 
   /** A ready M3 whose closure courrier is deposited and in the circuit. */
   async function inCircuit() {
@@ -665,8 +731,8 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
 
     it('M4: verified return and authoritative held meeting, checklist nonblocking', async () => {
       const cases: Array<[Parameters<typeof prepareM4>[1], string | null]> = [
-        [{ letter: null }, 'FORMAL_RETURN_EVIDENCE_REQUIRED'],
-        [{ letter: 'signed' }, 'FORMAL_RETURN_EVIDENCE_REQUIRED'],
+        [{ letter: null }, 'FORMAL_GATE_DOCUMENT_REQUIRED'],
+        [{ letter: 'signed' }, 'FORMAL_GATE_DOCUMENT_REQUIRED'],
         [{ missingSlot: true }, null],
         [{ meeting: 'scheduled' }, 'FORMAL_MEETING_NOT_HELD'],
         [{}, null],
@@ -737,6 +803,9 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
         },
       });
       await pool.query(`UPDATE meetings SET status = 'held' WHERE phase_id = $1`, [d.phase.M4]);
+      assert.equal((await closure.getPhaseClosureState(d.phase.M4)).readiness.blockerCode, 'FORMAL_FINAL_REPORT_REQUIRED');
+      const meetingId = (await one('SELECT id FROM meetings WHERE phase_id=$1', [d.phase.M4])).id as number;
+      created.assets.push(...await seedMeetingFinalReport(pool, meetingId, d.actor));
       assert.deepEqual((await closure.getPhaseClosureState(d.phase.M4)).readiness, { ready: true, blockerCode: null, blockerMessage: null });
       await closure.startPhaseClosure(d.phase.M4, d.actor, await asset(d.actor));
       const deposited = await closure.getPhaseClosureState(d.phase.M4);

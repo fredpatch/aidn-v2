@@ -43,7 +43,7 @@ it(
       assert.match(final, /preliminary/);
       assert.match(final, /cr_document_url IS NOT NULL/);
       assert.match(final, /signed_cr_document_url IS NOT NULL/);
-      assert.match(final, /meeting_type <> 'preliminary'/);
+      assert.match(final, /meeting_type (?:<> 'preliminary'|= 'orientation')/);
     } finally {
       await client.end();
     }

@@ -8,12 +8,14 @@ import PhaseStatusBadge from '../../preliminary/components/PhaseStatusBadge';
 
 interface FormalLetterCardProps {
   circuit: FormalLetterCircuitView | null;
+  mandatoryForm?: boolean;
 }
 
-export default function FormalLetterCard({ circuit }: FormalLetterCardProps) {
+export default function FormalLetterCard({ circuit, mandatoryForm = false }: FormalLetterCardProps) {
+  const label = mandatoryForm ? 'Formulaire DN-AIR-R2-3-F-E-010 - Obligatoire' : 'Lettre de demande officielle - Facultative';
   return (
     <CollapsibleCard
-      title="Lettre de demande officielle - Circuit signature"
+      title={label}
       icon={<FileText size={16} className="text-anac-navy" />}
       defaultOpen={circuit?.status !== 'pending_review'}
       resetKey={circuit?.status ?? 'missing'}
@@ -21,11 +23,10 @@ export default function FormalLetterCard({ circuit }: FormalLetterCardProps) {
       {!circuit ? (
         <div className="space-y-2">
           <p className="text-anac-muted text-sm">
-            Le postulant doit soumettre sa lettre de demande officielle d&apos;agrement d&apos;OMA.
+            {mandatoryForm ? 'Le postulant doit déposer le formulaire de demande d’agrément OMA DN-AIR-R2-3-F-E-010 obligatoire.' : 'La lettre de demande officielle est facultative. Son absence ne bloque pas la phase.'}
           </p>
           <p className="text-anac-muted text-xs">
-            Apres depot, reception / assistant DG gere l&apos;impression, la mise en signature et le
-            scan du retour signe depuis l&apos;ecran Courriers à traiter.
+            {mandatoryForm ? 'Après dépôt, le formulaire suit le circuit DG existant depuis Courriers à traiter.' : 'Si elle est déposée, la lettre reste conservée dans le dossier.'}
           </p>
         </div>
       ) : (
@@ -42,9 +43,9 @@ export default function FormalLetterCard({ circuit }: FormalLetterCardProps) {
               <>
                 Document courant le {formatDate(circuit.currentVersionUploadedAt)} -{' '}
                 <DocumentPreviewLink
-                  title="Lettre de demande officielle"
+                  title={label}
                   url={circuit.fileUrl}
-                  label="ouvrir la lettre"
+                  label="Consulter"
                 />
                 {circuit.hasPreviousVersions &&
                   ` - ${circuit.versionCount} versions conservées dans l'historique.`}
@@ -63,7 +64,7 @@ export default function FormalLetterCard({ circuit }: FormalLetterCardProps) {
 
           {circuit.status === 'in_signature_circuit' && (
             <p className="text-anac-warning text-xs">
-              Lettre en signature. DN attend le scan du retour signé.
+              Document en signature. DN attend le scan du retour signé.
             </p>
           )}
 
@@ -75,7 +76,7 @@ export default function FormalLetterCard({ circuit }: FormalLetterCardProps) {
 
           {circuit.status === 'pending_review' && (
             <p className="text-anac-success text-xs">
-              Retour signé reçu. DN peut poursuivre le traitement formel.
+              {mandatoryForm ? 'Retour du formulaire reçu dans le circuit DG.' : 'Retour de la lettre facultative conservé dans le dossier.'}
             </p>
           )}
         </div>

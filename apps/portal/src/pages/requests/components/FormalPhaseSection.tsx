@@ -9,7 +9,7 @@ import {
   uploadFile,
 } from '../../../lib/api/requests.api';
 import type { FormalBundle, FormalDoc } from '../../../lib/api/requests.types';
-import { useReadOnly } from '../../../components/request/ReadOnlyContext';
+import { ReadOnlyProvider, useReadOnly } from '../../../components/request/ReadOnlyContext';
 import { usePhaseBundle } from '../hooks/usePhaseBundle';
 import { PhaseLoadError } from '../../../components/request/PhaseLoadError';
 import { MEETING_STATUS_LABELS, labelOf } from '../constants';
@@ -19,7 +19,7 @@ import { FileDropzone, TEXT_DOCUMENT_ACCEPT } from '../../../components/files/Fi
 import { PhaseSummaryCard, type PhaseTone } from '../../../components/request/PhaseSummaryCard';
 import { PhaseStep, stepState } from '../../../components/request/PhaseStep';
 import { SectionCard } from '../../../components/request/SectionCard';
-import { MeetingDetails, isMeetingResolved } from '../../../components/request/MeetingDetails';
+import { MeetingDetails } from '../../../components/request/MeetingDetails';
 import { MeetingConfirmationPanel, usesConfirmationPanel } from '../../../components/meetings/MeetingConfirmationPanel';
 import { MeetingReportPanel, showsReportPanel } from '../../../components/meetings/MeetingReportPanel';
 import { useApplicantActions } from '../../../hooks/useApplicantActions';
@@ -40,35 +40,28 @@ function letterLabel(status: string | undefined): string {
 
 export function buildFormalPresentation(bundle: FormalBundle) {
   const phaseClosed = bundle.phase?.status === 'closed';
-  const letterDone = bundle.letterCircuit?.status === 'pending_review';
-  const docsDone = bundle.completionRate === 11;
-  const meetingDone = !!bundle.meeting && isMeetingResolved(bundle.meeting.status);
-
+  const gateDone = bundle.gateSatisfied === true;
+  const returned = bundle.verifiedGateReturn === true;
+  const meetingDone = bundle.meeting?.status === 'held' && !!bundle.meeting.finalCrDocumentUrl;
   let title = 'Demande formelle ouverte';
-  let description =
-    "Cette phase rassemble votre lettre officielle, les pièces du dossier et la réunion formelle.";
+  let description = 'Le formulaire DN-AIR-R2-3-F-E-010 est obligatoire. La lettre officielle est facultative.';
   let tone: PhaseTone = 'info';
-  // SESSION1-UX-1 - passive state only: the letter, the missing pieces, the
-  // rendez-vous and the signed compte rendu are applicant actions (GET
-  // /applicant/actions) shown over this wording in the summary card.
-
   if (phaseClosed) {
     title = 'Demande formelle clôturée';
-    description = 'Votre dossier formel est complet et passe à la phase suivante.';
+    description = 'Le traitement de cette phase est terminé. Les documents restent consultables.';
     tone = 'success';
   } else if (bundle.phase?.closureInProgress) {
     title = CLOSURE_IN_PROGRESS.title;
     description = CLOSURE_IN_PROGRESS.description;
-  } else if (!bundle.letterCircuit) {
-    title = 'Lettre officielle';
-    description = "La lettre officielle de demande d'agrément OMA n'a pas encore été déposée.";
-  } else if (!letterDone) {
-    title = 'Lettre transmise';
-    description =
-      "Votre lettre a bien été transmise et suivra le circuit de signature de l'ANAC. La réunion formelle sera planifiée après le retour signé.";
-  } else if (!docsDone) {
-    title = 'Pièces du dossier formel';
-    description = `${bundle.completionRate}/11 pièces déposées.`;
+  } else if (bundle.gateNeedsResubmission) {
+    title = 'Formulaire à redéposer';
+    description = 'Veuillez redéposer le formulaire DN-AIR-R2-3-F-E-010 pour sa transmission dans le circuit de signature. La version précédente reste conservée.';
+  } else if (!gateDone) {
+    title = 'Formulaire obligatoire';
+    description = 'Le formulaire DN-AIR-R2-3-F-E-010 doit être déposé pour poursuivre la demande formelle.';
+  } else if (!returned) {
+    title = 'Formulaire transmis';
+    description = 'Votre formulaire suit le circuit de signature de l’ANAC. La réunion sera planifiée après son retour signé.';
   } else if (bundle.meeting?.status === 'scheduled' && bundle.meeting.confirmationStatus === 'awaiting_applicant') {
     title = 'Rendez-vous proposé';
     description = 'La DN vous a proposé un rendez-vous pour la réunion formelle.';
@@ -77,50 +70,35 @@ export function buildFormalPresentation(bundle: FormalBundle) {
     description = 'Votre proposition est en attente de validation par la DN.';
   } else if (bundle.meeting?.status === 'scheduled') {
     title = 'Réunion formelle planifiée';
-    description = "Consultez votre invitation et présentez-vous au rendez-vous indiqué.";
+    description = 'Consultez votre invitation et présentez-vous au rendez-vous indiqué.';
+  } else if (bundle.meeting?.status === 'held' && !bundle.meeting.finalCrDocumentUrl) {
+    title = bundle.meeting.signedCrDocumentUrl ? 'Compte rendu signé transmis' : 'Compte rendu de la réunion formelle';
+    description = bundle.meeting.signedCrDocumentUrl
+      ? 'La DN prépare le compte rendu final.'
+      : bundle.meeting.crDocumentUrl
+        ? 'Le compte rendu préparé par la DN est disponible. Après signature, transmettez votre copie signée.'
+        : 'Le compte rendu sera mis à disposition par la DN.';
   } else if (!meetingDone) {
-    title = 'Pièces déposées';
-    description = 'Votre dossier formel est complet. La DN vous proposera une date de réunion formelle.';
+    title = 'Réunion formelle';
+    description = 'La DN vous proposera une date de réunion formelle.';
   } else {
-    title = 'Conditions remplies';
-    description = "Les éléments attendus sont disponibles. La DN peut clôturer la phase.";
+    title = 'Compte rendu final disponible';
+    description = 'Le traitement de votre dossier se poursuit auprès de l’ANAC.';
     tone = 'success';
   }
-
   return {
-    title,
-    description,
-    tone,
+    title, description, tone,
     steps: [
-      {
-        key: 'letter',
-        label: 'Lettre officielle',
-        detail: letterLabel(bundle.letterCircuit?.status),
-        state: stepState(letterDone, !bundle.letterCircuit || !letterDone),
-      },
-      {
-        key: 'documents',
-        label: 'Pièces du dossier',
-        detail: `${bundle.completionRate}/11 pièces déposées`,
-        state: stepState(docsDone, !!bundle.letterCircuit && !docsDone),
-      },
-      {
-        key: 'meeting',
-        label: 'Réunion formelle',
-        detail: bundle.meeting
-          ? `${labelOf(MEETING_STATUS_LABELS, bundle.meeting.status)} - ${formatDateTime(bundle.meeting.scheduledAt)}`
-          : letterDone
-            ? 'En attente de planification'
-            : 'En attente du retour signé',
-        state: stepState(meetingDone || phaseClosed, letterDone && docsDone && !meetingDone && !phaseClosed),
-      },
+      { key: 'form010', label: 'Formulaire DN-AIR-R2-3-F-E-010', detail: gateDone ? 'Document obligatoire déposé' : 'Document obligatoire à déposer', state: stepState(gateDone || phaseClosed, !gateDone && !phaseClosed) },
+      { key: 'gateCircuit', label: 'Circuit du formulaire', detail: returned ? 'Retour signé reçu' : 'En attente du retour signé', state: stepState(returned || phaseClosed, gateDone && !returned && !phaseClosed) },
+      { key: 'meeting', label: 'Réunion formelle et compte rendu', detail: bundle.meeting ? labelOf(MEETING_STATUS_LABELS, bundle.meeting.status) + ' - ' + formatDateTime(bundle.meeting.scheduledAt) : 'En attente de planification', state: stepState(meetingDone || phaseClosed, returned && !meetingDone && !phaseClosed) },
     ],
   };
 }
 
 /** One line for the collapsed row of a closed phase. */
 export function summarizeFormal(bundle: FormalBundle): string {
-  const parts = [letterLabel(bundle.letterCircuit?.status), `${bundle.completionRate}/11 pièces`];
+  const parts = [bundle.gateSatisfied ? 'Formulaire 010 déposé' : 'Formulaire 010 absent', `${bundle.completionRate}/11 pièces`];
   if (bundle.meeting) {
     parts.push(`réunion : ${labelOf(MEETING_STATUS_LABELS, bundle.meeting.status).toLowerCase()} (${formatDate(bundle.meeting.scheduledAt)})`);
   }
@@ -128,7 +106,7 @@ export function summarizeFormal(bundle: FormalBundle): string {
 }
 
 export function FormalPhaseSection({ requestId }: { requestId: number }) {
-  const readOnly = useReadOnly();
+  const inheritedReadOnly = useReadOnly();
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [slotFiles, setSlotFiles] = useState<Record<string, File>>({});
   const [letterFile, setLetterFile] = useState<File | null>(null);
@@ -140,6 +118,8 @@ export function FormalPhaseSection({ requestId }: { requestId: number }) {
     'M4',
     fetchFormalBundle,
   );
+
+  const readOnly = inheritedReadOnly || bundle?.phase?.status === 'closed' || bundle?.phase?.closureInProgress === true;
 
   if (isLoading) {
     return (
@@ -201,7 +181,7 @@ export function FormalPhaseSection({ requestId }: { requestId: number }) {
   const submittedDocs = bundle.documents.filter((doc) => doc.status === 'submitted');
 
   return (
-    <section className="space-y-4">
+    <ReadOnlyProvider readOnly={readOnly}><section className="space-y-4">
       <PhaseSummaryCard
         phaseLabel="Demande formelle"
         title={presentation.title}
@@ -215,8 +195,27 @@ export function FormalPhaseSection({ requestId }: { requestId: number }) {
         ))}
       </PhaseSummaryCard>
 
+      {bundle.gateNeedsResubmission && !readOnly && bundle.documents.filter(doc => doc.slot === 'form_dn_air_r2_3_f_e_010').map(doc => (
+        <FormalDocumentRow
+          key={doc.slot}
+          doc={doc}
+          uploadingSlot={uploadingSlot}
+          selectedFile={slotFiles[doc.slot]}
+          submitting={submittingDoc}
+          onOpenUpload={() => setUploadingSlot(doc.slot)}
+          onCancel={() => setUploadingSlot(null)}
+          onFile={(file) => setSlotFiles(prev => {
+            const next = { ...prev };
+            if (file) next[doc.slot] = file;
+            else delete next[doc.slot];
+            return next;
+          })}
+          onSubmit={() => handleSubmitDocument(doc.slot)}
+        />
+      ))}
+
       <div className="grid gap-3 md:grid-cols-2">
-        <SectionCard id="lettre" icon={FileText} title="Lettre de demande officielle">
+        <SectionCard id="lettre" icon={FileText} title="Lettre de demande officielle - facultative">
 
           {!bundle.letterCircuit && readOnly ? (
             <p className="mt-3 text-sm text-anac-muted">Aucune lettre déposée.</p>
@@ -268,9 +267,9 @@ export function FormalPhaseSection({ requestId }: { requestId: number }) {
 
           {!bundle.meeting ? (
             <p className="mt-3 text-sm text-anac-muted">
-              {bundle.letterCircuit?.status === 'pending_review'
+              {bundle.verifiedGateReturn
                 ? 'La réunion sera planifiée par la DN lorsque le dossier sera suffisamment avancé.'
-                : 'La réunion sera planifiée après le retour signé de votre lettre officielle.'}
+                : 'La réunion sera planifiée après le retour signé du formulaire DN-AIR-R2-3-F-E-010.'}
             </p>
           ) : usesConfirmationPanel(bundle.meeting) ? (
             <MeetingConfirmationPanel meeting={bundle.meeting} />
@@ -278,7 +277,7 @@ export function FormalPhaseSection({ requestId }: { requestId: number }) {
             <MeetingDetails meeting={bundle.meeting} />
           )}
           {bundle.meeting && showsReportPanel({ ...bundle.meeting, meetingType: 'formal' }) && (
-            <MeetingReportPanel meeting={bundle.meeting} />
+            <MeetingReportPanel meeting={{ ...bundle.meeting, meetingType: 'formal' }} readOnly={readOnly} />
           )}
         </SectionCard>
       </div>
@@ -349,7 +348,7 @@ export function FormalPhaseSection({ requestId }: { requestId: number }) {
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
-                    <p className="text-xs leading-tight text-anac-navy">{doc.label}</p>
+                    <p className="text-xs leading-tight text-anac-navy">{doc.label} {doc.slot === 'form_dn_air_r2_3_f_e_010' && <span className="font-semibold">Obligatoire</span>}</p>
                     {doc.fileUrl && (
                       <FileLink
                         address={doc.fileUrl}
@@ -365,7 +364,7 @@ export function FormalPhaseSection({ requestId }: { requestId: number }) {
           </div>
         )}
       </SectionCard>
-    </section>
+    </section></ReadOnlyProvider>
   );
 }
 
@@ -396,7 +395,7 @@ function FormalDocumentRow({
       <div className="flex items-start gap-2">
         <Circle size={14} className="mt-0.5 flex-shrink-0 text-anac-muted/50" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="text-xs leading-tight text-anac-navy">{doc.label}</p>
+          <p className="text-xs leading-tight text-anac-navy">{doc.label} {doc.slot === 'form_dn_air_r2_3_f_e_010' && <span className="font-semibold">Obligatoire</span>}</p>
         </div>
         {!isUploading && !readOnly && (
           <button
@@ -404,7 +403,7 @@ function FormalDocumentRow({
             className="flex-shrink-0 text-[10px] text-anac-blue underline"
             onClick={onOpenUpload}
           >
-            Joindre
+            {doc.status === 'submitted' ? 'Redéposer le formulaire 010' : 'Joindre'}
           </button>
         )}
       </div>

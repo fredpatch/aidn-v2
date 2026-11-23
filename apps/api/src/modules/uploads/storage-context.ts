@@ -169,7 +169,14 @@ export async function resolveStorageContext(
 ): Promise<StorageContext | null> {
   switch (ownerType) {
     case 'dossier_team_proposal': {const row=await deps.dossierTeamProposal(ownerId);return row?{requestReference:row.reference,phaseFolder:PHASE_FOLDERS.M3,categorySlug:'team-proposals'}:null;}
-    case 'orientation_report_final': {const row=await deps.meetingReport(ownerId);return row?{requestReference:row.reference,phaseFolder:PHASE_FOLDERS.M3,categorySlug:'orientation-final-reports'}:null;}
+    case 'orientation_report_final': {
+      const row = await deps.meetingReport(ownerId);
+      return row ? {
+        requestReference: row.reference,
+        phaseFolder: PHASE_FOLDERS[row.phaseCode],
+        categorySlug: row.phaseCode === 'M4' ? 'meeting-final-reports' : 'orientation-final-reports',
+      } : null;
+    }
     case 'legal_decision': {
       const row = await deps.legalDecision(ownerId);
       return row ? { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M3, categorySlug: 'legal-decisions' } : null;

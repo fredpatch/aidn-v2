@@ -20,6 +20,8 @@ export type FileContext =
       closureCourrier?: boolean;
       /** Verified current signed closure asset of a closed M3 phase only. */
       applicantSignedClosure?: boolean;
+      /** Exact current Form010 slot asset explicitly referenced by its DG circuit. */
+      formalGateCircuitSource?: boolean;
     }
   | { kind: 'template'; active: boolean; isCurrent: boolean }
   | { kind: 'report' }
@@ -89,6 +91,8 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
       ) {
         return true;
       }
+      if (context.ownerType === 'formal_request_document' && context.stage === 'M4'
+        && context.formalGateCircuitSource === true && hasRole(actor, CLOSURE_COURRIER_ROLES)) return true;
       return hasRole(actor, STAFF_ROLES_BY_STAGE[context.stage] ?? []);
 
     case 'template':

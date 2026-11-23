@@ -13,6 +13,7 @@ const phases: Record<number, { requestId: number; phaseCode: string }> = {
 };
 
 const store: FileContextStore = {
+  async isFormalGateCircuitSource() { return false; },
   async findSignedPreliminaryClosure() { return null; },
   async findProposalRequest(id){return id===96?1:null;},
   async findLegalDecisionRequest(id) { return id === 95 ? 1 : null; },
@@ -68,6 +69,30 @@ function asset(overrides: Partial<AssetForContext>): AssetForContext {
 }
 
 describe('resolveAssetContext', () => {
+  it('marks only a verified M4 slot source and checks its exact slot and asset IDs', async () => {
+    const lookups: number[][] = [];
+    const sourceStore: FileContextStore = {
+      ...store,
+      async isFormalGateCircuitSource(ownerId, assetId) {
+        lookups.push([ownerId, assetId]);
+        return ownerId === 11 && assetId === 100;
+      },
+    };
+    const verified = await resolveAssetContext(asset({ linkedOwnerType: 'formal_request_document', linkedOwnerId: 11 }), sourceStore);
+    assert.deepEqual(verified, {
+      kind: 'dossier', ownerType: 'formal_request_document', requestId: 1, applicantId: 7,
+      stage: 'M4', formalGateCircuitSource: true,
+    });
+    const stale = await resolveAssetContext(asset({ id: 101, linkedOwnerType: 'formal_request_document', linkedOwnerId: 11 }), sourceStore);
+    assert.equal('formalGateCircuitSource' in stale, false);
+    await resolveAssetContext(asset({ linkedOwnerType: 'meeting_report', linkedOwnerId: 16 }), sourceStore);
+    await resolveAssetContext(asset({ linkedOwnerType: 'preliminary_evaluation_form', linkedOwnerId: 12 }), sourceStore);
+    assert.deepEqual(lookups, [[11, 100], [11, 101]]);
+    for (const role of ['reception', 'assistant_dg']) {
+      assert.equal(canAccessFile({ kind: 'staff', userId: 1, roles: [role] }, verified), true);
+      assert.equal(canAccessFile({ kind: 'staff', userId: 1, roles: [role] }, stale), false);
+    }
+  });
   it('PRELIM-V2A internal documents stay staff-only; DJ can read the returned second DG source',async()=>{
     const applicant={kind:'applicant' as const,applicantId:7};
     for(const [ownerType,ownerId] of [['dossier_team_proposal',96],['dg_circuit_document',8],['dg_circuit_document',9]] as const){

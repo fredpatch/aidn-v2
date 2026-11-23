@@ -46,6 +46,7 @@ export interface CockpitFacts {
   openPhaseClosureReady: boolean;
   /** Ambiguous historical formal meetings require an explicit staff decision. */
   formalRecoveryRequired?: boolean;
+  formalGateMissing?: boolean;
 }
 
 export interface CockpitNextAction {
@@ -272,7 +273,11 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
     );
   }
 
-  // 1. Applicant expected (the shared policy). The signed meeting report never blocks (MEET-2).
+  if (open.phaseCode === 'M4' && facts.formalGateMissing) {
+    return result('En attente du postulant', 'Le formulaire DN-AIR-R2-3-F-E-010 obligatoire doit être déposé.', href, 'warning', 'waiting', OWNERS.applicant);
+  }
+
+  // 1. Applicant expected (the shared policy).
   const awaited = facts.applicantActions.find(
     (action) => action.phaseCode === open.phaseCode && action.key !== 'signed_meeting_report' && !(open.phaseCode === 'M4' && action.key === 'formal_missing_documents')
   );

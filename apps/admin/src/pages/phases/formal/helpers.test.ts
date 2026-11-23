@@ -1,144 +1,75 @@
-import { describe, expect, it } from 'vitest';
-import { closureBlockReason, formalNextAction } from './helpers';
+﻿import { describe, expect, it } from 'vitest';
+import { buildChecklist, canScheduleMeeting, closureBlockReason, formalNextAction } from './helpers';
 import type { FormalPhaseBundle } from './types';
 import { CONFIRMED_NEGOTIATION } from '../../../test/meetingFixtures';
 import { APPLICANT_OWNER, ASSISTANT_DG_OWNER, DN_OWNER, RECEPTION_OWNER } from '../owners';
-
-const phase = { id: 1, status: 'open', openedAt: '2026-01-01', closedAt: null };
-const letter = (status: string) => ({
-  id: 1,
-  status,
-  fileUrl: null,
-  signedAt: null,
-  dnAgentId: null,
-  currentVersionUploadedAt: null,
-  versionCount: 1,
-  hasPreviousVersions: false,
+const bundle = (over: Partial<FormalPhaseBundle> = {}): FormalPhaseBundle => ({
+  phase: { id: 1, status: 'open', openedAt: '2026-01-01', closedAt: null },
+  letterCircuit: null, gateCircuit: null, gateSatisfied: true, verifiedGateReturn: true,
+  documents: [], completionRate: 1,
+  meeting: { id: 3, scheduledAt: '2026-02-01', location: null, status: 'held', crDocumentUrl: '/api/files/1', crUploadedAt: null, signedCrDocumentUrl: '/api/files/2', signedCrUploadedAt: null, finalCrDocumentUrl: '/api/files/3', finalCrUploadedAt: null, negotiation: CONFIRMED_NEGOTIATION },
+  ...over,
 });
-const docs = (missing: number) =>
-  Array.from({ length: 11 }, (_, i) => ({
-    id: i,
-    slot: `s${i}`,
-    label: `Doc ${i}`,
-    status: i < missing ? ('missing' as const) : ('submitted' as const),
-    fileUrl: null,
-    submittedAt: null,
-    currentVersionUploadedAt: null,
-    versionCount: 0,
-    hasPreviousVersions: false,
-  }));
-const meeting = (status: string, confirmationStatus: 'awaiting_applicant' | 'awaiting_dn' | 'confirmed') => ({
-  id: 3,
-  scheduledAt: '2026-02-01T10:00:00.000Z',
-  location: null,
-  status,
-  crDocumentUrl: null,
-  crUploadedAt: null,
-  signedCrDocumentUrl: null,
-  signedCrUploadedAt: null,
-  negotiation: { ...CONFIRMED_NEGOTIATION, confirmationStatus },
-});
-function bundle(over: Record<string, unknown>): FormalPhaseBundle {
-  return {
-    phase,
-    letterCircuit: letter('pending_review'),
-    documents: docs(0),
-    completionRate: 11,
-    meeting: null,
-    ...over,
-  } as unknown as FormalPhaseBundle;
-}
-
-describe('formalNextAction (SESSION1-UX-1 §7.6)', () => {
-  it('missing pieces: Pièces attendues du postulant, applicant, waiting', () => {
-    const a = formalNextAction(bundle({ documents: docs(3), completionRate: 8 }));
-    expect(a.title).toBe('Pièces attendues du postulant');
-    expect(a.owner).toEqual(APPLICANT_OWNER);
-    expect(a.state).toBe('waiting');
+describe('Formal workshop requirements', () => {
+  it('assigns historical Form010 resubmission to the applicant rather than DG', () => {
+    const state = formalNextAction(bundle({ gateNeedsResubmission: true, verifiedGateReturn: false }));
+    expect(state.owner).toEqual(APPLICANT_OWNER);
+    expect(state.title).toBe('Formulaire 010 à redéposer');
   });
-
-  it('letter circuit: submitted Réception, in_signature_circuit / signed Assistant DG waiting', () => {
-    const submitted = formalNextAction(bundle({ letterCircuit: letter('submitted') }));
-    expect(submitted.owner).toEqual(RECEPTION_OWNER);
-    expect(submitted.state).toBe('action_required');
-    for (const status of ['in_signature_circuit', 'signed']) {
-      const a = formalNextAction(bundle({ letterCircuit: letter(status) }));
-      expect(a.owner).toEqual(ASSISTANT_DG_OWNER);
-      expect(a.state).toBe('waiting');
+  it('keeps DN counter-proposals before applicant and circuit follow-up', () => {
+    const b = bundle({ gateSatisfied: false, verifiedGateReturn: false });
+    b.meeting = { ...b.meeting!, status: 'scheduled', negotiation: { ...CONFIRMED_NEGOTIATION, confirmationStatus: 'awaiting_dn' } };
+    const action = formalNextAction(b);
+    expect(action.title).toBe('Contre-proposition à traiter');
+    expect(action.owner).toEqual(DN_OWNER);
+    expect(action.state).toBe('action_required');
+  });
+  it('keeps applicant appointment confirmation before the DG circuit', () => {
+    const b = bundle({ verifiedGateReturn: false });
+    b.meeting = { ...b.meeting!, status: 'scheduled', negotiation: { ...CONFIRMED_NEGOTIATION, confirmationStatus: 'awaiting_applicant' } };
+    const action = formalNextAction(b);
+    expect(action.title).toBe('Confirmation du rendez-vous attendue');
+    expect(action.owner).toEqual(APPLICANT_OWNER);
+    expect(action.state).toBe('waiting');
+  });
+  it('confirmed appointments still require the DN to record the outcome', () => {
+    const b = bundle(); b.meeting = { ...b.meeting!, status: 'scheduled' };
+    expect(formalNextAction(b).title).toBe('Réunion formelle à résoudre');
+  });
+  it('routes Form010 circuit work to Reception or Assistant DG despite missing supporting files', () => {
+    for (const status of ['submitted', 'in_signature_circuit', 'signed']) {
+      const b = bundle({ verifiedGateReturn: false, gateCircuit: { id: 1, status, fileUrl: null, signedAt: null, dnAgentId: null, currentVersionUploadedAt: null, versionCount: 0, hasPreviousVersions: false } });
+      const action = formalNextAction(b);
+      expect(action.owner).toEqual(status === 'submitted' ? RECEPTION_OWNER : ASSISTANT_DG_OWNER);
+      expect(action.state).toBe(status === 'submitted' ? 'action_required' : 'waiting');
     }
   });
-
-  it('meeting scheduled awaiting the applicant: waiting on the applicant', () => {
-    const a = formalNextAction(bundle({ meeting: meeting('scheduled', 'awaiting_applicant') }));
-    expect(a.title).toBe('Confirmation du rendez-vous attendue');
-    expect(a.owner).toEqual(APPLICANT_OWNER);
-    expect(a.state).toBe('waiting');
+  it('a phase not started remains an action for the DN', () => {
+    expect(formalNextAction(null).owner).toEqual(DN_OWNER);
+    expect(formalNextAction(null).state).toBe('action_required');
   });
-
-  it('meeting scheduled awaiting the DN: Contre-proposition à traiter', () => {
-    const a = formalNextAction(bundle({ meeting: meeting('scheduled', 'awaiting_dn') }));
-    expect(a.title).toBe('Contre-proposition à traiter');
-    expect(a.owner).toEqual(DN_OWNER);
-    expect(a.state).toBe('action_required');
+  it('Form010 return permits scheduling without the optional letter or complete checklist', () => {
+    expect(canScheduleMeeting(bundle())).toBe(true);
+    expect(closureBlockReason(bundle())).toBeNull();
+    expect(formalNextAction(bundle()).title).toBe('Phase prête à clôturer');
   });
-
-  it('meeting confirmed: Réunion formelle à résoudre; held: Phase prête à clôturer', () => {
-    expect(formalNextAction(bundle({ meeting: meeting('scheduled', 'confirmed') })).title).toBe(
-      'Réunion formelle à résoudre'
-    );
-    expect(formalNextAction(bundle({ meeting: meeting('held', 'confirmed') })).title).toBe('Phase prête à clôturer');
+  it('the optional letter cannot replace Form010 return proof', () => {
+    expect(canScheduleMeeting(bundle({ verifiedGateReturn: false }))).toBe(false);
+    expect(closureBlockReason(bundle({ verifiedGateReturn: false }))).toContain('010');
+    expect(formalNextAction(bundle({ gateSatisfied: false, verifiedGateReturn: false })).title).toContain('010');
   });
-
-  describe('cockpit order for the open M4 phase (final review I2)', () => {
-    it('letter pending_review + pieces missing + meeting awaiting_dn: DN counter-proposal first', () => {
-      const a = formalNextAction(
-        bundle({ documents: docs(3), completionRate: 8, meeting: meeting('scheduled', 'awaiting_dn') })
-      );
-      expect(a.title).toBe('Contre-proposition à traiter');
-      expect(a.owner).toEqual(DN_OWNER);
-      expect(a.state).toBe('action_required');
-    });
-
-    it('counter-proposal wins over a letter circuit and a missing letter', () => {
-      for (const letterCircuit of [null, letter('submitted'), letter('in_signature_circuit')]) {
-        const a = formalNextAction(bundle({ letterCircuit, meeting: meeting('scheduled', 'awaiting_dn') }));
-        expect(a.title).toBe('Contre-proposition à traiter');
-        expect(a.owner).toEqual(DN_OWNER);
-      }
-    });
-
-    it('missing letter: applicant, before anything else', () => {
-      const a = formalNextAction(bundle({ letterCircuit: null, documents: docs(3), completionRate: 8 }));
-      expect(a.title).toBe('Lettre officielle attendue');
-      expect(a.owner).toEqual(APPLICANT_OWNER);
-    });
-
-    it('meeting awaiting the applicant wins over the letter circuit', () => {
-      const a = formalNextAction(
-        bundle({ letterCircuit: letter('submitted'), meeting: meeting('scheduled', 'awaiting_applicant') })
-      );
-      expect(a.title).toBe('Confirmation du rendez-vous attendue');
-      expect(a.owner).toEqual(APPLICANT_OWNER);
-      expect(a.state).toBe('waiting');
-    });
-
-    it('pieces missing win over the letter circuit (applicant before circuits)', () => {
-      for (const status of ['submitted', 'in_signature_circuit', 'signed']) {
-        const a = formalNextAction(bundle({ letterCircuit: letter(status), documents: docs(2), completionRate: 9 }));
-        expect(a.title).toBe('Pièces attendues du postulant');
-        expect(a.owner).toEqual(APPLICANT_OWNER);
-        expect(a.state).toBe('waiting');
-      }
-    });
+  it('held, prepared, signed and final reports are mandatory readiness steps', () => {
+    for (const field of ['crDocumentUrl', 'signedCrDocumentUrl', 'finalCrDocumentUrl'] as const) {
+      const b = bundle(); b.meeting = { ...b.meeting!, [field]: null };
+      expect(closureBlockReason(b)).not.toBeNull();
+      expect(formalNextAction(b).title).not.toBe('Phase prête à clôturer');
+    }
+    const b = bundle(); b.meeting = { ...b.meeting!, status: 'no_show' };
+    expect(closureBlockReason(b)).not.toBeNull();
   });
-
-  it('no phase: Démarrer la phase is DN action_required', () => {
-    const a = formalNextAction(null);
-    expect(a.owner).toEqual(DN_OWNER);
-    expect(a.state).toBe('action_required');
-  });
-
-  it('closure block reasons keep their accents', () => {
-    expect(closureBlockReason(bundle({ letterCircuit: letter('weird') }))).toContain('finalisé');
+  it('closed historical phases stay read only and CR checklist steps are required', () => {
+    const b = bundle();
+    expect(buildChecklist(b).filter((row) => row.label.includes('rendu')).every((row) => !row.optional)).toBe(true);
+    expect(formalNextAction({ ...b, phase: { ...b.phase!, status: 'closed' } }).state).toBe('done');
   });
 });

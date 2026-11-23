@@ -5,7 +5,8 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
+import { seedFormalGateSource, seedVerifiedFormalReturn } from '../../shared/testing/formal-fixtures.js';
+import { seedMeetingFinalReport } from '../../shared/testing/preliminary-fixtures.js';
 
 describe('effectiveRequestStatus (D2)', () => {
   it('terminal statuses are kept; a closed M7 completes the dossier', async () => {
@@ -243,11 +244,8 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
        VALUES ($1, 'preliminary', $2, now() - interval '2 days', 'held', 'confirmed', now() - interval '3 days', '/api/files/999999')`,
       [d.phase.M3, await agent()]
     );
-    // The M4 letter is back at the DN and no piece slot is missing: nothing is expected from the applicant on M4.
-    await pool.query(
-      `INSERT INTO dg_circuit_documents (entity_type, request_id, status) VALUES ('formal_request_letter', $1, 'pending_review')`,
-      [d.request]
-    );
+    // The current Form 010 has a proven DG return; the closed M3 report does not create a new action.
+    await seedVerifiedFormalReturn(pool, d.request);
     const item = await cockpitItem(d.request);
     assert.equal(item.nextActionLabel, 'Traiter Demande formelle');
     assert.equal(item.nextActionOwner.label, 'DN');
@@ -267,13 +265,25 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     assert.equal(item.nextActionOwner, null);
   });
 
+  it('assigns a historical real Form010 without circuit provenance to the applicant', async () => {
+    const d = await seeded('in_progress', { M3: 'closed', M4: 'open' });
+    await pool.query("INSERT INTO dg_circuit_documents(request_id,entity_type,status) VALUES($1,'formal_request_letter','submitted')", [d.request]);
+    await seedFormalGateSource(pool, d.request, await agent());
+    await pool.query("DELETE FROM audit_logs WHERE request_id=$1 AND action='FORMAL_GATE_SUBMITTED'", [d.request]);
+    const item = await cockpitItem(d.request);
+    assert.equal(item.nextActionOwner.kind, 'applicant');
+    assert.match(item.nextActionDescription, /DN-AIR-R2-3-F-E-010/);
+  });
+
   it('M4 cockpit uses held authoritative meeting and returned evidence despite missing pieces', async () => {
     const d = await seeded('in_progress', { M3: 'closed', M4: 'open' });
     await seedVerifiedFormalReturn(pool, d.request);
     await pool.query("INSERT INTO formal_request_documents(phase_id,slot,status) VALUES($1,'quality_manual','missing')", [d.phase.M4]);
     const held = await one("INSERT INTO meetings(phase_id,meeting_type,dn_agent_id,scheduled_at,status,confirmation_status,confirmed_at) VALUES($1,'formal',$2,now(),'held','confirmed',now()) RETURNING id", [d.phase.M4, await agent()]);
+    assert.notEqual((await cockpitItem(d.request)).nextActionLabel, 'Courrier de clôture à déposer');
+    await seedMeetingFinalReport(pool, held.id, await agent());
     assert.equal((await cockpitItem(d.request)).nextActionLabel, 'Courrier de clôture à déposer');
-    await pool.query("UPDATE meetings SET status='no_show' WHERE id=$1", [held.id]);
+    await pool.query("UPDATE meetings SET status='no_show',final_cr_document_url=NULL,final_cr_uploaded_at=NULL,final_cr_uploaded_by=NULL WHERE id=$1", [held.id]);
     assert.notEqual((await cockpitItem(d.request)).nextActionLabel, 'Courrier de clôture à déposer');
     await pool.query("INSERT INTO meetings(phase_id,meeting_type,dn_agent_id,scheduled_at,status,confirmation_status) VALUES($1,'formal',$2,now()+interval '100 days','scheduled','awaiting_applicant')", [d.phase.M4, await agent()]);
     assert.equal((await cockpitItem(d.request)).nextActionLabel, 'Réunion formelle à réconcilier');
@@ -346,7 +356,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
       withOne.length,
       `same query count with 1 and 4 seeded dossiers (${withOne.length})`
     );
-    // Absolute count without a viewer, 31 statements (12 M3 +4 formal evidence reads):
+    // Absolute count without a viewer, 37 statements (12 M3 +10 formal evidence reads):
     //   1  requests ⋈ organisations ⋈ applicants
     //  10  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
     //      formal_request_documents, dg_circuit_documents, payments, document_evaluations, certificates,
@@ -355,17 +365,17 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     //   2  audit_logs (activity window + last activity per request, by design)
     //   1  document_versions of the returned DN circuits (conditional; seeded above, so always issued here)
     //  12  M3 artifact projection, including current circuit versions (constant for any dossier count)
-    //   4  documentary returned formal-letter proof, shared with command policy
+    //  10  current Form010/source/returned circuit, recovery and final report proof, all batched
     assert.equal(
       withFour.length,
-      31,
+      37,
       `fixed cockpit query count without a viewer (got ${withFour.length})`
     );
     // With a viewer: + request_views.
     const withViewer = await capture(await agent());
     assert.equal(
       withViewer.length,
-      32,
+      38,
       `fixed cockpit query count with a viewer (got ${withViewer.length})`
     );
 
@@ -390,7 +400,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
         'document_versions',
         'phase_closure_circuits',
       ]) {
-        const formalEvidenceBudget = ['dg_circuit_documents', 'document_versions'].includes(table) ? 3 : undefined;
+        const formalEvidenceBudget = ['dg_circuit_documents', 'phases'].includes(table) ? 5 : table === 'document_versions' ? 4 : undefined;
         assert.ok(
           readsOf(table) <= (formalEvidenceBudget ??
             ([

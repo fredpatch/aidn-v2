@@ -1,176 +1,56 @@
-import { expectsFormalDocuments, type NextActionOwner, type OperationalState } from '@aidn/shared';
+﻿import type { NextActionOwner, OperationalState } from '@aidn/shared';
 import type { ChecklistItem, FormalPhaseBundle } from './types';
 import { APPLICANT_OWNER, ASSISTANT_DG_OWNER, DN_OWNER, RECEPTION_OWNER, scheduledMeetingState } from '../owners';
 
 export function buildChecklist(bundle: FormalPhaseBundle): ChecklistItem[] {
-  const allDocsSubmitted = bundle.completionRate === 11;
-  const letterReturned = bundle.letterCircuit?.status === 'pending_review';
-  const meetingResolved = !!bundle.meeting && bundle.meeting.status !== 'scheduled';
-
   return [
-    { label: 'Lettre de demande officielle soumise', done: !!bundle.letterCircuit },
-    { label: 'Retour signé scanné', done: letterReturned },
-    { label: `Documents soumis (${bundle.completionRate}/11)`, done: allDocsSubmitted },
-    { label: 'Réunion formelle planifiée', done: !!bundle.meeting },
-    { label: 'Réunion formelle tenue ou absence constatée', done: meetingResolved },
-    {
-      label: 'Compte-rendu envoyé',
-      done: !!bundle.meeting?.crDocumentUrl,
-      optional: true,
-    },
+    { label: 'Formulaire DN-AIR-R2-3-F-E-010 obligatoire déposé', done: !!bundle.gateSatisfied },
+    { label: 'Retour du formulaire 010 vérifié', done: !!bundle.verifiedGateReturn },
+    { label: 'Lettre de demande officielle facultative', done: !!bundle.letterCircuit, optional: true },
+    { label: `Documents soumis (${bundle.completionRate}/11)`, done: bundle.completionRate === 11, optional: true },
+    { label: 'Réunion formelle tenue', done: bundle.meeting?.status === 'held' },
+    { label: 'Compte rendu préparé par la DN', done: !!bundle.meeting?.crDocumentUrl },
+    { label: 'Compte rendu signé retourné', done: !!bundle.meeting?.signedCrDocumentUrl },
+    { label: 'Compte rendu final', done: !!bundle.meeting?.finalCrDocumentUrl },
     { label: 'Phase clôturée', done: bundle.phase?.status === 'closed' },
   ];
 }
 
 export function canScheduleMeeting(bundle: FormalPhaseBundle | null): boolean {
-  if (!bundle) return false;
-  return bundle.phase?.status === 'open' && bundle.letterCircuit?.status === 'pending_review';
+  return bundle?.phase?.status === 'open' && !!bundle.verifiedGateReturn;
 }
 
 export function closureBlockReason(bundle: FormalPhaseBundle | null): string | null {
-  if (!bundle) return null;
-  if (!bundle.letterCircuit) {
-    return 'En attente de la lettre de demande officielle du postulant.';
-  }
-  if (bundle.letterCircuit.status === 'submitted') {
-    return 'La lettre de demande officielle doit être imprimée puis mise en signature par réception / assistant DG.';
-  }
-  if (bundle.letterCircuit.status === 'in_signature_circuit') {
-    return 'La lettre de demande officielle est en signature. Le retour signé doit être scanné avant la clôture.';
-  }
-  if (bundle.letterCircuit.status === 'signed') {
-    return 'Ancien statut intermédiaire : finalisez le retour signé depuis Courriers à traiter avant la clôture.';
-  }
-  if (bundle.letterCircuit.status !== 'pending_review') {
-    return 'Le circuit signature de la lettre doit être finalisé avant la clôture.';
-  }
-  if (bundle.completionRate < 11 && (!bundle.meeting || bundle.meeting.status === 'scheduled')) {
-    return `Les 11 documents doivent être soumis (${bundle.completionRate}/11) et la réunion formelle doit être résolue.`;
-  }
-  if (bundle.completionRate < 11) {
-    return `Les 11 documents doivent tous être soumis (${bundle.completionRate}/11 actuellement).`;
-  }
-  if (!bundle.meeting || bundle.meeting.status === 'scheduled') {
-    return "La réunion formelle doit d'abord être résolue (tenue, absence, ou dossier annulé).";
-  }
+  if (!bundle || bundle.phase?.status === 'closed') return null;
+  if (!bundle.verifiedGateReturn) return 'Le formulaire DN-AIR-R2-3-F-E-010 obligatoire doit revenir du circuit DG avec son document vérifié.';
+  if (bundle.meeting?.status !== 'held') return 'La réunion formelle faisant autorité doit être tenue.';
+  if (!bundle.meeting.crDocumentUrl) return 'Le compte rendu préparé par la DN est requis.';
+  if (!bundle.meeting.signedCrDocumentUrl) return 'Le compte rendu signé par le postulant est requis.';
+  if (!bundle.meeting.finalCrDocumentUrl) return 'Le compte rendu final de la réunion formelle est requis.';
   return null;
 }
 
-export interface FormalNextAction {
-  title: string;
-  description: string;
-  state: OperationalState;
-  owner: NextActionOwner;
-}
-
+export interface FormalNextAction { title: string; description: string; state: OperationalState; owner: NextActionOwner }
 export function formalNextAction(bundle: FormalPhaseBundle | null): FormalNextAction {
-  if (!bundle?.phase) {
-    return {
-      title: 'Démarrer la phase',
-      description: 'La demande formelle peut être ouverte après la clôture de la phase préliminaire.',
-      state: 'action_required',
-      owner: DN_OWNER,
-    };
+  const action = (title: string, description: string, owner = DN_OWNER, state: OperationalState = 'action_required'): FormalNextAction => ({ title, description, owner, state });
+  if (!bundle?.phase) return action('Démarrer la phase', 'La demande formelle peut être ouverte après la clôture de la phase préliminaire.');
+  if (bundle.phase.status === 'closed') return action('Phase clôturée', 'Cette phase est en consultation seule. Les pièces restent disponibles pour audit.', DN_OWNER, 'done');
+  const meeting = bundle.meeting;
+  if (meeting?.status === 'scheduled' && meeting.negotiation.confirmationStatus === 'awaiting_dn') return scheduledMeetingState(meeting, 'formelle');
+  if (!bundle.gateSatisfied) return action('Formulaire 010 attendu', 'Le postulant doit déposer le formulaire DN-AIR-R2-3-F-E-010 obligatoire.', APPLICANT_OWNER, 'waiting');
+  if (meeting?.status === 'scheduled' && meeting.negotiation.confirmationStatus === 'awaiting_applicant') return scheduledMeetingState(meeting, 'formelle');
+  if (bundle.gateNeedsResubmission) return action('Formulaire 010 à redéposer', 'Le postulant doit redéposer le formulaire 010 pour le transmettre au circuit DG.', APPLICANT_OWNER, 'waiting');
+  if (!bundle.verifiedGateReturn) {
+    if (bundle.gateCircuit?.status === 'submitted') return action('Mise en signature attendue', 'Réception / assistant DG prend en charge le formulaire 010.', RECEPTION_OWNER);
+    return action('Retour du formulaire 010 attendu', 'Le retour du circuit DG avec son document vérifié permettra la réunion formelle.', ASSISTANT_DG_OWNER, 'waiting');
   }
-
-  if (bundle.phase.status === 'closed') {
-    return {
-      title: 'Phase clôturée',
-      description: 'Cette phase est en consultation seule. Les pièces restent disponibles pour audit.',
-      state: 'done',
-      owner: DN_OWNER,
-    };
-  }
-
-  // Open phase: same order as the Demandes cockpit (apps/api/src/modules/
-  // requests/cockpit-next-action.ts, D9): DN parallel work, then the
-  // applicant, then the DG letter circuit, then the DN.
-  const meetingScheduled = bundle.meeting?.status === 'scheduled';
-
-  // 0. A counter-proposal awaits the DN: never shown as « en attente ».
-  if (meetingScheduled && bundle.meeting!.negotiation.confirmationStatus === 'awaiting_dn') {
-    return scheduledMeetingState(bundle.meeting!, 'formelle');
-  }
-
-  // 1. Applicant expected.
-  if (!bundle.letterCircuit) {
-    return {
-      title: 'Lettre officielle attendue',
-      description: 'Le postulant doit déposer la lettre de demande officielle depuis le portail.',
-      state: 'waiting',
-      owner: APPLICANT_OWNER,
-    };
-  }
-
-  if (meetingScheduled && bundle.meeting!.negotiation.confirmationStatus === 'awaiting_applicant') {
-    return scheduledMeetingState(bundle.meeting!, 'formelle');
-  }
-
-  if (expectsFormalDocuments(bundle.phase, bundle.documents)) {
-    return {
-      title: 'Pièces attendues du postulant',
-      description: `${bundle.completionRate}/11 documents déposés. Tous les documents obligatoires doivent être déposés.`,
-      state: 'waiting',
-      owner: APPLICANT_OWNER,
-    };
-  }
-
-  // 2. DG letter circuit.
-  if (bundle.letterCircuit.status === 'submitted') {
-    return {
-      title: 'Mise en signature attendue',
-      description: 'Réception / assistant DG imprime le courrier puis confirme sa mise en signature.',
-      state: 'action_required',
-      owner: RECEPTION_OWNER,
-    };
-  }
-
-  if (bundle.letterCircuit.status === 'in_signature_circuit') {
-    return {
-      title: 'Retour signé attendu',
-      description: 'Le courrier est en signature. Le scan du retour débloquera la réunion formelle.',
-      state: 'waiting',
-      owner: ASSISTANT_DG_OWNER,
-    };
-  }
-
-  if (bundle.letterCircuit.status === 'signed') {
-    return {
-      title: 'Finalisation du retour attendue',
-      description: 'Ancien statut intermédiaire : finaliser le retour signé depuis Courriers à traiter.',
-      state: 'waiting',
-      owner: ASSISTANT_DG_OWNER,
-    };
-  }
-
-  // 3. The DN works the phase.
-  if (!bundle.meeting) {
-    return {
-      title: 'Réunion formelle à planifier',
-      description: 'Planifier la réunion formelle. Le compte-rendu reste facultatif pour la clôture.',
-      state: 'action_required',
-      owner: DN_OWNER,
-    };
-  }
-
-  if (bundle.meeting.status === 'scheduled') {
-    return scheduledMeetingState(bundle.meeting, 'formelle');
-  }
-
-  return {
-    title: 'Phase prête à clôturer',
-    description: 'Les conditions obligatoires sont satisfaites. Le compte-rendu peut être ajouté, mais il est facultatif.',
-    state: 'action_required',
-    owner: DN_OWNER,
-  };
+  if (!meeting) return action('Réunion formelle à planifier', 'Planifier la réunion formelle après le retour vérifié du formulaire 010.');
+  if (meeting.status === 'scheduled') return scheduledMeetingState(meeting, 'formelle');
+  if (meeting.status !== 'held') return action('Réunion formelle à tenir', 'Une réunion formelle tenue est requise avant la clôture.');
+  if (!meeting.crDocumentUrl) return action('Compte rendu à préparer', 'Déposer le compte rendu préparé par la DN.');
+  if (!meeting.signedCrDocumentUrl) return action('Compte rendu signé attendu', 'Le postulant doit retourner le compte rendu signé.', APPLICANT_OWNER, 'waiting');
+  if (!meeting.finalCrDocumentUrl) return action('Compte rendu final à déposer', 'Finaliser le compte rendu après réception de la signature du postulant.');
+  return action('Phase prête à clôturer', 'Le courrier de clôture de Phase II doit suivre son circuit et revenir signé.');
 }
-
-export function formatDate(value: string | null | undefined): string {
-  if (!value) return '-';
-  return new Date(value).toLocaleDateString('fr-FR');
-}
-
-export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '-';
-  return new Date(value).toLocaleString('fr-FR');
-}
+export function formatDate(value: string | null | undefined): string { return value ? new Date(value).toLocaleDateString('fr-FR') : '-'; }
+export function formatDateTime(value: string | null | undefined): string { return value ? new Date(value).toLocaleString('fr-FR') : '-'; }

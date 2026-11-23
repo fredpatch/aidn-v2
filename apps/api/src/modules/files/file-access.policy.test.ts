@@ -27,6 +27,20 @@ describe('stable file address', () => {
 });
 
 describe('canAccessFile', () => {
+  it('limits the verified Form010 exception to reception and assistant DG on M4 slot assets', () => {
+    const source: FileContext = { ...dossier('M4') as Extract<FileContext, { kind: 'dossier' }>, formalGateCircuitSource: true };
+    for (const role of ['reception', 'assistant_dg']) {
+      assert.equal(canAccessFile(staff(role), source), true);
+      assert.equal(canAccessFile(staff(role), dossier('M4')), false);
+      assert.equal(canAccessFile(staff(role), { ...source, ownerType: 'meeting_report' }), false);
+      assert.equal(canAccessFile(staff(role), { ...source, stage: 'M3' }), false);
+    }
+    for (const role of ['assistant_dn', 'assistant_dj', 's5_agent', 'r3_agent']) {
+      assert.equal(canAccessFile(staff(role), source), false, role);
+    }
+    assert.equal(canAccessFile(applicant(7), source), true);
+    assert.equal(canAccessFile(applicant(8), source), false);
+  });
   it('allows the owning applicant only the explicitly verified signed M3 closure asset', () => {
     const verified = { ...dossier('M3', 'phase_closure_document'), applicantSignedClosure: true } as FileContext;
     assert.equal(canAccessFile(applicant(7), verified), true);
