@@ -7,6 +7,7 @@ import WorkflowCockpit from '../components/WorkflowCockpit';
 import { PhaseDossierContext } from '../components/PhaseDossierContext';
 import { ClosedDossierBanner, DossierStateValue, useDossierState } from '../components/DossierReadOnly';
 import PaymentCard from './components/PaymentCard';
+import AuditPlanCard from './components/AuditPlanCard';
 import SiteVisitCard from './components/SiteVisitCard';
 import VerdictCard from './components/VerdictCard';
 import { buildChecklist, formatDate, siteInspectionWorkflowSummary } from './helpers';
@@ -81,6 +82,7 @@ export default function SiteInspectionPhasePage() {
               phaseId={bundle.phase.id}
               payment={bundle.payment}
               canManagePayment={canManagePayment}
+              canSendInvoice={bundle.capabilities?.canSendInvoice === true}
               setActionError={setActionError}
             />
           )}
@@ -215,11 +217,13 @@ export default function SiteInspectionPhasePage() {
           </div>
         ) : (
           <>
+            <AuditPlanCard bundle={bundle} requestId={requestId} canManagePlan={canOperateDnWorkflow} />
             <PaymentCard
               requestId={requestId}
               phaseId={bundle.phase.id}
               payment={bundle.payment}
               canManagePayment={canManagePayment}
+              canSendInvoice={bundle.capabilities?.canSendInvoice === true}
               setActionError={setActionError}
             />
 
@@ -228,7 +232,7 @@ export default function SiteInspectionPhasePage() {
               siteVisit={bundle.siteVisit}
               requestId={requestId}
               invoiceSent={!!bundle.payment?.invoiceFileUrl}
-              canScheduleVisit={canOperateDnWorkflow}
+              canScheduleVisit={canOperateDnWorkflow && !bundle.currentAuditPlan}
               canMarkHeld={canSubmitInspectionOpinion && !canOperateDnWorkflow}
               setActionError={setActionError}
             />

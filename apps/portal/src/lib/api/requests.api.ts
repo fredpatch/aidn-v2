@@ -1,5 +1,6 @@
 import { api } from '../axios';
 import type {
+  ApplicantAuditPlan,
   CertificatesBundle,
   DeepEvaluationBundle,
   FormalBundle,
@@ -76,4 +77,14 @@ export async function fetchCertificatesBundle(requestId: number): Promise<Certif
 
 export async function submitCertificatesProof(phaseId: number, requestId: number, uploadAssetId: number): Promise<void> {
   await api.post(`/certificates/phases/${phaseId}/requests/${requestId}/proof`, { uploadAssetId });
+}
+
+export async function confirmInspectionAuditPlan(planId: number, documentVersionId: number): Promise<ApplicantAuditPlan> {
+  const { data } = await api.post<ApplicantAuditPlan>('/site-inspection/audit-plans/' + planId + '/confirm', { expectedDocumentVersionId: documentVersionId });
+  return data;
+}
+
+export async function requestInspectionAuditPlanRevision(planId: number, documentVersionId: number, applicantComment: string): Promise<ApplicantAuditPlan> {
+  const { data } = await api.post<ApplicantAuditPlan>('/site-inspection/audit-plans/' + planId + '/request-revision', { expectedDocumentVersionId: documentVersionId, applicantComment });
+  return data;
 }

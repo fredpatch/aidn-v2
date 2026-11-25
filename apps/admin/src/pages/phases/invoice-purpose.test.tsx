@@ -39,6 +39,7 @@ type CardProps = {
   phaseId: number;
   payment: typeof awaitingInvoice;
   canManagePayment: boolean;
+  canSendInvoice?: boolean;
   setActionError: () => void;
 };
 const CARDS: Record<'M5' | 'M6' | 'M7', ComponentType<CardProps>> = {
@@ -50,7 +51,7 @@ const CARDS: Record<'M5' | 'M6' | 'M7', ComponentType<CardProps>> = {
 function renderCard(code: 'M5' | 'M6' | 'M7', state: DossierState) {
   const Card = CARDS[code];
   return renderWithProviders(
-    <Card requestId="42" phaseId={7} payment={awaitingInvoice} canManagePayment setActionError={() => undefined} />,
+    <Card requestId="42" phaseId={7} payment={awaitingInvoice} canManagePayment {...(code === 'M6' ? { canSendInvoice: true } : {})} setActionError={() => undefined} />,
     { seed: [[queryKeys.phases.dossierState('42'), state]] }
   );
 }

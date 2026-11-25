@@ -21,6 +21,7 @@ interface PaymentCardProps {
   phaseId: number | undefined;
   payment: PaymentView | null;
   canManagePayment: boolean;
+  canSendInvoice?: boolean;
   setActionError: (message: string | null) => void;
 }
 
@@ -29,6 +30,7 @@ export default function PaymentCard({
   phaseId,
   payment,
   canManagePayment,
+  canSendInvoice = false,
   setActionError,
 }: PaymentCardProps) {
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
@@ -78,10 +80,11 @@ export default function PaymentCard({
       <div className="space-y-2">
         <p className="text-xs font-medium text-anac-navy">Facture</p>
         {!payment?.invoiceFileUrl ? (
-          canAct ? (
+          canAct && canSendInvoice ? (
             <div className="flex items-center gap-2">
               <input
                 type="file"
+                aria-label="Facture de démonstration/inspection"
                 accept=".pdf,.doc,.docx"
                 onChange={(e) => setInvoiceFile(e.target.files?.[0] ?? null)}
               />
@@ -92,7 +95,7 @@ export default function PaymentCard({
           ) : readOnly ? (
             <ClosedDossierNote>Aucune facture envoyée - dossier clos.</ClosedDossierNote>
           ) : (
-            <p className="text-anac-muted text-xs">En attente de l&apos;envoi par le service Finance.</p>
+            <p className="text-anac-muted text-xs">{canAct ? 'La facturation nécessite la confirmation du plan d’audit courant par le postulant.' : 'La facture sera transmise par le service Finance lorsqu’elle sera disponible.'}</p>
           )
         ) : (
           <p className="text-xs text-anac-muted">

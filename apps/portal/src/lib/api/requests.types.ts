@@ -109,6 +109,9 @@ export interface DeepEvaluationBundle {
 }
 
 export interface SiteInspectionBundle {
+  currentAuditPlan?: ApplicantAuditPlan | null;
+  planningStage?: 'plan_required' | 'awaiting_applicant_response' | 'revision_requested' | 'invoice_available' | 'awaiting_payment' | 'proof_pending_validation' | 'payment_validated' | 'historical_continuation' | 'read_only';
+  capabilities?: { canConfirmPlan: boolean; canRequestRevision: boolean };
   phase: { id: number; status: string } | null;
   payment: PaymentInfo | null;
   siteVisit: {
@@ -133,4 +136,19 @@ export interface SubmitMyRequestInput {
   requestType: string;
   message: string;
   uploadAssetId: number;
+}
+
+export interface ApplicantAuditPlan {
+  planId: number;
+  documentVersionId: number;
+  versionNumber: number;
+  documentAddress: string | null;
+  plannedStartAt: string;
+  plannedEndAt: string | null;
+  location: string;
+  scope: string;
+  uploadedAt: string;
+  applicantStatus: 'pending_response' | 'confirmed' | 'revision_requested';
+  applicantComment: string | null;
+  respondedAt: string | null;
 }

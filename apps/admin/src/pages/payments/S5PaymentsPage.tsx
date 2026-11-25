@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { XCircle } from 'lucide-react';
+import { isAxiosError } from 'axios';
 import DocumentViewer from '../../components/documents/DocumentViewer';
 import { Button } from '../../components/ui/button';
 import { Modal } from '../../components/ui/modal';
@@ -180,9 +181,15 @@ export default function S5PaymentsPage() {
       setActionError(apiErrorMessage(err, fallback));
       // K7c - dossier closed meanwhile (409 DOSSIER_CLOSED): close the dialog and
       // reload, so the row shows the dossier as closed with no action.
-      if (isDossierClosedError(err)) {
+      const planConflict = item.phaseCode === 'M6' && isAxiosError(err) && err.response?.status === 409
+        && typeof err.response.data?.code === 'string' && err.response.data.code.startsWith('AUDIT_PLAN_');
+      if (isDossierClosedError(err) || planConflict) {
         close();
         await reload();
+        if (planConflict) await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.siteInspection.bundle(String(item.requestId)) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.requests.all }),
+        ]);
       }
     } finally {
       setBusyId(null);

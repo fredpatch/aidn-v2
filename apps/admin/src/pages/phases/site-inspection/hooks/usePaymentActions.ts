@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '../../../../lib/axios';
+import { isAxiosError } from 'axios';
 import { rejectPayment, uploadFile, uploadInvoice, validatePayment } from '../api';
 import { queryKeys } from '../../../../lib/react-query/queryKeys';
 
@@ -24,8 +25,13 @@ export function usePaymentActions(
       await uploadInvoice(phaseId!, uploaded.uploadAssetId);
     },
     onSuccess: invalidate,
-    onError: (err) =>
-      setActionError(apiErrorMessage(err, 'Impossible de mettre en ligne la facture.')),
+    onError: async (err) => {
+      setActionError(apiErrorMessage(err, 'Impossible de mettre en ligne la facture.'));
+      if (isAxiosError(err) && err.response?.status === 409) await Promise.all([
+        invalidate(), queryClient.invalidateQueries({ queryKey: queryKeys.payments.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.requests.all }),
+      ]);
+    },
   });
 
   const validateMutation = useMutation({

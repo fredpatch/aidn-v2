@@ -1,0 +1,1123 @@
+{
+  "startedAt": "2026-11-25T09:10:48.392Z",
+  "database": "inspection_c3_browser_1795597828405",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "checks": [
+    {
+      "name": "A1 fresh M6 DN wording and Finance blocked",
+      "status": "PASS",
+      "at": "2026-11-25T09:11:30.928Z"
+    },
+    {
+      "name": "A2 DN real PDF upload and pending applicant current-only",
+      "status": "PASS",
+      "at": "2026-11-25T09:11:36.569Z"
+    },
+    {
+      "name": "A3 applicant opens and downloads without recording response",
+      "status": "PASS",
+      "at": "2026-11-25T09:11:38.532Z",
+      "detail": {
+        "applicant_status": "pending_response",
+        "responded_at": null
+      }
+    },
+    {
+      "name": "A4 explicit confirmation creates exact single linked visit and task",
+      "status": "PASS",
+      "at": "2026-11-25T09:11:45.741Z",
+      "detail": {
+        "planId": 1,
+        "siteVisitId": 1,
+        "respondedAt": "2026-11-25T08:11:40.130Z"
+      }
+    },
+    {
+      "name": "A5-A7 Finance invoice freezes plan; applicant proof; Finance validation",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:15.426Z",
+      "detail": {
+        "id": 1,
+        "phase_id": 9,
+        "invoice_file_url": "/api/files/6",
+        "invoice_uploaded_at": "2026-11-25T08:13:05.357Z",
+        "proof_file_url": "/api/files/7",
+        "proof_uploaded_at": "2026-11-25T08:13:08.472Z",
+        "status": "validated",
+        "validated_by": 2,
+        "validated_at": "2026-11-25T08:13:11.252Z",
+        "rejection_action": null,
+        "rejection_reason": null
+      }
+    },
+    {
+      "name": "B1 DN V1 upload",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:20.831Z"
+    },
+    {
+      "name": "B2-B4 revision blank/whitespace refused; trimmed exact reason; no visit",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:25.457Z",
+      "detail": {
+        "planId": 2,
+        "comment": "Revoir le périmètre — hangar B et zone moteurs.\nDécaler la visite après maintenance.",
+        "respondedAt": "2026-11-25T08:13:21.246Z"
+      }
+    },
+    {
+      "name": "B5 V2 upload retains V1 reason; Portal only V2; superseded file denied",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:31.588Z"
+    },
+    {
+      "name": "B6 V2 confirmation creates one V2 linked visit",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:36.478Z",
+      "detail": {
+        "planId": 3,
+        "siteVisitId": 2,
+        "respondedAt": "2026-11-25T08:13:35.150Z"
+      }
+    },
+    {
+      "name": "B7 invoice proof and Finance review preserved",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:45.151Z",
+      "detail": {
+        "id": 2,
+        "phase_id": 10,
+        "invoice_file_url": "/api/files/10",
+        "invoice_uploaded_at": "2026-11-25T08:13:40.300Z",
+        "proof_file_url": "/api/files/11",
+        "proof_uploaded_at": "2026-11-25T08:13:41.944Z",
+        "status": "validated",
+        "validated_by": 2,
+        "validated_at": "2026-11-25T08:13:44.103Z",
+        "rejection_action": null,
+        "rejection_reason": null
+      }
+    },
+    {
+      "name": "C1-C3 V1 confirmation and retained stale Finance/applicant dialogs",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:55.054Z"
+    },
+    {
+      "name": "C4 DN V2 retires V1 linked visit and removes Finance task",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:57.333Z",
+      "detail": {
+        "oldPlanId": 4,
+        "respondedAt": "2026-11-25T08:13:52.993Z",
+        "retiredVisitId": 3,
+        "status": "rescheduled",
+        "newPlanId": 5
+      }
+    },
+    {
+      "name": "C5 actual stale Finance modal click gets 409; refetch; no invoice",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:57.951Z",
+      "detail": {
+        "message": "Le postulant doit confirmer le plan courant avant la facturation.",
+        "code": "AUDIT_PLAN_CONFIRMATION_REQUIRED"
+      }
+    },
+    {
+      "name": "C6 actual stale V1 applicant dialog click conflicts and refreshes V2 without resubmit",
+      "status": "PASS",
+      "at": "2026-11-25T09:13:58.607Z",
+      "detail": {
+        "requestCount": 1,
+        "oldPlanId": 4,
+        "newPlanId": 5
+      }
+    },
+    {
+      "name": "C7 V2 confirmation restores Finance task",
+      "status": "PASS",
+      "at": "2026-11-25T09:14:02.189Z"
+    },
+    {
+      "name": "security foreign applicant cannot read or respond; roles cannot cross mutate",
+      "status": "PASS",
+      "at": "2026-11-25T09:14:02.403Z",
+      "detail": [
+        {
+          "name": "foreign read",
+          "status": 404
+        },
+        {
+          "name": "foreign response",
+          "status": 404
+        },
+        {
+          "name": "unauthorized internal upload",
+          "status": 403
+        },
+        {
+          "name": "Finance plan upload",
+          "status": 403
+        },
+        {
+          "name": "DN applicant response",
+          "status": 401
+        }
+      ]
+    },
+    {
+      "name": "security closed M6 and M7-open fixture refuse planning without reopen",
+      "status": "PASS",
+      "at": "2026-11-25T09:15:56.134Z",
+      "detail": [
+        {
+          "requestId": 6,
+          "phaseId": 14,
+          "status": 409,
+          "code": "PHASE_ALREADY_CLOSED"
+        },
+        {
+          "requestId": 7,
+          "phaseId": 15,
+          "status": 409,
+          "code": "AUDIT_PLAN_PHASE_PASSED"
+        }
+      ]
+    },
+    {
+      "name": "slot conflict real UI confirmation fails safely and refreshes",
+      "status": "PASS",
+      "at": "2026-11-25T09:16:09.309Z",
+      "detail": {
+        "conflictingVisitId": 5,
+        "planId": 6
+      }
+    },
+    {
+      "name": "historical invoice without plan permits existing proof and Finance validation",
+      "status": "PASS",
+      "at": "2026-11-25T09:23:12.840Z",
+      "detail": {
+        "fixture": "TEST ONLY mocked historical pre-existing invoice/payment with its own real uploaded PDF asset and document_version; no historical production data",
+        "payment": {
+          "id": 5,
+          "phase_id": 13,
+          "invoice_file_url": "/api/files/19",
+          "invoice_uploaded_at": "2026-11-25T08:17:01.522Z",
+          "proof_file_url": "/api/files/20",
+          "proof_uploaded_at": "2026-11-25T08:23:09.188Z",
+          "status": "validated",
+          "validated_by": 2,
+          "validated_at": "2026-11-25T08:23:10.780Z",
+          "rejection_action": null,
+          "rejection_reason": null
+        }
+      }
+    },
+    {
+      "name": "final Portal code real confirmation after refresh handling fix",
+      "status": "PASS",
+      "at": "2026-11-25T09:24:01.629Z",
+      "detail": {
+        "retiredDedicatedConflictFixtureMeetingId": 5,
+        "id": 6,
+        "site_visit_id": 7,
+        "responded_at": "2026-11-25T08:24:00.888Z",
+        "applicant_status": "confirmed"
+      }
+    }
+  ],
+  "fixtures": {
+    "A": {
+      "org": 1,
+      "applicant": 1,
+      "email": "c3_a@example.test",
+      "request": 1,
+      "name": "A",
+      "slot": 1,
+      "phase": 9,
+      "plan": {
+        "planId": 1,
+        "versionNumber": 1,
+        "documentVersionId": 5,
+        "documentAddress": "/api/files/5",
+        "plannedStartAt": "2030-01-15T08:00:00.000Z",
+        "plannedEndAt": "2030-01-15T16:00:00.000Z",
+        "location": "TEST ONLY Hangar 1 V1",
+        "scope": "TEST ONLY scope 1 V1",
+        "uploadedAt": "2026-11-25T09:11:33.475Z",
+        "applicantStatus": "confirmed",
+        "applicantComment": null,
+        "respondedAt": "2026-11-25T09:11:40.130Z"
+      }
+    },
+    "B": {
+      "org": 2,
+      "applicant": 2,
+      "email": "c3_b@example.test",
+      "request": 2,
+      "name": "B",
+      "slot": 2,
+      "phase": 10,
+      "plan": {
+        "planId": 3,
+        "versionNumber": 2,
+        "documentVersionId": 9,
+        "documentAddress": "/api/files/9",
+        "plannedStartAt": "2030-02-15T08:00:00.000Z",
+        "plannedEndAt": "2030-02-15T16:00:00.000Z",
+        "location": "TEST ONLY Hangar 2 V2",
+        "scope": "TEST ONLY scope 2 V2",
+        "uploadedAt": "2026-11-25T09:13:28.458Z",
+        "applicantStatus": "confirmed",
+        "applicantComment": null,
+        "respondedAt": "2026-11-25T09:13:35.150Z"
+      },
+      "reason": "Revoir le périmètre — hangar B et zone moteurs.\nDécaler la visite après maintenance.",
+      "old": {
+        "planId": 2,
+        "versionNumber": 1,
+        "documentVersionId": 8,
+        "documentAddress": "/api/files/8",
+        "plannedStartAt": "2030-02-15T08:00:00.000Z",
+        "plannedEndAt": "2030-02-15T16:00:00.000Z",
+        "location": "TEST ONLY Hangar 2 V1",
+        "scope": "TEST ONLY scope 2 V1",
+        "assignedInspectorId": 4,
+        "uploadedBy": 1,
+        "uploadedAt": "2026-11-25T09:13:18.620Z",
+        "applicantStatus": "pending_response",
+        "applicantComment": null,
+        "respondedByApplicantId": null,
+        "respondedAt": null,
+        "supersededAt": null,
+        "siteVisitId": null
+      }
+    },
+    "C": {
+      "org": 3,
+      "applicant": 3,
+      "email": "c3_c@example.test",
+      "request": 3,
+      "name": "C",
+      "slot": 3,
+      "phase": 11,
+      "plan": {
+        "planId": 5,
+        "versionNumber": 2,
+        "documentVersionId": 13,
+        "documentAddress": "/api/files/13",
+        "plannedStartAt": "2030-03-15T08:00:00.000Z",
+        "plannedEndAt": "2030-03-15T16:00:00.000Z",
+        "location": "TEST ONLY Hangar 3 V2",
+        "scope": "TEST ONLY scope 3 V2",
+        "assignedInspectorId": 4,
+        "uploadedBy": 1,
+        "uploadedAt": "2026-11-25T09:13:57.187Z",
+        "applicantStatus": "pending_response",
+        "applicantComment": null,
+        "respondedByApplicantId": null,
+        "respondedAt": null,
+        "supersededAt": null,
+        "siteVisitId": null
+      },
+      "old": {
+        "planId": 4,
+        "versionNumber": 1,
+        "documentVersionId": 12,
+        "documentAddress": "/api/files/12",
+        "plannedStartAt": "2030-03-15T08:00:00.000Z",
+        "plannedEndAt": "2030-03-15T16:00:00.000Z",
+        "location": "TEST ONLY Hangar 3 V1",
+        "scope": "TEST ONLY scope 3 V1",
+        "assignedInspectorId": 4,
+        "uploadedBy": 1,
+        "uploadedAt": "2026-11-25T09:13:47.006Z",
+        "applicantStatus": "pending_response",
+        "applicantComment": null,
+        "respondedByApplicantId": null,
+        "respondedAt": null,
+        "supersededAt": null,
+        "siteVisitId": null
+      },
+      "oldConfirmed": {
+        "id": 4,
+        "phase_id": 11,
+        "version_number": 1,
+        "document_version_id": 12,
+        "planned_start_at": "2030-03-15T07:00:00.000Z",
+        "planned_end_at": "2030-03-15T15:00:00.000Z",
+        "location": "TEST ONLY Hangar 3 V1",
+        "scope": "TEST ONLY scope 3 V1",
+        "assigned_inspector_id": 4,
+        "uploaded_by": 1,
+        "uploaded_at": "2026-11-25T08:13:47.006Z",
+        "applicant_status": "confirmed",
+        "applicant_comment": null,
+        "responded_by_applicant_id": 3,
+        "responded_at": "2026-11-25T08:13:52.993Z",
+        "superseded_at": null,
+        "site_visit_id": 3
+      }
+    },
+    "foreign": {
+      "org": 4,
+      "applicant": 4,
+      "email": "c3_foreign@example.test",
+      "request": 4,
+      "name": "foreign",
+      "slot": 4,
+      "phase": 12
+    },
+    "historical": {
+      "org": 5,
+      "applicant": 5,
+      "email": "c3_historical@example.test",
+      "request": 5,
+      "name": "historical",
+      "slot": 5,
+      "phase": 13
+    },
+    "closed": {
+      "org": 6,
+      "applicant": 6,
+      "email": "c3_closed@example.test",
+      "request": 6,
+      "name": "closed",
+      "slot": 6,
+      "phase": 14
+    },
+    "m7": {
+      "org": 7,
+      "applicant": 7,
+      "email": "c3_m7@example.test",
+      "request": 7,
+      "name": "m7",
+      "slot": 7,
+      "phase": 15
+    },
+    "slot": {
+      "org": 8,
+      "applicant": 8,
+      "email": "c3_slot@example.test",
+      "request": 8,
+      "name": "slot",
+      "slot": 8,
+      "phase": 16,
+      "plan": {
+        "planId": 6,
+        "versionNumber": 1,
+        "documentVersionId": 14,
+        "documentAddress": "/api/files/17",
+        "plannedStartAt": "2030-08-15T08:00:00.000Z",
+        "plannedEndAt": "2030-08-15T16:00:00.000Z",
+        "location": "TEST ONLY Hangar 8 V1",
+        "scope": "TEST ONLY scope 8 V1",
+        "assignedInspectorId": 4,
+        "uploadedBy": 1,
+        "uploadedAt": "2026-11-25T09:16:03.909Z",
+        "applicantStatus": "pending_response",
+        "applicantComment": null,
+        "respondedByApplicantId": null,
+        "respondedAt": null,
+        "supersededAt": null,
+        "siteVisitId": null
+      }
+    }
+  },
+  "actors": {
+    "dn": {
+      "id": 1,
+      "code": "C3_dn",
+      "role": "dn_agent"
+    },
+    "finance": {
+      "id": 2,
+      "code": "C3_finance",
+      "role": "s5_agent"
+    },
+    "other": {
+      "id": 3,
+      "code": "C3_other",
+      "role": "reception"
+    },
+    "inspector": {
+      "id": 4,
+      "code": "C3_inspector",
+      "role": "r3_agent"
+    },
+    "bootstrap": {
+      "id": 5,
+      "code": "C3_bootstrap",
+      "role": "SU"
+    }
+  },
+  "chrome": "Chrome/151.0.7922.47",
+  "finishedAt": "2026-11-25T09:24:01.680Z",
+  "databaseSnapshot": {
+    "migrations": [
+      {
+        "id": 1,
+        "created_at": "1788872666556"
+      },
+      {
+        "id": 2,
+        "created_at": "1790345966465"
+      },
+      {
+        "id": 3,
+        "created_at": "1790772857414"
+      },
+      {
+        "id": 4,
+        "created_at": "1791194929217"
+      },
+      {
+        "id": 5,
+        "created_at": "1791529052933"
+      },
+      {
+        "id": 6,
+        "created_at": "1791550302582"
+      },
+      {
+        "id": 7,
+        "created_at": "1791551383879"
+      },
+      {
+        "id": 8,
+        "created_at": "1791970828900"
+      },
+      {
+        "id": 9,
+        "created_at": "1791980150761"
+      },
+      {
+        "id": 10,
+        "created_at": "1791988141665"
+      },
+      {
+        "id": 11,
+        "created_at": "1792046309035"
+      },
+      {
+        "id": 12,
+        "created_at": "1793691775968"
+      },
+      {
+        "id": 13,
+        "created_at": "1793776990577"
+      },
+      {
+        "id": 14,
+        "created_at": "1793943335516"
+      },
+      {
+        "id": 15,
+        "created_at": "1793944881678"
+      },
+      {
+        "id": 16,
+        "created_at": "1793946978720"
+      },
+      {
+        "id": 17,
+        "created_at": "1793947053343"
+      },
+      {
+        "id": 18,
+        "created_at": "1794387600000"
+      },
+      {
+        "id": 19,
+        "created_at": "1794387600001"
+      },
+      {
+        "id": 20,
+        "created_at": "1794816000000"
+      },
+      {
+        "id": 21,
+        "created_at": "1794844800000"
+      },
+      {
+        "id": 22,
+        "created_at": "1795420800000"
+      },
+      {
+        "id": 23,
+        "created_at": "1795593008610"
+      }
+    ],
+    "plans": [
+      {
+        "id": 1,
+        "phase_id": 9,
+        "version_number": 1,
+        "document_version_id": 5,
+        "applicant_status": "confirmed",
+        "applicant_comment": null,
+        "uploaded_at": "2026-11-25T08:11:33.475Z",
+        "responded_at": "2026-11-25T08:11:40.130Z",
+        "responded_by_applicant_id": 1,
+        "site_visit_id": 1,
+        "superseded_at": null
+      },
+      {
+        "id": 2,
+        "phase_id": 10,
+        "version_number": 1,
+        "document_version_id": 8,
+        "applicant_status": "revision_requested",
+        "applicant_comment": "Revoir le périmètre — hangar B et zone moteurs.\nDécaler la visite après maintenance.",
+        "uploaded_at": "2026-11-25T08:13:18.620Z",
+        "responded_at": "2026-11-25T08:13:21.246Z",
+        "responded_by_applicant_id": 2,
+        "site_visit_id": null,
+        "superseded_at": "2026-11-25T08:13:28.458Z"
+      },
+      {
+        "id": 3,
+        "phase_id": 10,
+        "version_number": 2,
+        "document_version_id": 9,
+        "applicant_status": "confirmed",
+        "applicant_comment": null,
+        "uploaded_at": "2026-11-25T08:13:28.458Z",
+        "responded_at": "2026-11-25T08:13:35.150Z",
+        "responded_by_applicant_id": 2,
+        "site_visit_id": 2,
+        "superseded_at": null
+      },
+      {
+        "id": 4,
+        "phase_id": 11,
+        "version_number": 1,
+        "document_version_id": 12,
+        "applicant_status": "confirmed",
+        "applicant_comment": null,
+        "uploaded_at": "2026-11-25T08:13:47.006Z",
+        "responded_at": "2026-11-25T08:13:52.993Z",
+        "responded_by_applicant_id": 3,
+        "site_visit_id": 3,
+        "superseded_at": "2026-11-25T08:13:57.187Z"
+      },
+      {
+        "id": 5,
+        "phase_id": 11,
+        "version_number": 2,
+        "document_version_id": 13,
+        "applicant_status": "confirmed",
+        "applicant_comment": null,
+        "uploaded_at": "2026-11-25T08:13:57.187Z",
+        "responded_at": "2026-11-25T08:13:59.803Z",
+        "responded_by_applicant_id": 3,
+        "site_visit_id": 4,
+        "superseded_at": null
+      },
+      {
+        "id": 6,
+        "phase_id": 16,
+        "version_number": 1,
+        "document_version_id": 14,
+        "applicant_status": "confirmed",
+        "applicant_comment": null,
+        "uploaded_at": "2026-11-25T08:16:03.909Z",
+        "responded_at": "2026-11-25T08:24:00.888Z",
+        "responded_by_applicant_id": 8,
+        "site_visit_id": 7,
+        "superseded_at": null
+      }
+    ],
+    "visits": [
+      {
+        "id": 1,
+        "phase_id": 9,
+        "dn_agent_id": 4,
+        "scheduled_at": "2030-01-15T07:00:00.000Z",
+        "status": "scheduled"
+      },
+      {
+        "id": 2,
+        "phase_id": 10,
+        "dn_agent_id": 4,
+        "scheduled_at": "2030-02-15T07:00:00.000Z",
+        "status": "scheduled"
+      },
+      {
+        "id": 3,
+        "phase_id": 11,
+        "dn_agent_id": 4,
+        "scheduled_at": "2030-03-15T07:00:00.000Z",
+        "status": "rescheduled"
+      },
+      {
+        "id": 4,
+        "phase_id": 11,
+        "dn_agent_id": 4,
+        "scheduled_at": "2030-03-15T07:00:00.000Z",
+        "status": "scheduled"
+      },
+      {
+        "id": 5,
+        "phase_id": 12,
+        "dn_agent_id": 4,
+        "scheduled_at": "2030-08-15T07:00:00.000Z",
+        "status": "rescheduled"
+      },
+      {
+        "id": 7,
+        "phase_id": 16,
+        "dn_agent_id": 4,
+        "scheduled_at": "2030-08-15T07:00:00.000Z",
+        "status": "scheduled"
+      }
+    ],
+    "payments": [
+      {
+        "id": 1,
+        "phase_id": 9,
+        "status": "validated",
+        "invoice_file_url": "/api/files/6",
+        "invoice_uploaded_at": "2026-11-25T08:13:05.357Z",
+        "proof_file_url": "/api/files/7",
+        "proof_uploaded_at": "2026-11-25T08:13:08.472Z",
+        "validated_at": "2026-11-25T08:13:11.252Z",
+        "validated_by": 2
+      },
+      {
+        "id": 2,
+        "phase_id": 10,
+        "status": "validated",
+        "invoice_file_url": "/api/files/10",
+        "invoice_uploaded_at": "2026-11-25T08:13:40.300Z",
+        "proof_file_url": "/api/files/11",
+        "proof_uploaded_at": "2026-11-25T08:13:41.944Z",
+        "validated_at": "2026-11-25T08:13:44.103Z",
+        "validated_by": 2
+      },
+      {
+        "id": 3,
+        "phase_id": 11,
+        "status": "awaiting_invoice",
+        "invoice_file_url": null,
+        "invoice_uploaded_at": null,
+        "proof_file_url": null,
+        "proof_uploaded_at": null,
+        "validated_at": null,
+        "validated_by": null
+      },
+      {
+        "id": 4,
+        "phase_id": 12,
+        "status": "awaiting_invoice",
+        "invoice_file_url": null,
+        "invoice_uploaded_at": null,
+        "proof_file_url": null,
+        "proof_uploaded_at": null,
+        "validated_at": null,
+        "validated_by": null
+      },
+      {
+        "id": 5,
+        "phase_id": 13,
+        "status": "validated",
+        "invoice_file_url": "/api/files/19",
+        "invoice_uploaded_at": "2026-11-25T08:17:01.522Z",
+        "proof_file_url": "/api/files/20",
+        "proof_uploaded_at": "2026-11-25T08:23:09.188Z",
+        "validated_at": "2026-11-25T08:23:10.780Z",
+        "validated_by": 2
+      },
+      {
+        "id": 6,
+        "phase_id": 14,
+        "status": "awaiting_invoice",
+        "invoice_file_url": null,
+        "invoice_uploaded_at": null,
+        "proof_file_url": null,
+        "proof_uploaded_at": null,
+        "validated_at": null,
+        "validated_by": null
+      },
+      {
+        "id": 7,
+        "phase_id": 15,
+        "status": "awaiting_invoice",
+        "invoice_file_url": null,
+        "invoice_uploaded_at": null,
+        "proof_file_url": null,
+        "proof_uploaded_at": null,
+        "validated_at": null,
+        "validated_by": null
+      },
+      {
+        "id": 8,
+        "phase_id": 16,
+        "status": "awaiting_invoice",
+        "invoice_file_url": null,
+        "invoice_uploaded_at": null,
+        "proof_file_url": null,
+        "proof_uploaded_at": null,
+        "validated_at": null,
+        "validated_by": null
+      }
+    ],
+    "audit": [
+      {
+        "id": 10,
+        "action": "PHASE_OPENED",
+        "module": "M6",
+        "entity_id": 9,
+        "request_id": 1,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:14.333Z"
+      },
+      {
+        "id": 12,
+        "action": "PHASE_OPENED",
+        "module": "M6",
+        "entity_id": 10,
+        "request_id": 2,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:16.092Z"
+      },
+      {
+        "id": 14,
+        "action": "PHASE_OPENED",
+        "module": "M6",
+        "entity_id": 11,
+        "request_id": 3,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:17.407Z"
+      },
+      {
+        "id": 16,
+        "action": "PHASE_OPENED",
+        "module": "M6",
+        "entity_id": 12,
+        "request_id": 4,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:19.778Z"
+      },
+      {
+        "id": 18,
+        "action": "PHASE_OPENED",
+        "module": "M6",
+        "entity_id": 13,
+        "request_id": 5,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:22.357Z"
+      },
+      {
+        "id": 20,
+        "action": "PHASE_OPENED",
+        "module": "M6",
+        "entity_id": 14,
+        "request_id": 6,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:23.891Z"
+      },
+      {
+        "id": 22,
+        "action": "PHASE_OPENED",
+        "module": "M6",
+        "entity_id": 15,
+        "request_id": 7,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:25.670Z"
+      },
+      {
+        "id": 24,
+        "action": "PHASE_OPENED",
+        "module": "M6",
+        "entity_id": 16,
+        "request_id": 8,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:27.639Z"
+      },
+      {
+        "id": 25,
+        "action": "AUDIT_PLAN_UPLOADED",
+        "module": "M6",
+        "entity_id": 1,
+        "request_id": 1,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:11:33.453Z"
+      },
+      {
+        "id": 26,
+        "action": "MEETING_SCHEDULED",
+        "module": "M6",
+        "entity_id": 1,
+        "request_id": 1,
+        "user_id": null,
+        "applicant_id": 1,
+        "created_at": "2026-11-25T08:11:40.116Z"
+      },
+      {
+        "id": 27,
+        "action": "AUDIT_PLAN_CONFIRMED",
+        "module": "M6",
+        "entity_id": 1,
+        "request_id": 1,
+        "user_id": null,
+        "applicant_id": 1,
+        "created_at": "2026-11-25T08:11:40.116Z"
+      },
+      {
+        "id": 40,
+        "action": "INVOICE_UPLOADED",
+        "module": "M6",
+        "entity_id": 1,
+        "request_id": 1,
+        "user_id": 2,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:05.340Z"
+      },
+      {
+        "id": 41,
+        "action": "PAYMENT_PROOF_UPLOADED",
+        "module": "M6",
+        "entity_id": 1,
+        "request_id": 1,
+        "user_id": null,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:08.463Z"
+      },
+      {
+        "id": 42,
+        "action": "PAYMENT_VALIDATED",
+        "module": "M6",
+        "entity_id": 1,
+        "request_id": 1,
+        "user_id": 2,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:11.242Z"
+      },
+      {
+        "id": 43,
+        "action": "AUDIT_PLAN_UPLOADED",
+        "module": "M6",
+        "entity_id": 2,
+        "request_id": 2,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:18.592Z"
+      },
+      {
+        "id": 44,
+        "action": "AUDIT_PLAN_REVISION_REQUESTED",
+        "module": "M6",
+        "entity_id": 2,
+        "request_id": 2,
+        "user_id": null,
+        "applicant_id": 2,
+        "created_at": "2026-11-25T08:13:21.229Z"
+      },
+      {
+        "id": 45,
+        "action": "AUDIT_PLAN_SUPERSEDED",
+        "module": "M6",
+        "entity_id": 2,
+        "request_id": 2,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:28.428Z"
+      },
+      {
+        "id": 46,
+        "action": "AUDIT_PLAN_UPLOADED",
+        "module": "M6",
+        "entity_id": 3,
+        "request_id": 2,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:28.428Z"
+      },
+      {
+        "id": 47,
+        "action": "MEETING_SCHEDULED",
+        "module": "M6",
+        "entity_id": 2,
+        "request_id": 2,
+        "user_id": null,
+        "applicant_id": 2,
+        "created_at": "2026-11-25T08:13:35.123Z"
+      },
+      {
+        "id": 48,
+        "action": "AUDIT_PLAN_CONFIRMED",
+        "module": "M6",
+        "entity_id": 3,
+        "request_id": 2,
+        "user_id": null,
+        "applicant_id": 2,
+        "created_at": "2026-11-25T08:13:35.123Z"
+      },
+      {
+        "id": 49,
+        "action": "INVOICE_UPLOADED",
+        "module": "M6",
+        "entity_id": 2,
+        "request_id": 2,
+        "user_id": 2,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:40.273Z"
+      },
+      {
+        "id": 50,
+        "action": "PAYMENT_PROOF_UPLOADED",
+        "module": "M6",
+        "entity_id": 2,
+        "request_id": 2,
+        "user_id": null,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:41.934Z"
+      },
+      {
+        "id": 51,
+        "action": "PAYMENT_VALIDATED",
+        "module": "M6",
+        "entity_id": 2,
+        "request_id": 2,
+        "user_id": 2,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:44.101Z"
+      },
+      {
+        "id": 52,
+        "action": "AUDIT_PLAN_UPLOADED",
+        "module": "M6",
+        "entity_id": 4,
+        "request_id": 3,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:46.992Z"
+      },
+      {
+        "id": 54,
+        "action": "MEETING_SCHEDULED",
+        "module": "M6",
+        "entity_id": 3,
+        "request_id": 3,
+        "user_id": null,
+        "applicant_id": 3,
+        "created_at": "2026-11-25T08:13:52.987Z"
+      },
+      {
+        "id": 55,
+        "action": "AUDIT_PLAN_CONFIRMED",
+        "module": "M6",
+        "entity_id": 4,
+        "request_id": 3,
+        "user_id": null,
+        "applicant_id": 3,
+        "created_at": "2026-11-25T08:13:52.987Z"
+      },
+      {
+        "id": 56,
+        "action": "AUDIT_PLAN_SUPERSEDED",
+        "module": "M6",
+        "entity_id": 4,
+        "request_id": 3,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:57.177Z"
+      },
+      {
+        "id": 57,
+        "action": "AUDIT_PLAN_UPLOADED",
+        "module": "M6",
+        "entity_id": 5,
+        "request_id": 3,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:13:57.177Z"
+      },
+      {
+        "id": 58,
+        "action": "MEETING_SCHEDULED",
+        "module": "M6",
+        "entity_id": 4,
+        "request_id": 3,
+        "user_id": null,
+        "applicant_id": 3,
+        "created_at": "2026-11-25T08:13:59.793Z"
+      },
+      {
+        "id": 59,
+        "action": "AUDIT_PLAN_CONFIRMED",
+        "module": "M6",
+        "entity_id": 5,
+        "request_id": 3,
+        "user_id": null,
+        "applicant_id": 3,
+        "created_at": "2026-11-25T08:13:59.793Z"
+      },
+      {
+        "id": 72,
+        "action": "AUDIT_PLAN_UPLOADED",
+        "module": "M6",
+        "entity_id": 6,
+        "request_id": 8,
+        "user_id": 1,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:16:03.718Z"
+      },
+      {
+        "id": 89,
+        "action": "PAYMENT_PROOF_UPLOADED",
+        "module": "M6",
+        "entity_id": 5,
+        "request_id": 5,
+        "user_id": null,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:23:09.183Z"
+      },
+      {
+        "id": 90,
+        "action": "PAYMENT_VALIDATED",
+        "module": "M6",
+        "entity_id": 5,
+        "request_id": 5,
+        "user_id": 2,
+        "applicant_id": null,
+        "created_at": "2026-11-25T08:23:10.778Z"
+      },
+      {
+        "id": 94,
+        "action": "MEETING_SCHEDULED",
+        "module": "M6",
+        "entity_id": 7,
+        "request_id": 8,
+        "user_id": null,
+        "applicant_id": 8,
+        "created_at": "2026-11-25T08:24:00.837Z"
+      },
+      {
+        "id": 95,
+        "action": "AUDIT_PLAN_CONFIRMED",
+        "module": "M6",
+        "entity_id": 6,
+        "request_id": 8,
+        "user_id": null,
+        "applicant_id": 8,
+        "created_at": "2026-11-25T08:24:00.837Z"
+      }
+    ]
+  }
+}

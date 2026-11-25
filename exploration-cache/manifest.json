@@ -2,11 +2,11 @@
   "project": "AIDN v2 - Application Informatique de la Direction de la Navigabilite",
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
-  "branch": "codex/inspection-v2c2",
+  "branch": "codex/inspection-v2c3",
   "lastUpdated": "2026-11-25T00:00:00+01:00",
-  "currentSprint": "INSPECTION-V2C2",
-  "currentSprintFocus": "Owner applicant immutable confirm/revision response, atomic derived visit, exact linked retirement on V2, shared first-invoice gate/Financequeue/aging and server action discovery; no C3 UI.",
-  "status": "C2 verified: API1179/Admin579/Portal214 =1972; typecheck/build/lint/diff/drift and disposable replay through0022 pass. Report docs/technical/inspection-v2c2.md. Existing payment flow/history preserved. No new migration, demo DB write, browser, C3 or FB20-25 change, push or merge.",
+  "currentSprint": "INSPECTION-V2C3",
+  "currentSprintFocus": "DN validated-plan upload/history, current-only applicant confirm/revision UI, server-capability Finance gating and real multi-role Chrome acceptance. FB16-19 only; backend C1/C2 unchanged.",
+  "status": "C3 UI and actual browser A/B/C/security/slot/historical evidence: docs/technical/inspection-v2c3.md and docs/qa/inspection-v2c3/. Final automated totals are recorded in the report. No new migration, demo DB write, FB20-25 change, push or merge.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,9 +14,9 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "INSPECTION-V2C2 applicant response and Finance gate.",
+    "task": "INSPECTION-V2C3 Admin/Portal UI and browser acceptance.",
     "startedAt": "2026-11-25",
-    "nextAction": "Review dedicated local C2 commit. Stop after C2; C3 UI/browser acceptance only on request. Do not apply0022 to demo DB without explicit request. Preserve demo dossier28 and prior untracked artifacts; no push/merge.",
+    "nextAction": "Review dedicated local C3 commit and its QA evidence. Stop after C3; FB11 M6 remains MISMATCH and FB20-25 pending/mismatch. Do not apply0022 to demo DB without explicit request. Preserve demo dossier28 and prior untracked artifacts; no push/merge.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
       "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",
@@ -39,6 +39,12 @@
     }
   },
   "index": [
+    {
+      "path": "06-workflows/INSPECTION_V2C3_UI_ACCEPTANCE.md",
+      "type": "validation",
+      "tags": ["m6", "inspection-v2c3", "browser", "audit-plan", "finance"],
+      "summary": "DN/owner UI, exact response IDs, stale dialogs, current-only evidence and actual Chrome A/B/C/security/historical acceptance; FB16-19 only"
+    },
     {
       "path": "06-workflows/PRELIM_POST_WORKSHOP_FIXES.md",
       "type": "validation",

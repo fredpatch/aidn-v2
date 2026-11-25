@@ -1,4 +1,5 @@
 import { Send } from 'lucide-react';
+import { useId } from 'react';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/modal';
 
@@ -20,6 +21,7 @@ export function CockpitUploadModal({
   onClose: () => void;
   onSubmit: () => void;
 }) {
+  const inputId = useId();
   return (
     <Modal
       title={title}
@@ -38,8 +40,8 @@ export function CockpitUploadModal({
       }
     >
       <div className="space-y-2">
-        <label className="label">{label}</label>
-        <input type="file" accept={accept} disabled={busy} onChange={(event) => onFileChange(event.target.files?.[0] ?? null)} />
+        <label className="label" htmlFor={inputId}>{label}</label>
+        <input id={inputId} type="file" accept={accept} disabled={busy} onChange={(event) => onFileChange(event.target.files?.[0] ?? null)} />
         {file ? <p className="text-xs text-anac-muted">{file.name}</p> : null}
         {hint ? <p className="text-xs text-anac-muted">{hint}</p> : null}
       </div>

@@ -57,3 +57,16 @@ describe('siteInspectionWorkflowSummary (SESSION1-UX-1 §7.6)', () => {
     expect(held.state).toBe('action_required');
   });
 });
+
+describe('server planning stage drives M6 next action', () => {
+  it.each([
+    ['plan_required', 'Plan d’audit à transmettre', DN_OWNER],
+    ['awaiting_applicant_response', 'Réponse du postulant attendue', APPLICANT_OWNER],
+    ['revision_requested', 'Nouvelle version du plan à transmettre', DN_OWNER],
+    ['invoice_available', 'Facture à transmettre', FINANCE_OWNER],
+  ])('%s uses server stage instead of premature invoice action', (planningStage, title, owner) => {
+    const summary = siteInspectionWorkflowSummary(bundle({ planningStage, payment: payment({ invoiceFileUrl: null }) }));
+    expect(summary.title).toBe(title);
+    expect(summary.owner).toEqual(owner);
+  });
+});

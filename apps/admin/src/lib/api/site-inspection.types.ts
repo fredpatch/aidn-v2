@@ -28,7 +28,27 @@ export interface InspectionView {
   submittedAt: string;
 }
 
+export interface AuditPlanView {
+  planId: number; versionNumber: number; documentVersionId: number;
+  documentAddress: string | null;
+  plannedStartAt: string; plannedEndAt: string | null;
+  location: string; scope: string; assignedInspectorId: number;
+  uploadedBy: number; uploadedAt: string;
+  applicantStatus: 'pending_response' | 'confirmed' | 'revision_requested';
+  applicantComment: string | null; respondedByApplicantId: number | null;
+  respondedAt: string | null; supersededAt: string | null; siteVisitId: number | null;
+}
+export interface UploadAuditPlanCommand {
+  phaseId: number; uploadAssetId: number; expectedCurrentPlanId: number | null;
+  plannedStartAt: string; plannedEndAt: string | null;
+  location: string; scope: string; assignedInspectorId: number;
+}
 export interface SiteInspectionBundle {
+  currentAuditPlan?: AuditPlanView | null;
+  auditPlanHistory?: AuditPlanView[];
+  planningStage?: 'plan_required' | 'awaiting_applicant_response' | 'revision_requested' | 'invoice_available' | 'awaiting_payment' | 'proof_pending_validation' | 'payment_validated' | 'historical_continuation' | 'read_only';
+  planningBlocker?: string | null;
+  capabilities?: { canUploadPlan: boolean; canConfirmPlan: boolean; canRequestRevision: boolean; canSendInvoice: boolean };
   phase: {
     id: number;
     status: string;

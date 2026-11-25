@@ -9,4 +9,5 @@ export {
   submitVerdict,
   fetchUsersByRole,
   uploadFile,
+  uploadAuditPlan,
 } from '../../../lib/api/site-inspection.api';

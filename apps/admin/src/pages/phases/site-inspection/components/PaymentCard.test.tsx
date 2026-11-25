@@ -22,7 +22,7 @@ const payment = (over: Partial<PaymentView> = {}): PaymentView => ({
   ...over,
 });
 
-function setup({ value = payment(), canManagePayment = true }: { value?: PaymentView | null; canManagePayment?: boolean } = {}) {
+function setup({ value = payment(), canManagePayment = true, canSendInvoice = true }: { value?: PaymentView | null; canManagePayment?: boolean; canSendInvoice?: boolean } = {}) {
   const setActionError = vi.fn();
   const post = vi.spyOn(api, 'post').mockImplementation(async (url: string) =>
     url === '/uploads' ? { data: { uploadAssetId: 77 } } : { data: {} },
@@ -36,6 +36,7 @@ function setup({ value = payment(), canManagePayment = true }: { value?: Payment
       phaseId={PHASE_ID}
       payment={value}
       canManagePayment={canManagePayment}
+      canSendInvoice={canSendInvoice}
       setActionError={setActionError}
     />,
 { seed: [[queryKeys.phases.dossierState('9'), { status: 'in_progress', closed: false, closedAt: null, rejectionReason: null, identity: null }]] },
@@ -128,6 +129,11 @@ describe('<PaymentCard> M6 - rejection', () => {
 });
 
 describe('<PaymentCard> M6 - invoice', () => {
+  it('requires the server capability before offering first invoice upload', () => {
+    setup({ value: null, canSendInvoice: false });
+    expect(screen.queryByRole('button', { name: 'Envoyer la facture' })).not.toBeInTheDocument();
+    expect(screen.getByText(/confirmation du plan/i)).toBeInTheDocument();
+  });
   it('uploads the file then attaches it to the phase', async () => {
     const { user, post } = setup({ value: null });
     const file = new File(['%PDF'], 'facture.pdf', { type: 'application/pdf' });
@@ -143,6 +149,6 @@ describe('<PaymentCard> M6 - invoice', () => {
   it('only the payment role can send the invoice', () => {
     setup({ value: null, canManagePayment: false });
     expect(screen.queryByRole('button', { name: 'Envoyer la facture' })).not.toBeInTheDocument();
-    expect(screen.getByText("En attente de l'envoi par le service Finance.")).toBeInTheDocument();
+    expect(screen.getByText('La facture sera transmise par le service Finance lorsqu’elle sera disponible.')).toBeInTheDocument();
   });
 });

@@ -1,0 +1,95 @@
+{
+  "completedAt": "2026-11-25T09:25:23.121Z",
+  "database": "inspection_c3_browser_1795597828405",
+  "databaseDropped": true,
+  "assetCount": 20,
+  "exactOwnAssetsVerifiedRemoved": [
+    {
+      "id": 1,
+      "storage_key": "reference/document-templates/preliminary_evaluation_declaration/d45574e4-7668-4dd1-b50c-fb28f14e9f04.docx"
+    },
+    {
+      "id": 2,
+      "storage_key": "reference/document-templates/dn_air_r2_3_f_e_010/8c81a1bf-1c10-443b-abc6-95d50dface78.docx"
+    },
+    {
+      "id": 3,
+      "storage_key": "reference/document-templates/dn_air_r2_3_f_e_011/f52b3ef7-85ca-4dc2-94f3-a7b929e0eb10.docx"
+    },
+    {
+      "id": 4,
+      "storage_key": "reference/document-templates/dn_air_r2_3_f_e_012/fc47000d-8a0e-46f5-8780-366a2f758e8c.docx"
+    },
+    {
+      "id": 5,
+      "storage_key": "dossiers/C3-TEST-A/M6-demonstration-inspection/audit-plans/428b695e-1cc2-4e4b-893e-a60e3714def7.pdf"
+    },
+    {
+      "id": 6,
+      "storage_key": "dossiers/C3-TEST-A/M6-demonstration-inspection/payment-invoices/944373a7-1928-42d2-a280-4ca255e8c16e.pdf"
+    },
+    {
+      "id": 7,
+      "storage_key": "dossiers/C3-TEST-A/M6-demonstration-inspection/payment-proofs/964c85a4-a48d-4fc4-bc00-555f0b1d7861.pdf"
+    },
+    {
+      "id": 8,
+      "storage_key": "dossiers/C3-TEST-B/M6-demonstration-inspection/audit-plans/6966b10b-7380-4c4e-b026-34e372624baa.pdf"
+    },
+    {
+      "id": 9,
+      "storage_key": "dossiers/C3-TEST-B/M6-demonstration-inspection/audit-plans/39458603-8d3d-40c3-b13f-9d2f23b6c204.pdf"
+    },
+    {
+      "id": 10,
+      "storage_key": "dossiers/C3-TEST-B/M6-demonstration-inspection/payment-invoices/fb53ceb1-d794-4741-9890-b15eac3da506.pdf"
+    },
+    {
+      "id": 11,
+      "storage_key": "dossiers/C3-TEST-B/M6-demonstration-inspection/payment-proofs/54ad22f1-0b9f-4701-b6a2-28147c5811ec.pdf"
+    },
+    {
+      "id": 12,
+      "storage_key": "dossiers/C3-TEST-C/M6-demonstration-inspection/audit-plans/0a4a30ef-d2c0-475c-b571-387cfea0a17e.pdf"
+    },
+    {
+      "id": 13,
+      "storage_key": "dossiers/C3-TEST-C/M6-demonstration-inspection/audit-plans/c76102ce-b1d6-42e4-a29e-a56cdbb41dbd.pdf"
+    },
+    {
+      "id": 14,
+      "storage_key": "staging/2026/11/25/469a777c-8b1e-4d91-ac1d-70951a8202e2.pdf"
+    },
+    {
+      "id": 15,
+      "storage_key": "staging/2026/11/25/10fe802f-6178-4a62-bd30-6903dde9e7a7.pdf"
+    },
+    {
+      "id": 16,
+      "storage_key": "staging/2026/11/25/191042f4-b047-4fc0-81f0-f31f15f8f0d2.pdf"
+    },
+    {
+      "id": 17,
+      "storage_key": "dossiers/C3-TEST-slot/M6-demonstration-inspection/audit-plans/b75ca3c8-5030-4576-99d7-557d9432fd5d.pdf"
+    },
+    {
+      "id": 18,
+      "storage_key": "staging/2026/11/25/10431f6b-6785-459f-be80-58b0e6fceb59.pdf"
+    },
+    {
+      "id": 19,
+      "storage_key": "staging/2026/11/25/6373ce5a-c1e8-470a-aee5-56e6d2573fae.pdf"
+    },
+    {
+      "id": 20,
+      "storage_key": "dossiers/C3-TEST-historical/M6-demonstration-inspection/payment-proofs/36c9eae0-6a04-4df1-9776-f043b282a5f0.pdf"
+    }
+  ],
+  "ownTestPdfsAndPrivateConfigRemoved": true,
+  "ports": {
+    "4153": "stopped",
+    "5183": "stopped",
+    "5184": "stopped"
+  },
+  "scope": "Only processes launched for this isolated run, named disposable database, and exact storage keys selected from that database. No shared uploads directory recursively removed. Original database and existing servers left untouched."
+}

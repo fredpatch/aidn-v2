@@ -1,3 +1,4 @@
+import { InspectionAuditPlanCard } from './InspectionAuditPlanCard';
 import { MapPinned } from 'lucide-react';
 import { uploadFile } from '../../../lib/uploads';
 import { formatDate, formatDateTime } from '../../../lib/format';
@@ -27,6 +28,15 @@ export function buildSiteInspectionPresentation(bundle: SiteInspectionBundle) {
     title = 'Démonstration / inspection terminée';
     description = "La visite et l'avis interne ont été traités.";
     tone = 'success';
+  } else if (bundle.planningStage === 'plan_required') {
+    title = 'Plan d’audit en préparation';
+    description = 'La DN transmettra ici le plan d’audit validé.';
+  } else if (bundle.planningStage === 'awaiting_applicant_response') {
+    title = 'Plan d’audit à examiner';
+    description = 'Consultez le plan transmis et les réponses disponibles ci-dessous.';
+  } else if (bundle.planningStage === 'revision_requested') {
+    title = 'Révision du plan demandée';
+    description = 'Votre demande a été transmise à la DN.';
   } else if (!bundle.payment?.invoiceFileUrl) {
     title = 'Facture en préparation';
     description = "La facture de cette phase sera disponible ici lorsqu'elle sera émise.";
@@ -103,6 +113,8 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
           state={phaseClosed ? 'done' : 'waiting'}
         />
       </PhaseSummaryCard>
+
+      {bundle.currentAuditPlan && <InspectionAuditPlanCard plan={bundle.currentAuditPlan} capabilities={bundle.capabilities} readOnly={phaseClosed} refresh={invalidate} />}
 
       {bundle.payment && (
         <PaymentBlock

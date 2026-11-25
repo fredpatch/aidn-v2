@@ -1,6 +1,6 @@
 import type { ChecklistItem, SiteInspectionBundle } from './types';
 import type { PhaseWorkflowSummaryState } from '../components/workflow-state';
-import { DN_OWNER, FINANCE_OWNER, INSPECTION_OWNER, paymentPendingState } from '../owners';
+import { APPLICANT_OWNER, DN_OWNER, FINANCE_OWNER, INSPECTION_OWNER, paymentPendingState } from '../owners';
 
 export function buildChecklist(bundle: SiteInspectionBundle): ChecklistItem[] {
   const { payment, siteVisit, inspection } = bundle;
@@ -49,6 +49,17 @@ export function siteInspectionWorkflowSummary(
         { label: 'Avis d’inspection', value: verdictLabel },
       ],
     };
+  }
+
+  const planning = {
+    plan_required: { title: 'Plan d’audit à transmettre', description: 'Téléverser le plan d’audit déjà validé en interne.', owner: DN_OWNER, state: 'action_required' as const },
+    awaiting_applicant_response: { title: 'Réponse du postulant attendue', description: 'Le plan transmis attend la réponse du postulant.', owner: APPLICANT_OWNER, state: 'waiting' as const },
+    revision_requested: { title: 'Nouvelle version du plan à transmettre', description: bundle.currentAuditPlan?.applicantComment ?? 'Une révision du plan a été demandée.', owner: DN_OWNER, state: 'action_required' as const },
+    invoice_available: { title: 'Facture à transmettre', description: 'Le plan d’audit courant est confirmé par le postulant.', owner: FINANCE_OWNER, state: 'action_required' as const },
+    read_only: { title: 'Plan d’audit en consultation', description: 'La planification est en consultation seule.', owner: DN_OWNER, state: 'waiting' as const },
+  };
+  if (bundle.planningStage && bundle.planningStage in planning) {
+    return { ...planning[bundle.planningStage as keyof typeof planning], phaseStatus, metrics: [] };
   }
 
   if (!bundle.payment?.invoiceFileUrl) {

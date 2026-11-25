@@ -1,6 +1,8 @@
 import { api } from '../axios';
 import type {
   SiteInspectionBundle,
+  UploadAuditPlanCommand,
+  AuditPlanView,
   InspectionQueueResponse,
 } from './site-inspection.types';
 
@@ -74,3 +76,8 @@ export async function fetchUsersByRole(
 
 // STORAGE-0B - one shared upload helper (returns uploadAssetId).
 export { uploadFile } from '../uploads';
+
+export async function uploadAuditPlan({ phaseId, ...command }: UploadAuditPlanCommand): Promise<AuditPlanView> {
+  const { data } = await api.post('/site-inspection/phases/' + phaseId + '/audit-plans', command);
+  return data;
+}

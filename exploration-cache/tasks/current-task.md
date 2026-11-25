@@ -1,4 +1,24 @@
-# Current task — INSPECTION-V2C2 response and Finance gate
+# Current task — INSPECTION-V2C3 UI and browser acceptance
+
+25 November 2026. Baseline91c30af754756ca77d63c551d4ed8d2f86e06ea3 (C2),
+C1 60a17a088c522d4cd1911e868bf3660473d58415. Branch codex/inspection-v2c3.
+Report docs/technical/inspection-v2c3.md; real Chrome evidence under
+docs/qa/inspection-v2c3/. DN validated-plan upload/history; owner current-only
+confirm/revision; exact IDs and safe stale dialogs; server Finance capabilities.
+Successful responses survive failed refresh through their safe server projection.
+
+Final API1179/Admin596/Portal227 =2002 passing tests. Typecheck/build/lint/diff,
+fresh disposable replay through0022 and no schema drift. Independent review
+correction verified RED→GREEN. Actual browser A/B/C, security, slot and historical
+payment checks pass. FB16–19 GREEN; FB11 M6 MISMATCH; FB20–25 pending/mismatch.
+No backend/schema change or demo DB migration. Demo dossier28/assets, original
+servers and prior untracked files preserved. Dedicated local commit; no push,
+merge or amend. Stop after C3. Mapping:
+exploration-cache/06-workflows/INSPECTION_V2C3_UI_ACCEPTANCE.md.
+
+## Previous task notes (historical)
+
+# INSPECTION-V2C2 response and Finance gate
 
 25 November 2026. Baseline60a17a088c522d4cd1911e868bf3660473d58415 (C1).
 Branch codex/inspection-v2c2. Report docs/technical/inspection-v2c2.md.
