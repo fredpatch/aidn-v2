@@ -1,4 +1,22 @@
-# Current task — INSPECTION-V2C1 plan backend foundation
+# Current task — INSPECTION-V2C2 response and Finance gate
+
+25 November 2026. Baseline60a17a088c522d4cd1911e868bf3660473d58415 (C1).
+Branch codex/inspection-v2c2. Report docs/technical/inspection-v2c2.md.
+Owner-only immutable confirm/revision reason; exact current PDF; atomic visit;
+V2 preserves V1 response and retires only exact linked scheduled visit. Shared
+first-M6-invoice decision enforced in transaction, queue/aging/readmodel/cockpit.
+Existing invoice replacement/proof/review unchanged, including historical data.
+
+Final API1179/1179, Admin579/579, Portal214/214 =1972. Typecheck/build/lint/diff,
+fresh disposable replay through0022 and schema no-drift pass. Independent review
+clean. No new migration, user DB writes, C3 UI/browser or FB20–25 changes.
+Demo dossier/assets and prior untracked docs preserved. Stop after C2; C3 only
+when requested. No push/merge. Mapping:
+exploration-cache/06-workflows/INSPECTION_V2C2_RESPONSE_FINANCE.md.
+
+## Previous task notes (historical)
+
+# INSPECTION-V2C1 plan backend foundation
 
 25 November 2026. Baseline4926104144c5050402784e2c811afc4019e33586.
 Branch codex/inspection-v2c1. Report docs/technical/inspection-v2c1.md.

@@ -17,6 +17,8 @@ import {
 } from '../../shared/db/schema.js';
 import { CLOSED_DOSSIER_STATUSES } from '../requests/dossier-open.js';
 import { FORMAL_MEETING_AUTHORITY_ACTION, type FormalMeetingAuthorityDecision } from '../formal-request/formal-meeting-authority.js';
+import { loadCurrentAuditPlans } from '../site-inspection/audit-plan/audit-plan.facts.js';
+import { verifyAuditPlanDocuments } from '../site-inspection/audit-plan/audit-plan.evidence.js';
 
 export interface ApplicantActionRows {
   phases: Array<{ id: number; requestId: number; requestReference: string; requestStatus: string; phaseCode: string; status: string }>;
@@ -34,6 +36,7 @@ export interface ApplicantActionRows {
   certificates: Array<{ id: number; requestId: number; status: string }>;
   closures?: Array<{ phaseId: number; status: string }>;
   formalMeetingAuthorities?: FormalMeetingAuthorityDecision[];
+  inspectionPlans?: Array<{ planId: number; phaseId: number; documentVersionId: number; applicantStatus: string; applicantComment: string | null; evidenceValid: boolean }>;
 }
 
 export interface ApplicantActionScope {
@@ -162,6 +165,8 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
         .where(and(where, eq(auditLogs.action, FORMAL_MEETING_AUTHORITY_ACTION), eq(auditLogs.module, 'M4'), eq(phases.phaseCode, 'M4')))
         .orderBy(phases.id, desc(auditLogs.id)),
     ]);
+  const currentPlans = await loadCurrentAuditPlans(db, phaseRows.filter(p => p.phaseCode === 'M6').map(p => p.id));
+  const evidence = await verifyAuditPlanDocuments(db, [...currentPlans.values()]);
   return {
     phases: phaseRows,
     meetings: meetingRows,
@@ -173,5 +178,7 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
     certificates: certificateRows,
     closures: closureRows,
     formalMeetingAuthorities: authorityRows.map(row => row.details as FormalMeetingAuthorityDecision),
+    inspectionPlans: [...currentPlans.values()].map(plan => ({ planId: plan.id, phaseId: plan.phaseId, documentVersionId: plan.documentVersionId,
+      applicantStatus: plan.applicantStatus, applicantComment: plan.applicantComment, evidenceValid: evidence.has(plan.id) })),
   };
 }

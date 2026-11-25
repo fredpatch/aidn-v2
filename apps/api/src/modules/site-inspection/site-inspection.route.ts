@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   authenticate,
   authenticateEither,
+  authenticateApplicant,
   requireApplicant,
   requireApplicantOrRole,
   requireRole,
@@ -12,6 +13,8 @@ import * as auditPlanController from './audit-plan/audit-plan.controller.js';
 const router = Router();
 
 router.post('/phases/:phaseId/audit-plans', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), auditPlanController.upload);
+router.post('/audit-plans/:planId/confirm', authenticateApplicant, auditPlanController.confirm);
+router.post('/audit-plans/:planId/request-revision', authenticateApplicant, auditPlanController.requestRevision);
 
 // R3's own dossier queue - r3_agent only, scoped to their assigned visits
 router.get(

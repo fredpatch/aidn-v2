@@ -49,6 +49,8 @@ export interface CockpitFacts {
   formalGateMissing?: boolean;
   formalDnRequired?: boolean;
   formalDnCircuitStatus?: string | null;
+  inspectionPlan?: { applicantStatus: string; applicantComment: string | null; evidenceValid: boolean } | null;
+  inspectionInvoiceAllowed?: boolean;
 }
 
 export interface CockpitNextAction {
@@ -64,6 +66,8 @@ export interface CockpitNextAction {
 /** Staff wording for "the applicant is awaited" - the portal wording is separate (D2). */
 function awaitedFromApplicant(action: ApplicantAction): string {
   switch (action.key) {
+    case 'respond_inspection_audit_plan':
+      return 'Réponse au plan d’audit attendue du postulant.';
     case 'meeting_confirmation':
       return 'Confirmation du rendez-vous attendue du postulant.';
     case 'preliminary_declaration':
@@ -286,6 +290,14 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
   }
 
   // 1. Applicant expected (the shared policy).
+  if (open.phaseCode === 'M6' && facts.openPhasePayment?.status === 'awaiting_invoice' && facts.openPhasePayment.invoiceFileUrl === null) {
+    const plan = facts.inspectionPlan;
+    if (!plan) return result('Plan d’audit à transmettre', 'La DN doit transmettre un plan d’audit validé au postulant.', href, 'info', 'action_required', OWNERS.dn);
+    if (!plan.evidenceValid) return result('Plan d’audit à vérifier', 'Le fichier du plan courant doit être rétabli avant de poursuivre.', href, 'warning', 'blocked', OWNERS.dn);
+    if (plan.applicantStatus === 'revision_requested') return result('Plan d’audit à réviser', plan.applicantComment ?? 'Le postulant demande une nouvelle version validée du plan.', href, 'info', 'action_required', OWNERS.dn);
+    if (plan.applicantStatus === 'pending_response') return result('En attente du postulant', 'Réponse au plan d’audit attendue du postulant.', href, 'warning', 'waiting', OWNERS.applicant);
+    if (!facts.inspectionInvoiceAllowed) return result('Plan d’audit à vérifier', 'Les conditions de transmission de la facture ne sont pas réunies.', href, 'warning', 'blocked', OWNERS.dn);
+  }
   const awaited = facts.applicantActions.find(
     (action) => action.phaseCode === open.phaseCode && action.key !== 'signed_meeting_report' && !(open.phaseCode === 'M4' && action.key === 'formal_missing_documents')
   );
@@ -294,7 +306,7 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
   }
 
   // 2. Finance.
-  if (facts.openPhasePayment && facts.openPhasePayment.invoiceFileUrl === null) {
+  if (facts.openPhasePayment && facts.openPhasePayment.invoiceFileUrl === null && (open.phaseCode !== 'M6' || facts.inspectionInvoiceAllowed === true)) {
     return result(
       'Facture à transmettre',
       `${invoiceOf(open, facts)} - La facture de la phase doit être émise par le service Finance.`,

@@ -33,6 +33,7 @@ export const ACTION_ANCHORS = {
   payment: (phaseCode: string) => `paiement-${phaseCode}`,
   corrections: 'corrections',
   collection: 'retrait',
+  auditPlan: 'plan-audit',
 } as const;
 
 type Phase = ApplicantActionRows['phases'][number];
@@ -68,6 +69,15 @@ export function buildApplicantActions(rows: ApplicantActionRows, now: Date): App
   const phaseOf = (requestId: number, code: string) =>
     openPhases.find((p) => p.requestId === requestId && p.phaseCode === code);
   const out: ApplicantAction[] = [];
+  for (const plan of rows.inspectionPlans ?? []) {
+    const phase = phaseById.get(plan.phaseId);
+    if (!phase || phase.phaseCode !== 'M6' || phase.status !== 'open' || !plan.evidenceValid || plan.applicantStatus !== 'pending_response') continue;
+    if (rows.phases.some(p => p.requestId === phase.requestId && p.phaseCode === 'M7')) continue;
+    const payment = rows.payments.find(p => p.phaseId === phase.id);
+    if (payment && (payment.status !== 'awaiting_invoice' || payment.invoiceFileUrl !== null)) continue;
+    if (rows.meetings.some(meeting => meeting.phaseId === phase.id && meeting.meetingType === 'site_visit' && meeting.status !== 'rescheduled')) continue;
+    out.push({ ...action('respond_inspection_audit_plan', phase, plan.planId, ACTION_ANCHORS.auditPlan, now), planId: plan.planId, documentVersionId: plan.documentVersionId });
+  }
   const frozenFormalIds = new Set((rows.closures ?? []).filter(c => ['submitted', 'in_signature_circuit'].includes(c.status)).map(c => c.phaseId));
   const formalAuthorityIds = new Map(openPhases.filter(p => p.phaseCode === 'M4').map(p => {
     const authority = resolveFormalMeetingAuthority(rows.meetings.filter(m => m.phaseId === p.id && m.meetingType === 'formal'), rows.formalMeetingAuthorities?.find(d => d.phaseId === p.id));

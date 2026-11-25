@@ -86,10 +86,10 @@ describe('INSPECTION-V2C1 transmitted audit plans (HTTP + PostgreSQL)', { skip: 
     assert.equal(dn.currentAuditPlan.planId, second.planId); assert.equal(dn.auditPlanHistory.length, 1);
     const owner = await (await get(applicantCookie(d.applicant))).json() as { currentAuditPlan: { planId: number }; capabilities: Record<string, unknown> };
     assert.equal(owner.currentAuditPlan.planId, second.planId);
-    for (const field of ['auditPlanHistory', 'assignedInspectorId', 'uploadedBy', 'supersededAt', 'siteVisitId', 'applicantComment']) {
+    for (const field of ['auditPlanHistory', 'assignedInspectorId', 'uploadedBy', 'supersededAt', 'siteVisitId', 'respondedByApplicantId']) {
       assert.equal(Object.hasOwn(owner, field), false); assert.equal(Object.hasOwn(owner.currentAuditPlan, field), false);
     }
-    assert.equal(Object.hasOwn(owner.capabilities, 'canConfirmPlan'), false);
+    assert.equal(owner.capabilities.canConfirmPlan, true);
     const finance = await (await get(staffCookie(d.actor, 's5_agent'))).json() as Record<string, unknown>;
     assert.equal(Object.hasOwn(finance, 'currentAuditPlan'), false); assert.equal(Object.hasOwn(finance, 'auditPlanHistory'), false);
     assert.equal((await get(applicantCookie((await dossier()).applicant))).status, 404);
@@ -146,7 +146,7 @@ describe('INSPECTION-V2C1 transmitted audit plans (HTTP + PostgreSQL)', { skip: 
     assert.deepEqual(await one('SELECT * FROM meetings WHERE id=$1', [visit.id]), visit);
     assert.equal(Number((await one('SELECT count(*) FROM inspection_audit_plans WHERE phase_id=$1', [d.phase])).count), 0);
   });
-  it('managed phase refuses both independent scheduling paths; no response endpoint or meeting is created', async () => {
+  it('managed phase refuses both independent scheduling paths; upload creates no meeting', async () => {
     const d = await dossier();
     assert.equal((await upload(d, data(d.inspector, await asset(d.actor)))).status, 201);
     const command = { phaseId: d.phase, meetingType: 'site_visit', r3AgentId: d.inspector, dnAgentId: d.inspector, scheduledAt: '2030-01-16T08:00:00Z' };
@@ -157,8 +157,6 @@ describe('INSPECTION-V2C1 transmitted audit plans (HTTP + PostgreSQL)', { skip: 
     const reschedule = await post(`/api/meetings/${historical.id}/reschedule`, staffCookie(d.actor, 'dn_agent'), { newScheduledAt: '2030-02-01T10:00:00Z' });
     assert.equal(reschedule.status, 409);
     assert.equal((await one('SELECT status FROM meetings WHERE id=$1', [historical.id])).status, 'scheduled');
-    assert.equal((await post('/api/site-inspection/audit-plans/1/confirm', applicantCookie(d.applicant), {})).status, 404);
-    assert.equal((await post('/api/site-inspection/audit-plans/1/request-revision', applicantCookie(d.applicant), {})).status, 404);
   });
   it('retains a historical response and rolls back supersession/document linking if audit fails', async () => {
     const d = await dossier(), firstAsset = await asset(d.actor);

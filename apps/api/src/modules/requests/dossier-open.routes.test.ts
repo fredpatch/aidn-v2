@@ -106,6 +106,8 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'phase-closure POST /:id/cancel': 'formal closure guard and closed dossier DB matrix',
   'requests POST /:id/view': 'D3b consultation record (unread per agent): viewing stays allowed on a closed dossier',
   'site-inspection POST /phases/:phaseId/audit-plans': 'payment-root transaction checks closed dossier and phase; C1 HTTP matrix',
+  'site-inspection POST /audit-plans/:planId/confirm': 'payment-root transaction and closed dossier/phase C2 HTTP matrix',
+  'site-inspection POST /audit-plans/:planId/request-revision': 'payment-root transaction and closed dossier/phase C2 HTTP matrix',
 };
 
 function writeRoutes(): string[] {

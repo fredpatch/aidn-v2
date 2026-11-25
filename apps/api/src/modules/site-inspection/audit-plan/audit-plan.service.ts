@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { fileAddress } from '@aidn/shared';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, type DbExecutor } from '../../../shared/db/index.js';
 import { documentVersions, inspectionAuditPlans, meetings, payments, phases, requests, uploadAssets, userRoles, users } from '../../../shared/db/schema.js';
 import { UPLOADS_ROOT } from '../../../shared/uploads-root.js';
@@ -10,6 +9,10 @@ import { relocateDossierAssetAfterCommit } from '../../files/relocate-asset.js';
 import { assertDossierOpen, isDossierClosed } from '../../requests/dossier-open.js';
 import { claimUploadAsset, linkLockedAsset, prepareUploadAttachment, versionValues } from '../../uploads/upload-attachment.js';
 import { validateFileContent } from '../../uploads/file-content-validation.js';
+import { loadCurrentAuditPlan } from './audit-plan.facts.js';
+import { verifyAuditPlanDocument as verifiedDocument } from './audit-plan.evidence.js';
+import { loadInspectionInvoiceDecisions } from './audit-plan.invoice.js';
+export { loadCurrentAuditPlan } from './audit-plan.facts.js';
 import type { AuditPlanReadModel, AuditPlanView, UploadAuditPlanCommand } from './audit-plan.types.js';
 
 type Plan = typeof inspectionAuditPlans.$inferSelect;
@@ -46,36 +49,7 @@ async function assertUploader(executor: DbExecutor, userId: number): Promise<voi
   if (!actor) throw new Error('AUDIT_PLAN_UPLOAD_FORBIDDEN');
 }
 
-/** Current authority is the explicit nonsuperseded row, never MAX/version/file fallback. */
-export async function loadCurrentAuditPlan(executor: DbExecutor, phaseId: number): Promise<Plan | null> {
-  const rows = await executor.select().from(inspectionAuditPlans)
-    .where(and(eq(inspectionAuditPlans.phaseId, phaseId), isNull(inspectionAuditPlans.supersededAt)));
-  if (rows.length > 1) throw new Error('AUDIT_PLAN_INTEGRITY_CONFLICT');
-  if (rows[0]) return rows[0];
-  const [history] = await executor.select({ id: inspectionAuditPlans.id }).from(inspectionAuditPlans)
-    .where(eq(inspectionAuditPlans.phaseId, phaseId)).limit(1);
-  if (history) throw new Error('AUDIT_PLAN_INTEGRITY_CONFLICT');
-  return null;
-}
-
-async function verifiedDocument(executor: DbExecutor, plan: Plan): Promise<{ assetId: number; address: string } | null> {
-  const [row] = await executor.select({ document: documentVersions, asset: uploadAssets }).from(documentVersions)
-    .innerJoin(uploadAssets, eq(uploadAssets.fileUrl, documentVersions.fileUrl))
-    .where(and(eq(documentVersions.id, plan.documentVersionId), eq(documentVersions.ownerType, OWNER),
-      eq(documentVersions.ownerId, plan.id), eq(documentVersions.isCurrent, true), isNull(documentVersions.trashedAt),
-      eq(uploadAssets.linkedOwnerType, OWNER), eq(uploadAssets.linkedOwnerId, plan.id), isNull(uploadAssets.orphanedAt)));
-  if (!row || row.asset.fileUrl !== fileAddress(row.asset.id) || row.asset.mimeType !== 'application/pdf' || row.document.mimeType !== 'application/pdf') return null;
-  const filePath = resolveStoragePath(UPLOADS_ROOT, row.asset.storageKey);
-  if (!filePath) return null;
-  try {
-    const stat = await fs.stat(filePath);
-    if (!stat.isFile() || stat.size !== row.asset.sizeBytes || stat.size === 0) return null;
-    await validateFileContent({ filePath, originalName: row.asset.originalName, declaredMime: row.asset.mimeType });
-  } catch { return null; }
-  return { assetId: row.asset.id, address: row.asset.fileUrl };
-}
-
-async function view(executor: DbExecutor, plan: Plan): Promise<AuditPlanView> {
+export async function auditPlanView(executor: DbExecutor, plan: Plan): Promise<AuditPlanView> {
   const evidence = await verifiedDocument(executor, plan);
   return { planId: plan.id, versionNumber: plan.versionNumber, documentVersionId: plan.documentVersionId,
     documentAddress: evidence?.address ?? null, plannedStartAt: plan.plannedStartAt, plannedEndAt: plan.plannedEndAt,
@@ -90,18 +64,28 @@ export async function loadAuditPlanReadModel(phaseId: number, includeHistory: bo
   const [payment] = await db.select().from(payments).where(eq(payments.phaseId, phaseId));
   const [next] = await db.select({ id: phases.id }).from(phases).where(and(eq(phases.requestId, context.phase.requestId), eq(phases.phaseCode, 'M7'))).limit(1);
   const current = await loadCurrentAuditPlan(db, phaseId);
-  const currentAuditPlan = current ? await view(db, current) : null;
+  const currentAuditPlan = current ? await auditPlanView(db, current) : null;
   const readOnly = context.phase.status !== 'open' || isDossierClosed(context.request.status) || !!next;
   const financial = !!payment && frozen(payment);
-  const [visit] = await db.select({ id: meetings.id }).from(meetings).where(and(eq(meetings.phaseId, phaseId), eq(meetings.meetingType, 'site_visit'))).limit(1);
-  const planningBlocker = current && !currentAuditPlan?.documentAddress ? 'AUDIT_PLAN_EVIDENCE_REQUIRED' : visit ? 'AUDIT_PLAN_LEGACY_VISIT_CONFLICT' : null;
+  const allPlans = await db.select().from(inspectionAuditPlans).where(eq(inspectionAuditPlans.phaseId, phaseId));
+  const visits = await db.select().from(meetings).where(and(eq(meetings.phaseId, phaseId), eq(meetings.meetingType, 'site_visit')));
+  const known = new Set(allPlans.flatMap(plan => plan.siteVisitId ? [plan.siteVisitId] : []));
+  const legacyVisit = visits.some(visit => !known.has(visit.id));
+  const linked = current?.siteVisitId ? visits.find(visit => visit.id === current.siteVisitId) : null;
+  const incompatibleVisit = !!current?.siteVisitId && (!linked || linked.status !== 'scheduled');
+  const planningBlocker = current && !currentAuditPlan?.documentAddress ? 'AUDIT_PLAN_EVIDENCE_REQUIRED' : legacyVisit ? 'AUDIT_PLAN_LEGACY_VISIT_CONFLICT' : incompatibleVisit ? 'AUDIT_PLAN_VISIT_INTEGRITY_CONFLICT' : null;
+  const invoice = (await loadInspectionInvoiceDecisions(db, [phaseId])).get(phaseId);
+  const canRespond = !readOnly && !!payment && !financial && !!currentAuditPlan?.documentAddress && current?.applicantStatus === 'pending_response' && !visits.some(visit => visit.status !== 'rescheduled');
   const history = includeHistory ? await db.select().from(inspectionAuditPlans).where(and(eq(inspectionAuditPlans.phaseId, phaseId), sql`${inspectionAuditPlans.supersededAt} IS NOT NULL`)).orderBy(desc(inspectionAuditPlans.versionNumber)) : [];
-  return { currentAuditPlan, ...(includeHistory ? { auditPlanHistory: await Promise.all(history.map(row => view(db, row))) } : {}),
-    planningStage: readOnly ? 'read_only' : financial && !current ? 'historical_continuation' : current ? 'awaiting_applicant_response' : 'plan_required',
-    planningBlocker, capabilities: { canUploadPlan: includeHistory && !readOnly && !!payment && !financial && !visit } };
+  return { currentAuditPlan, ...(includeHistory ? { auditPlanHistory: await Promise.all(history.map(row => auditPlanView(db, row))) } : {}),
+    planningStage: readOnly ? 'read_only' : financial && !current ? 'historical_continuation' : payment?.status === 'validated' ? 'payment_validated'
+      : payment?.status === 'pending_validation' ? 'proof_pending_validation' : payment?.invoiceFileUrl ? 'awaiting_payment'
+      : current?.applicantStatus === 'revision_requested' ? 'revision_requested' : invoice?.allowed ? 'invoice_available' : current ? 'awaiting_applicant_response' : 'plan_required',
+    planningBlocker, capabilities: { canUploadPlan: includeHistory && !readOnly && !!payment && !financial && !legacyVisit && !incompatibleVisit,
+      canConfirmPlan: !includeHistory && canRespond, canRequestRevision: !includeHistory && canRespond, canSendInvoice: invoice?.allowed ?? false } };
 }
 
-/** One transaction per transmission. No applicant response/Finance gate/site visit creation in C1. */
+/** Transmission, supersession and exact linked-visit retirement commit together. */
 export async function uploadAuditPlan(input: UploadAuditPlanCommand, actorUserId: number): Promise<AuditPlanView> {
   const command = parseAuditPlanCommand(input.phaseId, input);
   await assertUploader(db, actorUserId);
@@ -123,9 +107,11 @@ export async function uploadAuditPlan(input: UploadAuditPlanCommand, actorUserId
     if (!inspector) throw new Error('AUDIT_PLAN_INSPECTOR_INVALID');
     const all = await tx.select().from(inspectionAuditPlans).where(eq(inspectionAuditPlans.phaseId, phase.id)).orderBy(inspectionAuditPlans.id).for('update');
     const current = await loadCurrentAuditPlan(tx, phase.id);
-    // C1 preserves legacy execution rows; it does not adopt/retire/recover them.
-    const [visit] = await tx.select({ id: meetings.id }).from(meetings).where(and(eq(meetings.phaseId, phase.id), eq(meetings.meetingType, 'site_visit'))).limit(1);
-    if (visit) throw new Error('AUDIT_PLAN_LEGACY_VISIT_CONFLICT');
+    const visits = await tx.select().from(meetings).where(and(eq(meetings.phaseId, phase.id), eq(meetings.meetingType, 'site_visit'))).orderBy(meetings.id).for('update');
+    const known = new Set(all.flatMap(plan => plan.siteVisitId ? [plan.siteVisitId] : []));
+    if (visits.some(visit => !known.has(visit.id))) throw new Error('AUDIT_PLAN_LEGACY_VISIT_CONFLICT');
+    const retire = current?.siteVisitId ? visits.find(visit => visit.id === current.siteVisitId) : null;
+    if (current?.siteVisitId && (!retire || retire.status !== 'scheduled')) throw new Error('AUDIT_PLAN_VISIT_INTEGRITY_CONFLICT');
     const [asset] = await tx.select().from(uploadAssets).where(eq(uploadAssets.id, attachment.assetId)).for('update');
     if (current && asset?.linkedOwnerType === OWNER && asset.linkedOwnerId === current.id) {
       const same = current.plannedStartAt.getTime() === new Date(command.plannedStartAt).getTime()
@@ -146,6 +132,7 @@ export async function uploadAuditPlan(input: UploadAuditPlanCommand, actorUserId
     await validateFileContent({ filePath, originalName: asset.originalName, declaredMime: asset.mimeType });
     const [document] = await tx.insert(documentVersions).values(versionValues(attachment, OWNER, id)).returning();
     const now = new Date();
+    if (retire) await tx.update(meetings).set({ status: 'rescheduled' }).where(eq(meetings.id, retire.id));
     if (current) await tx.update(inspectionAuditPlans).set({ supersededAt: now }).where(eq(inspectionAuditPlans.id, current.id));
     const [plan] = await tx.insert(inspectionAuditPlans).values({ id, phaseId: phase.id,
       versionNumber: Math.max(0, ...all.map(row => row.versionNumber)) + 1, documentVersionId: document.id,
@@ -164,5 +151,5 @@ export async function uploadAuditPlan(input: UploadAuditPlanCommand, actorUserId
     return plan;
   });
   await relocateDossierAssetAfterCommit(attachment.assetId, { ownerType: OWNER, ownerId: created.id });
-  return view(db, created);
+  return auditPlanView(db, created);
 }

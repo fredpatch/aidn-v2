@@ -10,6 +10,17 @@ type PrefixHandler = { prefix: string; status: number; message: (id: string) => 
 
 /** K7 - refusals any workflow module can raise, mapped once for all of them. */
 const COMMON_ERRORS: ErrorMap = {
+  AUDIT_PLAN_NOT_FOUND: { status: 404, message: 'Plan introuvable.' },
+  AUDIT_PLAN_RESPONSE_INPUT_INVALID: { status: 400, message: 'La réponse doit identifier uniquement le document du plan et, pour une révision, son motif.' },
+  AUDIT_PLAN_REVISION_REASON_REQUIRED: { status: 400, message: 'Un motif de révision est obligatoire.' },
+  AUDIT_PLAN_REVISION_REASON_TOO_LONG: { status: 400, message: 'Le motif ne doit pas dépasser 2000 caractères.' },
+  AUDIT_PLAN_ALREADY_RESPONDED: { status: 409, message: 'Une réponse a déjà été enregistrée. Un nouveau plan doit être transmis pour recueillir une autre réponse.' },
+  AUDIT_PLAN_REQUIRED: { status: 409, message: 'Un plan d’audit courant est requis avant la facturation.' },
+  AUDIT_PLAN_CONFIRMATION_REQUIRED: { status: 409, message: 'Le postulant doit confirmer le plan courant avant la facturation.' },
+  AUDIT_PLAN_RESPONSE_INTEGRITY_CONFLICT: { status: 409, message: 'La réponse au plan nécessite une vérification.' },
+  AUDIT_PLAN_VISIT_INTEGRITY_CONFLICT: { status: 409, message: 'La visite liée au plan est incompatible avec cette action et a été conservée.' },
+  AUDIT_PLAN_FINANCIAL_STATE_CONFLICT: { status: 409, message: 'Les preuves financières nécessitent une vérification avant une nouvelle émission.' },
+  MEETING_SLOT_CONFLICT: { status: 409, message: 'Cet inspecteur a déjà une réunion à ce créneau. La DN doit revoir le plan.' },
   AUDIT_PLAN_INPUT_INVALID: { status: 400, message: 'Renseignez un PDF, les dates, le lieu, le périmètre et un inspecteur valides.' },
   AUDIT_PLAN_INSPECTOR_INVALID: { status: 400, message: 'Sélectionnez un inspecteur actif.' },
   AUDIT_PLAN_UPLOAD_FORBIDDEN: { status: 403, message: 'Seule la DN peut transmettre un plan d’audit validé.' },

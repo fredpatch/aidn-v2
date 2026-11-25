@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { handleSiteInspectionError } from '../../../shared/utils/error.js';
 import { uploadRejection } from '../../uploads/upload-intake.js';
 import { parseAuditPlanCommand, uploadAuditPlan } from './audit-plan.service.js';
+import { respondToAuditPlan } from './audit-plan.response.js';
 
 export async function upload(req: Request, res: Response): Promise<void> {
   try {
@@ -13,3 +14,10 @@ export async function upload(req: Request, res: Response): Promise<void> {
     handleSiteInspectionError(res, error);
   }
 }
+
+async function respond(req: Request, res: Response, action: 'confirm' | 'request_revision'): Promise<void> {
+  try { res.json(await respondToAuditPlan(Number(req.params.planId), req.body, action, req.applicant!.applicantId)); }
+  catch (error) { handleSiteInspectionError(res, error); }
+}
+export const confirm = (req: Request, res: Response): Promise<void> => respond(req, res, 'confirm');
+export const requestRevision = (req: Request, res: Response): Promise<void> => respond(req, res, 'request_revision');

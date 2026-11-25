@@ -140,6 +140,57 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
   const keys = (actions: ApplicantAction[], requestId?: number) =>
     actions.filter((a) => requestId === undefined || a.requestId === requestId).map((a) => a.key).sort();
 
+  async function planFixture(owner?: Awaited<ReturnType<typeof newApplicant>>) {
+    const d = await dossier(owner, ['M6']);
+    const actor = await user();
+    const attachment = await asset(d.applicant, true);
+    await pool.query('UPDATE upload_assets SET size_bytes=$2 WHERE id=$1', [attachment.assetId, Buffer.byteLength('%PDF-1.4 test')]);
+    const plan = (await one("SELECT nextval(pg_get_serial_sequence('inspection_audit_plans','id'))::integer AS id")).id as number;
+    const document = (await one(`INSERT INTO document_versions(owner_type,owner_id,file_url,mime_type)
+      VALUES('inspection_audit_plan',$1,$2,'application/pdf') RETURNING id`, [plan, attachment.fileUrl])).id as number;
+    await pool.query(`INSERT INTO inspection_audit_plans(id,phase_id,version_number,document_version_id,planned_start_at,location,scope,assigned_inspector_id,uploaded_by)
+      VALUES($1,$2,1,$3,'2031-01-15T08:00:00Z','Hangar','Maintenance',$4,$4)`, [plan, d.phase.M6, document, actor]);
+    await pool.query("UPDATE upload_assets SET linked_owner_type='inspection_audit_plan',linked_owner_id=$2 WHERE id=$1", [attachment.assetId, plan]);
+    return { ...d, plan, document, assetId: attachment.assetId };
+  }
+
+  it('current audit-plan action is owner-scoped and disappears for stale, responded, broken or closed evidence', async () => {
+    const d = await planFixture();
+    const cockpit = await import('../requests/requests.service.js');
+    const current = async () => (await cockpit.listRequestCockpit()).items.find(item => item.id === d.request)!;
+    await pool.query("INSERT INTO payments(phase_id,status) VALUES($1,'awaiting_invoice')", [d.phase.M6]);
+    const [a] = await list(d.applicant);
+    assert.equal(a.key, 'respond_inspection_audit_plan');
+    assert.equal(a.planId, d.plan); assert.equal(a.documentVersionId, d.document);
+    assert.equal((await current()).nextActionOwner?.kind, 'applicant');
+    assert.deepEqual(await list((await newApplicant()).applicant), []);
+    const visit = await meeting(d.phase.M6, await user(), { type: 'site_visit', confirmation: 'not_required' });
+    for (const status of ['confirmed', 'revision_requested']) {
+      await pool.query('UPDATE inspection_audit_plans SET applicant_status=$2,responded_by_applicant_id=$3,responded_at=now(),site_visit_id=$4,applicant_comment=$5 WHERE id=$1',
+        [d.plan, status, d.applicant, status === 'confirmed' ? visit : null, status === 'revision_requested' ? 'Réviser le périmètre' : null]);
+      assert.deepEqual(await list(d.applicant), []);
+      if (status === 'revision_requested') {
+        assert.equal((await current()).nextActionOwner?.label, 'DN');
+        assert.equal((await current()).nextActionDescription, 'Réviser le périmètre');
+      }
+    }
+    await pool.query("UPDATE inspection_audit_plans SET applicant_status='pending_response',superseded_at=now(),responded_by_applicant_id=null,responded_at=null,site_visit_id=null,applicant_comment=null WHERE id=$1", [d.plan]);
+    assert.deepEqual(await list(d.applicant), []);
+    await pool.query('UPDATE inspection_audit_plans SET superseded_at=null WHERE id=$1', [d.plan]);
+    await pool.query('UPDATE upload_assets SET orphaned_at=now() WHERE id=$1', [d.assetId]);
+    assert.deepEqual(await list(d.applicant), []);
+    assert.equal((await current()).nextActionOwner?.label, 'DN');
+    await pool.query('UPDATE upload_assets SET orphaned_at=null WHERE id=$1', [d.assetId]);
+    await pool.query('UPDATE document_versions SET trashed_at=now() WHERE id=$1', [d.document]);
+    assert.deepEqual(await list(d.applicant), []);
+    await pool.query('UPDATE document_versions SET trashed_at=null WHERE id=$1', [d.document]);
+    await pool.query("UPDATE phases SET status='closed' WHERE id=$1", [d.phase.M6]);
+    assert.deepEqual(await list(d.applicant), []);
+    await pool.query("UPDATE phases SET status='open' WHERE id=$1", [d.phase.M6]);
+    await pool.query("UPDATE requests SET status='cancelled' WHERE id=$1", [d.request]);
+    assert.deepEqual(await list(d.applicant), []);
+  });
+
   it('declaration: listed when made available, gone after the real submit', async () => {
     const d = await dossier();
     await seedOrientationFinal(pool,d.phase.M3,1);
@@ -336,5 +387,12 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     assert.equal(await countQueries(() => service.listApplicantActions(single.applicant)), 10);
     assert.equal(await countQueries(() => service.listApplicantActions(owner.applicant)), 10);
     assert.equal((await list(owner.applicant)).length, 3);
+    const inspectionOwner = await newApplicant();
+    await planFixture(inspectionOwner);
+    assert.equal(await countQueries(() => service.listApplicantActions(inspectionOwner.applicant)), 12);
+    await planFixture(inspectionOwner);
+    await planFixture(inspectionOwner);
+    assert.equal(await countQueries(() => service.listApplicantActions(inspectionOwner.applicant)), 12);
+    assert.equal((await list(inspectionOwner.applicant)).length, 3);
   });
 });

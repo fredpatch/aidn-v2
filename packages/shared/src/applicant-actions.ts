@@ -11,6 +11,7 @@ export const APPLICANT_ACTION_KEYS = [
   'payment_proof',
   'document_correction',
   'certificate_collection',
+  'respond_inspection_audit_plan',
 ] as const;
 export type ApplicantActionKey = (typeof APPLICANT_ACTION_KEYS)[number];
 export type ApplicantActionPhase = 'M3' | 'M4' | 'M5' | 'M6' | 'M7';
@@ -18,6 +19,7 @@ export type ApplicantActionPhase = 'M3' | 'M4' | 'M5' | 'M6' | 'M7';
 /** Base priority, lower first. Keys below 80 block their phase. */
 export const APPLICANT_ACTION_PRIORITY: Record<ApplicantActionKey, number> = {
   meeting_confirmation: 10, // an unconfirmed meeting cannot be held (MEETING_NOT_CONFIRMED)
+  respond_inspection_audit_plan: 15,
   payment_proof: 20, // closure needs a validated payment (PAYMENT_NOT_VALIDATED)
   document_correction: 30, // DOCUMENTS_NOT_ALL_VALIDATED
   formal_letter: 40, // formal meeting and closure (LETTER_NOT_TRANSMITTED)
@@ -45,6 +47,9 @@ export interface ApplicantAction {
   dueAt: string | null;
   count?: number;
   variant?: 'after_rejection';
+  /** Pinned current audit-plan response target, supplied by the server. */
+  planId?: number;
+  documentVersionId?: number;
 }
 
 /** Admin - who must act next. */

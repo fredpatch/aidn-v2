@@ -14,6 +14,14 @@ type CopyBuilder = (a: ApplicantAction) => ActionCopy;
 
 /** All French applicant-action wording lives here (the API sends none). */
 const ACTION_COPY: Record<ApplicantActionKey, CopyBuilder> = {
+  respond_inspection_audit_plan: () => ({
+    title: 'Plan d’audit à examiner',
+    description: 'Un plan d’audit est disponible dans votre dossier.',
+    cta: 'Voir le dossier',
+    phaseTitle: 'Plan d’audit à examiner',
+    phaseDescription: 'Consultez le plan d’audit courant dans votre dossier.',
+    phaseCta: 'Voir le plan',
+  }),
   meeting_confirmation: () => ({
     title: 'Rendez-vous à confirmer',
     description: 'La DN vous propose un rendez-vous. Confirmez-le ou proposez une autre date.',

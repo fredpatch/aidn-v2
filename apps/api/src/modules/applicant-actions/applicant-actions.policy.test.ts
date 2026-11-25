@@ -28,6 +28,17 @@ const docs = (phaseId: number, missing: number, total = 11) =>
   Array.from({ length: total }, (_, i) => ({ id: phaseId * 100 + i, phaseId, status: i < missing ? 'missing' : 'submitted' }));
 
 describe('buildApplicantActions', () => {
+  it('offers the pinned current audit plan only while pending, evidenced and open', () => {
+    const plan = { planId: 71, phaseId: 6, documentVersionId: 81, applicantStatus: 'pending_response', applicantComment: null, evidenceValid: true };
+    const data = rows({ phases: [phase(6, 1, 'M6')], inspectionPlans: [plan] });
+    const out = buildApplicantActions(data, NOW);
+    assert.deepEqual(out.map(a => [a.key, a.planId, a.documentVersionId, a.anchor]), [['respond_inspection_audit_plan', 71, 81, 'plan-audit']]);
+    for (const applicantStatus of ['confirmed', 'revision_requested']) assert.deepEqual(buildApplicantActions({ ...data, inspectionPlans: [{ ...plan, applicantStatus }] }, NOW), []);
+    assert.deepEqual(buildApplicantActions({ ...data, inspectionPlans: [{ ...plan, evidenceValid: false }] }, NOW), []);
+    assert.deepEqual(buildApplicantActions({ ...data, phases: [phase(6, 1, 'M6', 'closed')] }, NOW), []);
+    assert.deepEqual(buildApplicantActions({ ...data, phases: [phase(6, 1, 'M6', 'open', 'DEM-A', 'completed')] }, NOW), []);
+    assert.deepEqual(buildApplicantActions({ ...data, phases: [...data.phases, phase(7, 1, 'M7')] }, NOW), []);
+  });
   it('M4 confirmation remains in parallel with missing pieces, but frozen and closed M4 have no writes', () => {
     const data = rows({ phases: [phase(4, 1, 'M4')], meetings: [meeting({ phaseId: 4, meetingType: 'formal' })], formalDocuments: docs(4, 11) });
     assert.deepEqual(buildApplicantActions(data, NOW).map(a => a.key), ['meeting_confirmation', 'formal_missing_documents']);

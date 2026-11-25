@@ -1,5 +1,6 @@
 import type { SiteInspectionBundle, SiteVisitView } from './site-inspection.types.js';
 import type { ApplicantAuditPlanView } from './audit-plan/audit-plan.types.js';
+import { toApplicantAuditPlanView } from './audit-plan/audit-plan.view.js';
 
 /** What an applicant may see of the site visit: the assigned R3 agent is an
  *  internal user id, not applicant data. */
@@ -7,7 +8,7 @@ export type ApplicantSiteVisitView = Omit<SiteVisitView, 'r3AgentId'>;
 
 export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle, 'siteVisit' | 'inspection' | 'currentAuditPlan' | 'auditPlanHistory' | 'capabilities' | 'planningBlocker'> {
   currentAuditPlan?: ApplicantAuditPlanView | null;
-  capabilities?: Record<string, never>;
+  capabilities?: { canConfirmPlan: boolean; canRequestRevision: boolean };
   siteVisit: ApplicantSiteVisitView | null;
   /** The "avis R3" is DN-internal (modules-feasibility.md, doc visibility rules). */
   inspection: null;
@@ -20,14 +21,8 @@ export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): A
   return {
     ...(bundle.planningStage !== undefined ? {
       planningStage: bundle.planningStage,
-      currentAuditPlan: bundle.currentAuditPlan ? {
-        planId: bundle.currentAuditPlan.planId, versionNumber: bundle.currentAuditPlan.versionNumber,
-        documentVersionId: bundle.currentAuditPlan.documentVersionId, documentAddress: bundle.currentAuditPlan.documentAddress,
-        plannedStartAt: bundle.currentAuditPlan.plannedStartAt, plannedEndAt: bundle.currentAuditPlan.plannedEndAt,
-        location: bundle.currentAuditPlan.location, scope: bundle.currentAuditPlan.scope,
-        uploadedAt: bundle.currentAuditPlan.uploadedAt, applicantStatus: bundle.currentAuditPlan.applicantStatus,
-      } : null,
-      capabilities: {},
+      currentAuditPlan: bundle.currentAuditPlan ? toApplicantAuditPlanView(bundle.currentAuditPlan) : null,
+      capabilities: { canConfirmPlan: bundle.capabilities?.canConfirmPlan ?? false, canRequestRevision: bundle.capabilities?.canRequestRevision ?? false },
     } : {}),
     phase: bundle.phase,
     payment: bundle.payment,

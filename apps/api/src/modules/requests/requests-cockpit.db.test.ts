@@ -357,7 +357,8 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
       withOne.length,
       `same query count with 1 and 4 seeded dossiers (${withOne.length})`
     );
-    // Absolute count without a viewer, 41 statements (12 M3 +14 formal evidence reads):
+    // Without a viewer: 47 base statements and at most two batched inspection
+    // document reads, depending on plans left by preceding DB suites.
     //   1  requests ⋈ organisations ⋈ applicants
     //  10  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
     //      formal_request_documents, dg_circuit_documents, payments, document_evaluations, certificates,
@@ -367,16 +368,16 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     //   1  document_versions of the returned DN circuits (conditional; seeded above, so always issued here)
     //  12  M3 artifact projection, including current circuit versions (constant for any dossier count)
     //  14  current Form010/source/DG and DN returned circuits, recovery and final report proof, all batched
-    assert.equal(
-      withFour.length,
-      41,
+    //   6  current inspection plan and authoritative first-invoice decision (no plan documents seeded)
+    assert.ok(
+      withFour.length >= 47 && withFour.length <= 49,
       `fixed cockpit query count without a viewer (got ${withFour.length})`
     );
     // With a viewer: + request_views.
     const withViewer = await capture(await agent());
     assert.equal(
       withViewer.length,
-      42,
+      withFour.length + 1,
       `fixed cockpit query count with a viewer (got ${withViewer.length})`
     );
 
@@ -400,8 +401,9 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
         'request_views',
         'document_versions',
         'phase_closure_circuits',
+        'inspection_audit_plans',
       ]) {
-        const formalEvidenceBudget = table === 'dg_circuit_documents' ? 6 : table === 'phases' || table === 'document_versions' ? 5 : undefined;
+        const formalEvidenceBudget = table === 'dg_circuit_documents' ? 6 : table === 'phases' ? 7 : table === 'document_versions' ? 8 : table === 'meetings' ? 3 : table === 'inspection_audit_plans' ? 2 : undefined;
         assert.ok(
           readsOf(table) <= (formalEvidenceBudget ??
             ([

@@ -98,7 +98,7 @@ export async function openSiteInspectionPhase(
 }
 
 // ── Bundle ────────────────────────────────────────────────────────────────
-export async function getBundleForRequest(requestId: number, audience: 'dn' | 'applicant' | 'other' = 'dn'): Promise<SiteInspectionBundle> {
+export async function getBundleForRequest(requestId: number, audience: 'dn' | 'applicant' | 'finance' | 'other' = 'dn', viewerRoles: readonly string[] = []): Promise<SiteInspectionBundle> {
   const [phase] = await db
     .select()
     .from(phases)
@@ -129,8 +129,11 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
     .from(siteInspections)
     .where(eq(siteInspections.phaseId, phase.id));
 
+  const planning = audience === 'other' ? null : await loadAuditPlanReadModel(phase.id, audience === 'dn');
+  if (planning) planning.capabilities.canSendInvoice = planning.capabilities.canSendInvoice && viewerRoles.some(role => role === 's5_agent' || role === 'SU');
   return {
-    ...(audience === 'other' ? {} : await loadAuditPlanReadModel(phase.id, audience === 'dn')),
+    ...(planning ? audience === 'finance' ? { planningStage: planning.planningStage, planningBlocker: planning.planningBlocker,
+      capabilities: { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: planning.capabilities.canSendInvoice } } : planning : {}),
     phase: {
       id: phase.id,
       status: phase.status,

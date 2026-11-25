@@ -16,6 +16,7 @@ import {
 } from '../uploads/upload-attachment.js';
 import { relocateDossierAssetAfterCommit, type RelocationTarget } from '../files/relocate-asset.js';
 import { assertDossierOpen } from '../requests/dossier-open.js';
+import { assertInspectionFirstInvoice } from '../site-inspection/audit-plan/audit-plan.invoice.js';
 
 export type PaymentPhaseCode = 'M5' | 'M6' | 'M7';
 type PaymentRow = typeof payments.$inferSelect;
@@ -55,6 +56,7 @@ export async function attachPaymentInvoice(
     await assertDossierOpen(tx, requestId);
     if (payment.status === 'validated') throw new Error('PAYMENT_ALREADY_VALIDATED');
     if (payment.status === 'rejected') throw new Error('PAYMENT_REJECTED_IMMUTABLE');
+    const inspectionDecision = phaseCode === 'M6' ? await assertInspectionFirstInvoice(tx, phaseId, payment) : null;
 
     target = { ownerType: 'payment_invoice', ownerId: payment.id };
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') return payment;
@@ -94,7 +96,9 @@ export async function attachPaymentInvoice(
         action: 'INVOICE_UPLOADED',
         module: phaseCode,
         entityId: payment.id,
-        details: { replacedExistingInvoice, previousStatus, invalidatedExistingProof },
+        details: { replacedExistingInvoice, previousStatus, invalidatedExistingProof,
+          ...(inspectionDecision ? { planId: inspectionDecision.planId, versionNumber: inspectionDecision.versionNumber,
+            documentVersionId: inspectionDecision.documentVersionId, respondedAt: inspectionDecision.respondedAt?.toISOString() } : {}) },
       },
       tx
     );

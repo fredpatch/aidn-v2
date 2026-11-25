@@ -27,14 +27,16 @@ const PAYMENT_STATUSES = ['awaiting_invoice', 'awaiting_proof', 'pending_validat
 const VERDICTS = [null, 'validated', 'rejected', 'needs_correction'] as const;
 
 describe('applicant action keys and priorities', () => {
-  it('eight keys, each with a base priority; blocking keys below 80', () => {
+  it('each action key has a base priority; blocking keys below 80', () => {
     assert.deepEqual([...APPLICANT_ACTION_KEYS], [
       'meeting_confirmation', 'signed_meeting_report', 'preliminary_declaration', 'formal_letter',
       'formal_missing_documents', 'payment_proof', 'document_correction', 'certificate_collection',
+      'respond_inspection_audit_plan',
     ]);
     assert.deepEqual(APPLICANT_ACTION_PRIORITY, {
       meeting_confirmation: 10, payment_proof: 20, document_correction: 30, formal_letter: 40,
       formal_missing_documents: 50, preliminary_declaration: 60, signed_meeting_report: 80, certificate_collection: 90,
+      respond_inspection_audit_plan: 15,
     });
     assert.equal(URGENCY_WINDOW_HOURS, 72);
   });

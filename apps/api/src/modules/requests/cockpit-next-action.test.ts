@@ -162,6 +162,19 @@ describe('resolveCockpitNextAction - pre-phase branches (§7.4)', () => {
 });
 
 describe('resolveCockpitNextAction - open phase (D9)', () => {
+  it('M6 first invoice follows the current audit-plan response and authoritative Finance decision', () => {
+    const base = facts({ phases: phases({ M6: 'open' }), openPhasePayment: { status: 'awaiting_invoice', invoiceFileUrl: null } });
+    assert.deepEqual(resolveCockpitNextAction(base).nextActionOwner, DN);
+    const pending = { applicantStatus: 'pending_response', applicantComment: null, evidenceValid: true };
+    assert.deepEqual(resolveCockpitNextAction({ ...base, inspectionPlan: pending }).nextActionOwner, APPLICANT);
+    const revised = resolveCockpitNextAction({ ...base, inspectionPlan: { ...pending, applicantStatus: 'revision_requested', applicantComment: 'Corriger le périmètre.' } });
+    assert.deepEqual(revised.nextActionOwner, DN);
+    assert.ok(revised.nextActionDescription.includes('Corriger le périmètre.'));
+    const confirmed = { ...pending, applicantStatus: 'confirmed' };
+    assert.deepEqual(resolveCockpitNextAction({ ...base, inspectionPlan: confirmed, inspectionInvoiceAllowed: true }).nextActionOwner, FINANCE);
+    assert.notDeepEqual(resolveCockpitNextAction({ ...base, inspectionPlan: confirmed, inspectionInvoiceAllowed: false }).nextActionOwner, FINANCE);
+    assert.deepEqual(resolveCockpitNextAction({ ...base, inspectionPlan: { ...pending, evidenceValid: false } }).nextActionOwner, DN);
+  });
   it('step 0: M5 documents awaiting a verdict win over an applicant correction - never « En attente du postulant »', () => {
     const r = resolveCockpitNextAction(
       facts({
@@ -282,6 +295,8 @@ describe('resolveCockpitNextAction - open phase (D9)', () => {
       facts({
         phases: phases({ M3: 'closed', M4: 'closed', M5: 'closed', M6: 'open' }),
         openPhasePayment: { status: 'awaiting_invoice', invoiceFileUrl: null },
+        inspectionPlan: { applicantStatus: 'confirmed', applicantComment: null, evidenceValid: true },
+        inspectionInvoiceAllowed: true,
       })
     );
     assert.equal(r.nextActionLabel, 'Facture à transmettre');

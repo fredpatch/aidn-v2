@@ -288,7 +288,7 @@ const awaitingApplicant = meeting({
 });
 
 const ANCHOR_CASES: Array<{
-  key: ApplicantActionKey;
+  key: Exclude<ApplicantActionKey, 'respond_inspection_audit_plan'>;
   phase: ApplicantAction['phaseCode'];
   anchor: string;
   bundles: Bundles;
@@ -421,7 +421,7 @@ function expectFileInput(target: HTMLElement, label?: string) {
 }
 
 /** The exact control each key expects, inside its anchored element. */
-const EXPECTED_CONTROL: Record<ApplicantActionKey, (target: HTMLElement) => Promise<void> | void> =
+const EXPECTED_CONTROL: Record<Exclude<ApplicantActionKey, 'respond_inspection_audit_plan'>, (target: HTMLElement) => Promise<void> | void> =
   {
     meeting_confirmation: (target) => {
       expect(

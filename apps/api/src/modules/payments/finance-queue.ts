@@ -1,7 +1,7 @@
 /** SESSION1-COCKPIT-1 §5.3 / §7.3 - the Finance queue: every M5 / M6 / M7
- *  payment in ONE query (plus one parameter read). Replaces the three
- *  per-phase payment queues. B2: the invoice delay counts from the phase
- *  opening. B3: a rejected payment means a rejected dossier (done); a new
+ *  payment in one base query plus batched M6 confirmation evidence. Replaces
+ *  the three per-phase payment queues. Invoice aging starts at phase opening
+ *  for M5/M7 and current-plan confirmation for M6. A rejected payment is done; a new
  *  proof requested is flagged. */
 import { desc, eq, inArray } from 'drizzle-orm';
 import {
@@ -18,6 +18,7 @@ import { dossierFlags } from '../requests/dossier-open.js';
 import { calendarDaysSince } from '../operational/aging.js';
 import { loadThresholds } from '../operational/thresholds.js';
 import type { FinanceQueueItem, FinanceQueueResponse } from './finance-queue.types.js';
+import { loadInspectionInvoiceDecisions, type InspectionInvoiceDecision } from '../site-inspection/audit-plan/audit-plan.invoice.js';
 
 export interface FinanceRow {
   phaseId: number;
@@ -40,7 +41,8 @@ type Op = Pick<FinanceQueueItem, 'bucket' | 'state' | 'owner' | 'actionKey' | 'b
 export function buildFinanceItem(
   row: FinanceRow,
   t: { invoiceUploadDays: number; paymentValidationDays: number },
-  now: Date
+  now: Date,
+  inspectionDecision?: InspectionInvoiceDecision
 ): FinanceQueueItem {
   const flags = dossierFlags(row.requestStatus);
   const p = row.payment;
@@ -49,9 +51,13 @@ export function buildFinanceItem(
   if (p.status === 'validated') op = { bucket: 'done', state: 'done', blockReason: null, since: p.validatedAt, ...none };
   else if (p.status === 'rejected') op = { bucket: 'done', state: 'done', blockReason: 'dossier_closed', since: p.proofUploadedAt ?? p.invoiceUploadedAt ?? row.phaseOpenedAt, ...none };
   else if (PENDING.includes(p.status) && flags.dossierClosed) op = { bucket: 'inactive', state: 'done', blockReason: 'dossier_closed', since: p.proofUploadedAt ?? p.invoiceUploadedAt ?? row.phaseOpenedAt, ...none };
-  else if (p.status === 'awaiting_invoice')
-    op = { bucket: 'invoice_to_send', state: 'action_required', owner: OPERATIONAL_OWNERS.finance, actionKey: 'send_invoice', blockReason: null, since: row.phaseOpenedAt,
-      urgency: urgencyFromAge(calendarDaysSince(row.phaseOpenedAt, now), t.invoiceUploadDays) };
+  else if (p.status === 'awaiting_invoice' && row.phaseCode === 'M6' && !inspectionDecision?.allowed)
+    op = { bucket: 'inactive', state: 'done', blockReason: null, since: null, ...none };
+  else if (p.status === 'awaiting_invoice') {
+    const since = row.phaseCode === 'M6' ? inspectionDecision!.respondedAt! : row.phaseOpenedAt;
+    op = { bucket: 'invoice_to_send', state: 'action_required', owner: OPERATIONAL_OWNERS.finance, actionKey: 'send_invoice', blockReason: null, since,
+      urgency: urgencyFromAge(calendarDaysSince(since, now), t.invoiceUploadDays) };
+  }
   else if (p.status === 'pending_validation')
     op = { bucket: 'proof_to_validate', state: 'action_required', owner: OPERATIONAL_OWNERS.finance, actionKey: 'validate_payment_proof', blockReason: null, since: p.proofUploadedAt,
       urgency: urgencyFromAge(calendarDaysSince(p.proofUploadedAt, now), t.paymentValidationDays) };
@@ -106,6 +112,8 @@ export async function getFinanceQueue(now: Date = new Date()): Promise<FinanceQu
       .orderBy(desc(phases.openedAt)),
     loadThresholds(['invoiceUploadDays', 'paymentValidationDays']),
   ]);
-  const items = rows.map((row) => buildFinanceItem(row, t, now));
+  const inspection = await loadInspectionInvoiceDecisions(db, rows.filter(row => row.phaseCode === 'M6' && row.payment.status === 'awaiting_invoice').map(row => row.phaseId));
+  const items = rows.filter(row => row.phaseCode !== 'M6' || row.payment.status !== 'awaiting_invoice' || inspection.get(row.phaseId)?.allowed)
+    .map((row) => buildFinanceItem(row, t, now, inspection.get(row.phaseId)));
   return { items, counts: countBuckets(FINANCE_BUCKETS, items) };
 }

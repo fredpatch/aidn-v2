@@ -2,11 +2,11 @@
   "project": "AIDN v2 - Application Informatique de la Direction de la Navigabilite",
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
-  "branch": "codex/inspection-v2c1",
+  "branch": "codex/inspection-v2c2",
   "lastUpdated": "2026-11-25T00:00:00+01:00",
-  "currentSprint": "INSPECTION-V2C1",
-  "currentSprintFocus": "Backend transmitted audit-plan foundation only: one-table versions, pinned PDF, current-only applicant reads, DN history, file mutation/grant protection and managed M6 schedule boundary.",
-  "status": "C1 verified: API1159/Admin579/Portal214 =1952; typecheck/build/lint/diff/drift and fresh disposable0022 replay pass. Report docs/technical/inspection-v2c1.md. No C2 response/Finance gate/UI or FB20-25 change. Demo preserved; no user DB migration or push.",
+  "currentSprint": "INSPECTION-V2C2",
+  "currentSprintFocus": "Owner applicant immutable confirm/revision response, atomic derived visit, exact linked retirement on V2, shared first-invoice gate/Financequeue/aging and server action discovery; no C3 UI.",
+  "status": "C2 verified: API1179/Admin579/Portal214 =1972; typecheck/build/lint/diff/drift and disposable replay through0022 pass. Report docs/technical/inspection-v2c2.md. Existing payment flow/history preserved. No new migration, demo DB write, browser, C3 or FB20-25 change, push or merge.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,9 +14,9 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "INSPECTION-V2C1 plan backend foundation.",
+    "task": "INSPECTION-V2C2 applicant response and Finance gate.",
     "startedAt": "2026-11-25",
-    "nextAction": "Review dedicated local C1 commit. Apply0022 only to intended environment before M6 retest. Preserve demo dossier28 and prior untracked artifacts. Stop after C1; C2 only when requested; no push/merge.",
+    "nextAction": "Review dedicated local C2 commit. Stop after C2; C3 UI/browser acceptance only on request. Do not apply0022 to demo DB without explicit request. Preserve demo dossier28 and prior untracked artifacts; no push/merge.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
       "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",

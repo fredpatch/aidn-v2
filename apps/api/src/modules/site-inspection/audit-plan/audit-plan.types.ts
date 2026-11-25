@@ -1,5 +1,5 @@
 export type AuditPlanStatus = 'pending_response' | 'confirmed' | 'revision_requested';
-export type PlanningStage = 'plan_required' | 'awaiting_applicant_response' | 'historical_continuation' | 'read_only';
+export type PlanningStage = 'plan_required' | 'awaiting_applicant_response' | 'revision_requested' | 'invoice_available' | 'awaiting_payment' | 'proof_pending_validation' | 'payment_validated' | 'historical_continuation' | 'read_only';
 
 export interface UploadAuditPlanCommand {
   phaseId: number;
@@ -34,12 +34,12 @@ export interface AuditPlanView {
 
 export type ApplicantAuditPlanView = Pick<AuditPlanView,
   'planId' | 'versionNumber' | 'documentVersionId' | 'documentAddress' | 'plannedStartAt'
-  | 'plannedEndAt' | 'location' | 'scope' | 'uploadedAt' | 'applicantStatus'>;
+  | 'plannedEndAt' | 'location' | 'scope' | 'uploadedAt' | 'applicantStatus' | 'applicantComment' | 'respondedAt'>;
 
 export interface AuditPlanReadModel {
   currentAuditPlan: AuditPlanView | null;
   auditPlanHistory?: AuditPlanView[];
   planningStage: PlanningStage;
   planningBlocker: string | null;
-  capabilities: { canUploadPlan: boolean };
+  capabilities: { canUploadPlan: boolean; canConfirmPlan: boolean; canRequestRevision: boolean; canSendInvoice: boolean };
 }
