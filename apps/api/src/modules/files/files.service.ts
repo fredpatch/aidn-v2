@@ -1,9 +1,10 @@
 /** STORAGE-0A - file delivery service. Every route goes through
  *  authorizeFile (the same decision for direct GET and grant issuance). */
 import fs from 'node:fs';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
-import { uploadAssets } from '../../shared/db/schema.js';
+import { applicants, uploadAssets, userRoles, users } from '../../shared/db/schema.js';
+import type { FileGrantSubject } from './file-grant.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { canAccessFile, type FileActor } from './file-access.policy.js';
 import { createDbFileContextStore, resolveAssetContext } from './file-context.js';
@@ -22,7 +23,24 @@ export async function authorizeFile(actor: FileActor, id: number): Promise<Store
   const asset = await findAsset(id);
   if (!asset) return null;
   const context = await resolveAssetContext(asset, createDbFileContextStore(db));
+  // Transmitted plans fail closed on broken evidence even for maintenance SU.
+  if (asset.linkedOwnerType === 'inspection_audit_plan' && context.kind !== 'dossier') return null;
   return canAccessFile(actor, context) ? asset : null;
+}
+
+/** Native plan grants recheck their signed identity and the current plan policy.
+ * Other owners keep the existing five-minute grant behavior. */
+export async function authorizeAuditPlanGrant(subject: FileGrantSubject, id: number): Promise<StoredAsset | null> {
+  if (subject.kind === 'applicant') {
+    const [account] = await db.select({ id: applicants.id }).from(applicants).where(and(
+      eq(applicants.id, subject.applicantId), eq(applicants.active, true), eq(applicants.mustChangePassword, false)
+    ));
+    return account ? authorizeFile(subject, id) : null;
+  }
+  const roles = await db.select({ role: userRoles.role }).from(users)
+    .innerJoin(userRoles, eq(userRoles.userId, users.id))
+    .where(and(eq(users.id, subject.userId), eq(users.active, true)));
+  return authorizeFile({ ...subject, roles: roles.map(row => row.role) }, id);
 }
 
 /** Absolute path and size of the asset's file, or null if it is missing

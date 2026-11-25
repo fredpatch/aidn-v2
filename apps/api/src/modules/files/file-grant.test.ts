@@ -79,3 +79,25 @@ describe('file grants', () => {
     assert.equal(JSON.parse(Buffer.from(applicantGrant.token.split('.')[0], 'base64url').toString()).s, 'applicant:9');
   });
 });
+
+// A grant subject is trusted only after signature/expiry/asset verification.
+// Role resolution stays server-side; cookies never choose the native grant actor.
+describe('validated grant subject', () => {
+  it('returns the signed subject while preserving the old verifier shape', async () => {
+    const { verifyFileGrantSubject } = await import('./file-grant.js');
+    const { token } = createFileGrant({ assetId: 183, actor: { kind: 'applicant', applicantId: 7 }, disposition: 'inline', secret: SECRET, now: NOW });
+    assert.deepEqual(verifyFileGrantSubject(token, 183, { secret: SECRET, now: NOW }), { kind: 'applicant', applicantId: 7 });
+    assert.deepEqual(verifyFileGrant(token, 183, { secret: SECRET, now: NOW }), { disposition: 'inline' });
+    assert.equal(verifyFileGrantSubject(token, 184, { secret: SECRET, now: NOW }), null);
+  });
+  it('rejects malformed, unknown and unsafe signed subjects', async () => {
+    const { verifyFileGrantSubject, signPayloadForTest } = await import('./file-grant.js');
+    for (const s of ['', 'admin:7', 'applicant:0', 'staff:-1', 'staff:1.5', 'staff:9007199254740992', 'staff:07', 7, null]) {
+      const token = signPayloadForTest({ v: 1, a: 183, e: NOW.getTime() / 1000 + 30, d: 'inline', s }, SECRET);
+      assert.equal(verifyFileGrantSubject(token, 183, { secret: SECRET, now: NOW }), null);
+    }
+    const token = grant().token;
+    assert.deepEqual(verifyFileGrantSubject(token, 183, { secret: SECRET, now: NOW }), { kind: 'staff', userId: 4 });
+    assert.equal(verifyFileGrantSubject(token, 183, { secret: SECRET, now: new Date(NOW.getTime() + 300000) }), null);
+  });
+});

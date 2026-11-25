@@ -64,6 +64,7 @@ import {
 } from './meeting-negotiation.view.js';
 import { appendNegotiationEvent } from './meeting-negotiation.events.js';
 import { hasSameDayMeeting, insertMeetingRow, lockMeeting, parseSlot, phaseCodeOf } from './meeting-write.js';
+import { assertIndependentInspectionSchedule } from '../site-inspection/audit-plan/audit-plan.guard.js';
 
 export type { ScheduleMeetingParams, MeetingView } from './meetings.types.js';
 
@@ -401,7 +402,10 @@ export async function scheduleMeeting(
     if (!phase) throw new Error('PHASE_NOT_FOUND');
     if(phase.phaseCode==='M3') await lockOpenPreliminary(tx,phase.requestId);
     else if (phase.phaseCode === 'M4') await lockFormalPhase(tx, phase.requestId);
-    else await assertPhaseDossierOpen(tx, params.phaseId);
+    else {
+      if (phase.phaseCode === 'M6') await assertIndependentInspectionSchedule(tx, phase.id);
+      await assertPhaseDossierOpen(tx, params.phaseId);
+    }
     if (phase.status !== 'open') throw new Error('PHASE_NOT_OPEN');
     const expected=phase.phaseCode==='M3'?['orientation','preliminary']:phase.phaseCode==='M4'?['formal']:phase.phaseCode==='M6'?['site_visit']:[];
     if(!expected.includes(params.meetingType))throw new Error('WRONG_MEETING_PHASE');
@@ -623,6 +627,9 @@ export async function rescheduleMeeting(
 ): Promise<{ meeting: MeetingView; softOverlapWarning: boolean }> {
   const scheduledAt = parseSlot(newScheduledAt);
   return db.transaction(async (tx) => {
+    const [context] = await tx.select({ phaseId: phases.id, phaseCode: phases.phaseCode }).from(meetings)
+      .innerJoin(phases, eq(phases.id, meetings.phaseId)).where(eq(meetings.id, meetingId));
+    if (context?.phaseCode === 'M6') await assertIndependentInspectionSchedule(tx, context.phaseId);
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
     const oldMeeting = await lockMeeting(tx, meetingId);
     const module = await phaseCodeOf(tx, oldMeeting.phaseId);

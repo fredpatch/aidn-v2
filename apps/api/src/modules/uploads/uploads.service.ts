@@ -20,12 +20,14 @@ export async function linkOrRelinkUploadAsset(params: {
   actorUserId: number;
   allowRelink?: boolean;
 }): Promise<void> {
+  if (params.ownerType === 'inspection_audit_plan') throw new Error('INSPECTION_AUDIT_PLAN_IMMUTABLE');
   const [asset] = await db
     .select()
     .from(uploadAssets)
     .where(eq(uploadAssets.id, params.uploadAssetId));
 
   if (!asset) throw new Error('UPLOAD_ASSET_NOT_FOUND');
+  if (asset.linkedOwnerType === 'inspection_audit_plan') throw new Error('INSPECTION_AUDIT_PLAN_IMMUTABLE');
 
   if (params.expectedFileUrl && asset.fileUrl !== params.expectedFileUrl) {
     throw new Error('UPLOAD_ASSET_FILE_MISMATCH');
@@ -39,7 +41,7 @@ export async function linkOrRelinkUploadAsset(params: {
     if (!params.allowRelink) throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
   }
 
-  await db
+  const linked = await db
     .update(uploadAssets)
     .set({
       linkedOwnerType: params.ownerType,
@@ -47,7 +49,12 @@ export async function linkOrRelinkUploadAsset(params: {
       linkedAt: new Date(),
       orphanedAt: null,
     })
-    .where(eq(uploadAssets.id, params.uploadAssetId));
+    // Re-evaluated after an overlapping workflow lock is released: a stale
+    // SU preflight can never overwrite a newly transmitted plan binding.
+    .where(and(eq(uploadAssets.id, params.uploadAssetId),
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_audit_plan'`))
+    .returning({ id: uploadAssets.id });
+  if (linked.length !== 1) throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
 
   await logAudit({
     userId: params.actorUserId,

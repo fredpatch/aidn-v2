@@ -10,6 +10,16 @@ type PrefixHandler = { prefix: string; status: number; message: (id: string) => 
 
 /** K7 - refusals any workflow module can raise, mapped once for all of them. */
 const COMMON_ERRORS: ErrorMap = {
+  AUDIT_PLAN_INPUT_INVALID: { status: 400, message: 'Renseignez un PDF, les dates, le lieu, le périmètre et un inspecteur valides.' },
+  AUDIT_PLAN_INSPECTOR_INVALID: { status: 400, message: 'Sélectionnez un inspecteur actif.' },
+  AUDIT_PLAN_UPLOAD_FORBIDDEN: { status: 403, message: 'Seule la DN peut transmettre un plan d’audit validé.' },
+  AUDIT_PLAN_STALE: { status: 409, message: 'Le plan courant a changé. Actualisez le dossier.' },
+  AUDIT_PLAN_PHASE_PASSED: { status: 409, message: 'La phase suivante est déjà ouverte. Le plan reste en lecture seule.' },
+  AUDIT_PLAN_FROZEN_INVOICED: { status: 409, message: 'La facturation est engagée. Le plan ne peut plus être remplacé.' },
+  AUDIT_PLAN_LEGACY_VISIT_CONFLICT: { status: 409, message: 'Une visite antérieure doit être examinée par la DN. Elle a été conservée.' },
+  AUDIT_PLAN_MANAGED_SCHEDULE: { status: 409, message: 'Le planning est géré par le plan d’audit transmis.' },
+  AUDIT_PLAN_INTEGRITY_CONFLICT: { status: 409, message: 'Les versions du plan nécessitent une vérification par la DN.' },
+  AUDIT_PLAN_EVIDENCE_REQUIRED: { status: 409, message: 'Le document du plan d’audit est indisponible ou incohérent.' },
   MEETING_SIGNED_REPORT_REQUIRED: { status: 409, message: 'Le retour signé du compte rendu par le postulant est requis avant la finalisation.' },
   MEETING_REPORT_ALREADY_FINALIZED: { status: 409, message: 'Le compte rendu final est déjà enregistré et ne peut plus être modifié.' },
   PRELIMINARY_FINAL_REPORT_REQUIRED: { status: 409, message: 'Le compte rendu final de la réunion préliminaire doit être finalisé après le retour signé du postulant.' },

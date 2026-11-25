@@ -2,11 +2,11 @@
   "project": "AIDN v2 - Application Informatique de la Direction de la Navigabilite",
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
-  "branch": "main",
-  "lastUpdated": "2026-11-23T00:00:00+01:00",
-  "currentSprint": "FORMAL-RECON-4",
-  "currentSprintFocus": "Correct Form010/optional-letter DG print packet; reused Director DN circuit after DG return; authenticated DN completion before new Formal scheduling.",
-  "status": "Implemented with authorized enum-only0021 migration. API1131/Admin579/Portal214 pass; typecheck/build/lint/diff/drift green. Real evidence, historical explicit recovery and closed immutability retained. Report docs/technical/formal-recon-4.md. Test environment migration/browser retest remain; demo dossier preserved. No FORMAL-V2B3, push or amend.",
+  "branch": "codex/inspection-v2c1",
+  "lastUpdated": "2026-11-25T00:00:00+01:00",
+  "currentSprint": "INSPECTION-V2C1",
+  "currentSprintFocus": "Backend transmitted audit-plan foundation only: one-table versions, pinned PDF, current-only applicant reads, DN history, file mutation/grant protection and managed M6 schedule boundary.",
+  "status": "C1 verified: API1159/Admin579/Portal214 =1952; typecheck/build/lint/diff/drift and fresh disposable0022 replay pass. Report docs/technical/inspection-v2c1.md. No C2 response/Finance gate/UI or FB20-25 change. Demo preserved; no user DB migration or push.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,9 +14,9 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "FORMAL-RECON-4 DG/DN acceptance corrections.",
-    "startedAt": "2026-11-23",
-    "nextAction": "Review local commit, migrate test environment0021 and replay focused DG/DN browser acceptance. Preserve demo dossier28. Stop before FORMAL-V2B3; no push/amend.",
+    "task": "INSPECTION-V2C1 plan backend foundation.",
+    "startedAt": "2026-11-25",
+    "nextAction": "Review dedicated local C1 commit. Apply0022 only to intended environment before M6 retest. Preserve demo dossier28 and prior untracked artifacts. Stop after C1; C2 only when requested; no push/merge.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
       "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",

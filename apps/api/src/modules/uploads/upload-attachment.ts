@@ -217,6 +217,7 @@ export async function claimUploadAsset(
  *  one is inserted. Always scoped by owner type AND id (ids of different
  *  owner types overlap); versions already trashed keep their date. */
 export async function trashCurrentVersions(tx: DbTx, ownerType: UploadOwnerType, ownerId: number): Promise<void> {
+  if (ownerType === 'inspection_audit_plan') throw new Error('INSPECTION_AUDIT_PLAN_IMMUTABLE');
   await tx
     .update(documentVersions)
     .set({ isCurrent: false, trashedAt: new Date() })

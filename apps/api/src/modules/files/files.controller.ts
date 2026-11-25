@@ -3,9 +3,9 @@ import { Request, Response } from 'express';
 import { ACCESS_TOKEN_COOKIE, APPLICANT_ACCESS_TOKEN_COOKIE } from '../../shared/guards/auth.middleware.js';
 import { verifyAccessToken, verifyApplicantAccessToken } from '../../shared/utils/jwt.js';
 import { currentApplicantSession, PASSWORD_CHANGE_REQUIRED_BODY } from '../../shared/guards/applicant-session.js';
-import { createFileGrant, fileGrantSecret, verifyFileGrant, type FileDisposition } from './file-grant.js';
+import { createFileGrant, fileGrantSecret, verifyFileGrant, verifyFileGrantSubject, type FileDisposition } from './file-grant.js';
 import { buildFileHeaders, resolveFileActor } from './file-delivery.js';
-import { authorizeFile, findAsset, locateAssetFile, type StoredAsset } from './files.service.js';
+import { authorizeFile, authorizeAuditPlanGrant, findAsset, locateAssetFile, type StoredAsset } from './files.service.js';
 import type { FileActor } from './file-access.policy.js';
 
 const NOT_FOUND = { message: 'Fichier introuvable.' };
@@ -159,6 +159,13 @@ export async function content(req: Request, res: Response): Promise<void> {
     if (!asset) {
       res.status(404).json(NOT_FOUND);
       return;
+    }
+    if (asset.linkedOwnerType === 'inspection_audit_plan') {
+      const subject = verifyFileGrantSubject(token, id, { secret: fileGrantSecret() });
+      if (!subject || !(await authorizeAuditPlanGrant(subject, id))) {
+        res.status(403).json(INVALID_GRANT);
+        return;
+      }
     }
     await sendAssetFile(res, asset, grant.disposition);
   } catch (error) {

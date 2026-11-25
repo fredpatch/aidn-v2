@@ -12,6 +12,7 @@ import { UPLOAD_OWNER_TYPES } from './uploads.types.js';
 
 function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
   return {
+    inspectionAuditPlan: async () => undefined,
     dossierTeamProposal:async()=>undefined,
     legalDecision: async () => undefined,
     dgCircuitDocument: async () => undefined,
@@ -203,4 +204,10 @@ describe('computeDossierStorageKey', () => {
     assert.ok(!key.includes('2026/01/02'));
     assert.ok(key.endsWith('/uuid-2.docx'));
   });
+});
+
+it('relocates inspection audit plans into the M6 audit-plans category', async () => {
+  const context = await resolveStorageContext('inspection_audit_plan', 1, deps({ inspectionAuditPlan: async () => ({ reference: 'DEM-PLAN' }) }));
+  assert.deepEqual(context, { requestReference: 'DEM-PLAN', phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'audit-plans' });
+  assert.equal(isRelocatableOwnerType('inspection_audit_plan'), true);
 });

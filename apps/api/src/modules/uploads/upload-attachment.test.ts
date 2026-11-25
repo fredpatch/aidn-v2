@@ -199,3 +199,8 @@ describe('versionValues', () => {
     assert.equal(versionValues(prepared, 'payment_invoice', 5).uploadedBy, 3);
   });
 });
+
+it('refuses the generic replacement/trash primitive for transmitted inspection plans', async () => {
+  const { trashCurrentVersions } = await import('./upload-attachment.js');
+  await assert.rejects(trashCurrentVersions(undefined as never, 'inspection_audit_plan', 1), /INSPECTION_AUDIT_PLAN_IMMUTABLE/);
+});

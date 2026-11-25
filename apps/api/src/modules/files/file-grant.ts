@@ -93,6 +93,23 @@ export function verifyFileGrant(
 
 let generatedDevSecret: string | undefined;
 
+export type FileGrantSubject = { kind: 'staff'; userId: number } | { kind: 'applicant'; applicantId: number };
+
+/** Plan-only live authorization uses the signed subject, never ambient cookies.
+ * The existing verifier's return contract and other owners remain unchanged. */
+export function verifyFileGrantSubject(
+  token: string, assetId: number, options: { secret: string; now?: Date }
+): FileGrantSubject | null {
+  if (!verifyFileGrant(token, assetId, options)) return null;
+  const payload = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')) as GrantPayload;
+  if (typeof payload.s !== 'string') return null;
+  const match = /^(staff|applicant):([1-9]\d*)$/.exec(payload.s);
+  if (!match) return null;
+  const id = Number(match[2]);
+  if (!Number.isSafeInteger(id)) return null;
+  return match[1] === 'staff' ? { kind: 'staff', userId: id } : { kind: 'applicant', applicantId: id };
+}
+
 /** Local development and tests only - staging runs with NODE_ENV=staging
  *  and must be configured like production. */
 export function isLocalEnvironment(): boolean {

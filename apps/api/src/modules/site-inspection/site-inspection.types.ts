@@ -1,4 +1,5 @@
 import type { InspectionActionKey, InspectionBucket, OperationalQueue, OperationalQueueItem } from '@aidn/shared';
+import type { AuditPlanReadModel } from './audit-plan/audit-plan.types.js';
 
 export interface PaymentView {
   id: number;
@@ -29,6 +30,11 @@ export interface InspectionView {
 }
 
 export interface SiteInspectionBundle {
+  currentAuditPlan?: AuditPlanReadModel['currentAuditPlan'];
+  auditPlanHistory?: AuditPlanReadModel['auditPlanHistory'];
+  planningStage?: AuditPlanReadModel['planningStage'];
+  planningBlocker?: string | null;
+  capabilities?: AuditPlanReadModel['capabilities'];
   phase: {
     id: number;
     status: string;

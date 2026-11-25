@@ -28,6 +28,8 @@ type PhaseOwnedType =
 // Final orientation CR follows its meeting -> phase -> request.
 
 export interface FileContextStore {
+  /** Only returns an exact, live pinned document/asset binding. */
+  findInspectionAuditPlan(ownerId: number, assetId: number): Promise<{ phaseId: number; current: boolean } | null>;
   isFormalGateCircuitSource(ownerId: number, assetId: number): Promise<boolean>;
   findRequestApplicant(requestId: number): Promise<number | null>;
   findDgCircuit(dgCircuitDocumentId: number): Promise<{ requestId: number; entityType: string } | null>;
@@ -87,6 +89,13 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
     // Both circuits share this owner type: the stage tells them apart (SESSION1-M1-1).
     const stage = ['dn_director_annotation','pre_evaluation_dn_annotation','formal_request_dn_annotation'].includes(circuit?.entityType??'') ? 'dn_annotation' : circuit?.entityType==='pre_evaluation_proposal'?'preliminary_proposal_dg':'dg_circuit';
     return dossier(store, ownerType, circuit?.requestId ?? null, stage);
+  }
+  if (ownerType === 'inspection_audit_plan') {
+    const plan = await store.findInspectionAuditPlan(ownerId, asset.id);
+    if (!plan) return UNRESOLVABLE;
+    const context = await phaseDossier(store, ownerType, plan.phaseId);
+    return context.kind === 'dossier' && context.stage === 'M6'
+      ? { ...context, currentAuditPlan: plan.current } : UNRESOLVABLE;
   }
   if (PHASE_OWNED.has(ownerType)) {
     const context = await phaseDossier(store, ownerType, await store.findOwnerPhaseId(ownerType as PhaseOwnedType, ownerId));
@@ -158,6 +167,20 @@ export async function findSignedPreliminaryClosureDocument(
 export function createDbFileContextStore(executor: Executor): FileContextStore {
   const one = async <T>(rows: Promise<T[]>): Promise<T | null> => (await rows)[0] ?? null;
   return {
+    async findInspectionAuditPlan(ownerId, assetId) {
+      const { inspectionAuditPlans: plans, documentVersions: versions, uploadAssets: assets } = schema;
+      const rows = await executor.select({ phaseId: plans.phaseId, supersededAt: plans.supersededAt })
+        .from(plans)
+        .innerJoin(versions, and(eq(versions.id, plans.documentVersionId),
+          eq(versions.ownerType, 'inspection_audit_plan'), eq(versions.ownerId, plans.id),
+          eq(versions.isCurrent, true), isNull(versions.trashedAt), eq(versions.mimeType, 'application/pdf')))
+        .innerJoin(assets, and(eq(assets.fileUrl, versions.fileUrl),
+          eq(assets.id, assetId), eq(assets.fileUrl, fileAddress(assetId)), eq(assets.linkedOwnerType, 'inspection_audit_plan'),
+          eq(assets.linkedOwnerId, plans.id), isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')))
+        .where(eq(plans.id, ownerId));
+      if (rows.length !== 1) return null;
+      return { phaseId: rows[0].phaseId, current: rows[0].supersededAt === null };
+    },
     isFormalGateCircuitSource: (ownerId, assetId) => isFormalGateCircuitSourceAsset(executor, ownerId, assetId),
     findSignedPreliminaryClosure: (phaseId) => findSignedPreliminaryClosureDocument(executor, phaseId),
     async findRequestApplicant(requestId) {

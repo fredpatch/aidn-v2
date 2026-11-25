@@ -13,6 +13,7 @@ const phases: Record<number, { requestId: number; phaseCode: string }> = {
 };
 
 const store: FileContextStore = {
+  async findInspectionAuditPlan() { return null; },
   async isFormalGateCircuitSource() { return false; },
   async findSignedPreliminaryClosure() { return null; },
   async findProposalRequest(id){return id===96?1:null;},
@@ -243,4 +244,20 @@ describe('resolveAssetContext', () => {
       );
     }
   });
+});
+
+it('inspection plan context requires exact pinned asset evidence before applying current-only access', async () => {
+  const planStore: FileContextStore = {
+    ...store,
+    async findInspectionAuditPlan(ownerId, assetId) {
+      return assetId === 100 && [201, 202].includes(ownerId) ? { phaseId: 60, current: ownerId === 202 } : null;
+    },
+  };
+  for (const ownerId of [201, 202]) {
+    const context = await resolveAssetContext(asset({ linkedOwnerType: 'inspection_audit_plan', linkedOwnerId: ownerId }), planStore);
+    assert.equal(context.kind === 'dossier' && context.currentAuditPlan, ownerId === 202);
+    assert.equal(canAccessFile({ kind: 'applicant', applicantId: 7 }, context), ownerId === 202);
+    assert.equal(canAccessFile({ kind: 'staff', userId: 1, roles: ['dn_agent'] }, context), true);
+  }
+  assert.deepEqual(await resolveAssetContext(asset({ id: 101, linkedOwnerType: 'inspection_audit_plan', linkedOwnerId: 202 }), planStore), { kind: 'unresolvable' });
 });

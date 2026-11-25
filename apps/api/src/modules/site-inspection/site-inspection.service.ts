@@ -24,6 +24,7 @@ import type {
 } from './site-inspection.types.js';
 import { rejectPhasePayment, validatePhasePayment } from '../payments/payment-decisions.js';
 import { assertDossierOpen, assertMeetingDossierOpen, assertPhaseDossierOpen, dossierFlags } from '../requests/dossier-open.js';
+import { loadAuditPlanReadModel } from './audit-plan/audit-plan.service.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
   return {
@@ -97,7 +98,7 @@ export async function openSiteInspectionPhase(
 }
 
 // ── Bundle ────────────────────────────────────────────────────────────────
-export async function getBundleForRequest(requestId: number): Promise<SiteInspectionBundle> {
+export async function getBundleForRequest(requestId: number, audience: 'dn' | 'applicant' | 'other' = 'dn'): Promise<SiteInspectionBundle> {
   const [phase] = await db
     .select()
     .from(phases)
@@ -129,6 +130,7 @@ export async function getBundleForRequest(requestId: number): Promise<SiteInspec
     .where(eq(siteInspections.phaseId, phase.id));
 
   return {
+    ...(audience === 'other' ? {} : await loadAuditPlanReadModel(phase.id, audience === 'dn')),
     phase: {
       id: phase.id,
       status: phase.status,

@@ -180,6 +180,7 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'legal_decision', // LEGAL-DECISION-1 - staff-only official Decision
   'orientation_report_final',
   'dossier_team_proposal',
+  'inspection_audit_plan',
 ]);
 
 /** M3/M4 - blank template forms DN makes available for applicants to download
@@ -855,6 +856,59 @@ export const documentVersions = pgTable(
     uniqueIndex('document_versions_one_current_per_owner')
       .on(t.ownerType, t.ownerId)
       .where(sql`${t.isCurrent} = true`),
+  ]
+);
+
+/** M6: one immutable transmitted audit-plan version; response and supersession
+ * are separate so replacing a plan preserves its original response evidence. */
+export const inspectionAuditPlans = pgTable(
+  'inspection_audit_plans',
+  {
+    id: serial('id').primaryKey(),
+    phaseId: integer('phase_id').notNull().references(() => phases.id),
+    versionNumber: integer('version_number').notNull(),
+    documentVersionId: integer('document_version_id').notNull().references(() => documentVersions.id),
+    plannedStartAt: timestamp('planned_start_at').notNull(),
+    plannedEndAt: timestamp('planned_end_at'),
+    location: text('location').notNull(),
+    scope: text('scope').notNull(),
+    assignedInspectorId: integer('assigned_inspector_id').notNull().references(() => users.id),
+    uploadedBy: integer('uploaded_by').notNull().references(() => users.id),
+    uploadedAt: timestamp('uploaded_at').notNull().defaultNow(),
+    applicantStatus: text('applicant_status')
+      .$type<'pending_response' | 'confirmed' | 'revision_requested'>()
+      .notNull().default('pending_response'),
+    applicantComment: text('applicant_comment'),
+    respondedByApplicantId: integer('responded_by_applicant_id').references(() => applicants.id),
+    respondedAt: timestamp('responded_at'),
+    supersededAt: timestamp('superseded_at'),
+    siteVisitId: integer('site_visit_id').references(() => meetings.id),
+  },
+  (t) => [
+    uniqueIndex('inspection_audit_plans_phase_version_idx').on(t.phaseId, t.versionNumber),
+    uniqueIndex('inspection_audit_plans_one_active_phase_idx').on(t.phaseId)
+      .where(sql`${t.supersededAt} IS NULL`),
+    uniqueIndex('inspection_audit_plans_document_version_idx').on(t.documentVersionId),
+    uniqueIndex('inspection_audit_plans_site_visit_idx').on(t.siteVisitId)
+      .where(sql`${t.siteVisitId} IS NOT NULL`),
+    check('inspection_audit_plans_version_positive_chk', sql`${t.versionNumber} > 0`),
+    check('inspection_audit_plans_period_chk', sql`${t.plannedEndAt} IS NULL OR ${t.plannedEndAt} > ${t.plannedStartAt}`),
+    check('inspection_audit_plans_location_chk', sql`${t.location} ~ '[^[:space:]]' AND char_length(${t.location}) <= 500`),
+    check('inspection_audit_plans_scope_chk', sql`${t.scope} ~ '[^[:space:]]' AND char_length(${t.scope}) <= 4000`),
+    check('inspection_audit_plans_status_chk', sql`${t.applicantStatus} IN ('pending_response', 'confirmed', 'revision_requested')`),
+    check('inspection_audit_plans_response_shape_chk', sql`(
+      (${t.applicantStatus} = 'pending_response'
+        AND ${t.applicantComment} IS NULL AND ${t.respondedByApplicantId} IS NULL
+        AND ${t.respondedAt} IS NULL AND ${t.siteVisitId} IS NULL)
+      OR (${t.applicantStatus} = 'confirmed'
+        AND ${t.applicantComment} IS NULL AND ${t.respondedByApplicantId} IS NOT NULL
+        AND ${t.respondedAt} IS NOT NULL AND ${t.siteVisitId} IS NOT NULL)
+      OR (${t.applicantStatus} = 'revision_requested'
+        AND ${t.applicantComment} IS NOT NULL AND ${t.applicantComment} ~ '[^[:space:]]'
+        AND char_length(${t.applicantComment}) <= 2000
+        AND ${t.respondedByApplicantId} IS NOT NULL AND ${t.respondedAt} IS NOT NULL
+        AND ${t.siteVisitId} IS NULL)
+    )`),
   ]
 );
 

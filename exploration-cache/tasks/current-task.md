@@ -1,4 +1,22 @@
-# Current task — FORMAL-RECON-4 DG/DN acceptance corrections
+# Current task — INSPECTION-V2C1 plan backend foundation
+
+25 November 2026. Baseline4926104144c5050402784e2c811afc4019e33586.
+Branch codex/inspection-v2c1. Report docs/technical/inspection-v2c1.md.
+One-table transmitted audit-plan foundation, migration0022, neutral inspector,
+immutable versions and exact pinned PDF. DN/SU upload/read history; owner
+applicant current-only. Native-grant current-policy recheck, generic mutation
+protection and managed M6 scheduling boundary. No C2 responses/Finance gate,
+created visits, final UI or FB20–25 change.
+
+Final API1159/1159, Admin579/579, Portal214/214 =1952. Typecheck/build/lint/diff,
+fresh disposable PostgreSQL replay and schema drift pass. Independent review
+clean. Demo dossier/assets and prior untracked audit/planning docs preserved.
+No demo/staging migration, push or merge. Stop C1; C2 only when requested.
+Mapping: exploration-cache/06-workflows/INSPECTION_V2C1_FOUNDATION.md.
+
+## Previous task notes (historical)
+
+# FORMAL-RECON-4 DG/DN acceptance corrections
 
 23 November 2026. Baselinef7b15fb8f00cebef5cdbb83b20d1084cf2584a07.
 Correct Form010 and optional-letter labels/printing from the same DG task.

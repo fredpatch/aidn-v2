@@ -44,7 +44,8 @@ export async function getBundle(req: Request, res: Response): Promise<void> {
     if (isR3Only) {
       await inspectionService.assertR3AssignedToRequest(requestId, req.user!.userId);
     }
-    const bundle = await inspectionService.getBundleForRequest(requestId);
+    const audience = req.applicant ? 'applicant' : roles.some(role => ['dn_agent', 'dn_supervisor', 'SU'].includes(role)) ? 'dn' : 'other';
+    const bundle = await inspectionService.getBundleForRequest(requestId, audience);
     // An applicant never receives the "avis R3" nor the assigned R3 agent id
     // (enforced server-side, not just hidden in the UI): see applicant-view.ts.
     res.json(req.applicant ? toApplicantSiteInspectionBundle(bundle) : bundle);

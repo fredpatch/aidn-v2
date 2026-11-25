@@ -7,8 +7,11 @@ import {
   requireRole,
 } from '../../shared/guards/auth.middleware.js';
 import * as inspectionController from './site-inspection.controller.js';
+import * as auditPlanController from './audit-plan/audit-plan.controller.js';
 
 const router = Router();
+
+router.post('/phases/:phaseId/audit-plans', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), auditPlanController.upload);
 
 // R3's own dossier queue - r3_agent only, scoped to their assigned visits
 router.get(

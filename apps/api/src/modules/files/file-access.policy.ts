@@ -22,6 +22,8 @@ export type FileContext =
       applicantSignedClosure?: boolean;
       /** Exact current Form010 slot asset explicitly referenced by its DG circuit. */
       formalGateCircuitSource?: boolean;
+      /** Exact pinned audit-plan document and asset; false for superseded plans. */
+      currentAuditPlan?: boolean;
     }
   | { kind: 'template'; active: boolean; isCurrent: boolean }
   | { kind: 'report' }
@@ -74,6 +76,11 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
         : context.uploadedByApplicantId === actor.applicantId;
 
     case 'dossier':
+      if (context.ownerType === 'inspection_audit_plan') {
+        return actor.kind === 'applicant'
+          ? context.applicantId === actor.applicantId && context.currentAuditPlan === true
+          : hasRole(actor, DN);
+      }
       if (actor.kind === 'applicant') {
         if (context.ownerType === 'phase_closure_document') {
           return context.applicantId === actor.applicantId && context.stage === 'M3' && context.applicantSignedClosure === true;

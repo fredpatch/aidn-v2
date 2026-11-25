@@ -44,6 +44,10 @@ export async function link(req: Request, res: Response): Promise<void> {
     res.status(204).send();
   } catch (error) {
     const code = error instanceof Error ? error.message : 'UNKNOWN_ERROR';
+    if (code === 'INSPECTION_AUDIT_PLAN_IMMUTABLE') {
+      res.status(409).json({ message: 'Le document transmis du plan d’audit est immuable.', code });
+      return;
+    }
     if (code === 'UPLOAD_ASSET_NOT_FOUND' || code === 'UPLOAD_ASSET_FILE_MISMATCH') {
       res.status(400).json({ message: 'Fichier upload invalide.', code });
       return;

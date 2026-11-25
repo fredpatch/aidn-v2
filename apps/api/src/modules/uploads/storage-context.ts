@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { db, type DbExecutor } from '../../shared/db/index.js';
 import {
   certificates,
+  inspectionAuditPlans,
   legalDecisionTasks,
   dossierTeamProposals,
   dgCircuitDocuments,
@@ -51,6 +52,7 @@ export interface StorageContext {
  *  diagnostics query in uploads.service.ts - can filter SQL with it instead
  *  of duplicating the owner-type list. */
 export const RELOCATABLE_OWNER_TYPES_LIST: readonly UploadOwnerType[] = [
+  'inspection_audit_plan',
   'legal_decision',
   'orientation_report_final',
   'dossier_team_proposal',
@@ -74,6 +76,7 @@ export function isRelocatableOwnerType(ownerType: string): ownerType is UploadOw
 /** Injectable lookups, one per owner type that needs a join - kept as plain
  *  functions so tests can supply fixtures without a database. */
 export interface StorageContextDeps {
+  inspectionAuditPlan: (id: number) => Promise<{ reference: string } | undefined>;
   dossierTeamProposal:(id:number)=>Promise<{reference:string}|undefined>;
   legalDecision: (id: number) => Promise<{ reference: string } | undefined>;
   dgCircuitDocument: (
@@ -89,6 +92,12 @@ export interface StorageContextDeps {
 
 export function defaultStorageContextDeps(executor: DbExecutor = db): StorageContextDeps {
   return {
+    inspectionAuditPlan: async (id) => {
+      const [row] = await executor.select({ reference: requests.reference }).from(inspectionAuditPlans)
+        .innerJoin(phases, eq(phases.id, inspectionAuditPlans.phaseId))
+        .innerJoin(requests, eq(requests.id, phases.requestId)).where(eq(inspectionAuditPlans.id, id));
+      return row;
+    },
     dossierTeamProposal:async(id)=>{const [row]=await executor.select({reference:requests.reference}).from(dossierTeamProposals).innerJoin(requests,eq(requests.id,dossierTeamProposals.requestId)).where(eq(dossierTeamProposals.id,id));return row;},
     legalDecision: async (id) => {
       const [row] = await executor.select({ reference: requests.reference }).from(legalDecisionTasks)
@@ -168,6 +177,10 @@ export async function resolveStorageContext(
   deps: StorageContextDeps = defaultStorageContextDeps()
 ): Promise<StorageContext | null> {
   switch (ownerType) {
+    case 'inspection_audit_plan': {
+      const row = await deps.inspectionAuditPlan(ownerId);
+      return row ? { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'audit-plans' } : null;
+    }
     case 'dossier_team_proposal': {const row=await deps.dossierTeamProposal(ownerId);return row?{requestReference:row.reference,phaseFolder:PHASE_FOLDERS.M3,categorySlug:'team-proposals'}:null;}
     case 'orientation_report_final': {
       const row = await deps.meetingReport(ownerId);

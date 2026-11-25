@@ -1,4 +1,5 @@
 export const UPLOAD_OWNER_TYPES = [
+  'inspection_audit_plan',
   'dg_circuit_document',
   'formal_request_document',
   'preliminary_evaluation_form',
