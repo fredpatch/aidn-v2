@@ -1,0 +1,352 @@
+{
+  "startedAt": "2026-11-26T14:33:39.136Z",
+  "database": "inspection_d1_browser_1795703536653",
+  "checks": [
+    {
+      "name": "Fixture M6 opened through authenticated command; final A+B membership",
+      "status": "PASS",
+      "detail": {
+        "request": 1,
+        "phase": 2,
+        "team": 1,
+        "primary": 1,
+        "nonprimary": 2
+      }
+    },
+    {
+      "name": "Primary reference candidates are actual final team including reception A; R3 nonmember excluded",
+      "status": "PASS",
+      "detail": [
+        {
+          "id": 1,
+          "fullName": "TEST ONLY memberA",
+          "employeeCode": "D1_memberA"
+        },
+        {
+          "id": 2,
+          "fullName": "TEST ONLY memberB",
+          "employeeCode": "D1_memberB"
+        }
+      ]
+    },
+    {
+      "name": "Real watermarked PDF upload and real applicant plan confirmation",
+      "status": "PASS",
+      "detail": {
+        "planId": 1,
+        "documentVersionId": 5,
+        "siteVisitId": 1,
+        "primary": 1,
+        "paymentViaRealAuthenticatedCommands": true
+      }
+    },
+    {
+      "name": "B unauthorized DN R3 SU have no capability or action; direct HTTP denied; managed legacy UI absent before held",
+      "status": "PASS",
+      "detail": [
+        {
+          "actor": "dn",
+          "capability": false,
+          "readStatus": 200,
+          "http": {
+            "status": 403,
+            "data": {
+              "message": "Un membre actif de l’équipe finale du dossier est requis.",
+              "code": "INSPECTION_TEAM_MEMBERSHIP_REQUIRED"
+            }
+          }
+        },
+        {
+          "actor": "r3",
+          "capability": false,
+          "readStatus": 403,
+          "http": {
+            "status": 403,
+            "data": {
+              "message": "Un membre actif de l’équipe finale du dossier est requis.",
+              "code": "INSPECTION_TEAM_MEMBERSHIP_REQUIRED"
+            }
+          }
+        },
+        {
+          "actor": "su",
+          "capability": false,
+          "readStatus": 200,
+          "http": {
+            "status": 403,
+            "data": {
+              "message": "Un membre actif de l’équipe finale du dossier est requis.",
+              "code": "INSPECTION_TEAM_MEMBERSHIP_REQUIRED"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "C managed legacy direct verdict returns409 before execution",
+      "status": "PASS",
+      "detail": {
+        "status": 409,
+        "data": {
+          "message": "Le verdict historique est indisponible pour cette inspection gérée par un plan.",
+          "code": "INSPECTION_LEGACY_VERDICT_NOT_ALLOWED"
+        }
+      }
+    },
+    {
+      "name": "A nonprimary B actual Admin execution dialog supplies optional date and exact current plan pins",
+      "status": "PASS",
+      "detail": {
+        "actor": {
+          "id": 2,
+          "code": "D1_memberB",
+          "role": "dn_agent"
+        },
+        "body": {
+          "expectedPlanId": 1,
+          "expectedDocumentVersionId": 5,
+          "performedAt": "2026-11-25T08:30:00.000Z"
+        },
+        "response": {
+          "id": 1,
+          "r3AgentId": 1,
+          "scheduledAt": "2026-11-25T08:00:00.000Z",
+          "location": "TEST ONLY Hangar",
+          "status": "held",
+          "siteVisit": {
+            "id": 1,
+            "r3AgentId": 1,
+            "scheduledAt": "2026-11-25T08:00:00.000Z",
+            "location": "TEST ONLY Hangar",
+            "status": "held"
+          },
+          "managedInspection": true,
+          "executionStage": "result_incomplete",
+          "performedAt": "2026-11-25T08:30:00.000Z",
+          "recordedAt": "2026-11-26T14:34:10.530Z",
+          "performedBy": 2,
+          "resultPackageId": 1,
+          "capabilities": {
+            "canMarkInspectionPerformed": false
+          }
+        }
+      }
+    },
+    {
+      "name": "A persisted held+one package+one audit; occurrence distinct from server recording; M6 open M7 absent",
+      "status": "PASS",
+      "detail": {
+        "visit": {
+          "id": 1,
+          "status": "held",
+          "dn_agent_id": 1
+        },
+        "packages": [
+          {
+            "id": 1,
+            "phase_id": 2,
+            "audit_plan_id": 1,
+            "site_visit_id": 1,
+            "performed_at": "2026-11-25T08:30:00.000Z",
+            "revision": 0,
+            "created_by_user_id": 2,
+            "created_at": "2026-11-26T14:34:10.530Z",
+            "completed_at": null
+          }
+        ],
+        "audits": [
+          {
+            "id": 24,
+            "user_id": 2,
+            "action": "SITE_VISIT_HELD",
+            "entity_id": 1,
+            "created_at": "2026-11-26T14:34:10.512Z"
+          }
+        ],
+        "phase": {
+          "status": "open",
+          "closed_at": null
+        },
+        "m7Count": 0,
+        "legacyVerdictRows": 0
+      }
+    },
+    {
+      "name": "C legacy verdict remains absent after held; direct409; direct M7 start blocked M6_NOT_CLOSED",
+      "status": "PASS",
+      "detail": {
+        "verdict": {
+          "status": 409,
+          "data": {
+            "message": "Le verdict historique est indisponible pour cette inspection gérée par un plan.",
+            "code": "INSPECTION_LEGACY_VERDICT_NOT_ALLOWED"
+          }
+        },
+        "m7": {
+          "status": 409,
+          "data": {
+            "message": "La démonstration/inspection doit être clôturée avant d'ouvrir la délivrance.",
+            "code": "M6_NOT_CLOSED"
+          }
+        }
+      }
+    },
+    {
+      "name": "Exact HTTP retry returns original; changed performedAt409; no duplicate audit or package",
+      "status": "PASS",
+      "detail": {
+        "sameStatus": 200,
+        "different": {
+          "status": 409,
+          "data": {
+            "message": "La réalisation enregistrée ne correspond pas à cette demande. Actualisez le dossier.",
+            "code": "INSPECTION_EXECUTION_CONFLICT"
+          }
+        },
+        "packageCount": 1,
+        "auditCount": 1
+      }
+    },
+    {
+      "name": "Final frontend reception member A reaches M6 and team queue after nonprimary B execution",
+      "status": "PASS",
+      "detail": {
+        "actor": {
+          "id": 1,
+          "code": "D1_memberA",
+          "role": "reception"
+        },
+        "checks": [
+          {
+            "route": "/demandes/1/demonstration-inspection",
+            "actualUrl": "http://127.0.0.1:5183/demandes/1/demonstration-inspection",
+            "performedStatusVisible": true,
+            "executionActionAbsent": true
+          },
+          {
+            "route": "/mes-inspections?tab=result_incomplete",
+            "actualUrl": "http://127.0.0.1:5183/mes-inspections?tab=result_incomplete&id=site_visit%3A1",
+            "performedStatusVisible": true,
+            "executionActionAbsent": true
+          }
+        ]
+      }
+    }
+  ],
+  "actors": {
+    "memberA": {
+      "id": 1,
+      "code": "D1_memberA",
+      "role": "reception"
+    },
+    "memberB": {
+      "id": 2,
+      "code": "D1_memberB",
+      "role": "dn_agent"
+    },
+    "dn": {
+      "id": 3,
+      "code": "D1_dn",
+      "role": "dn_agent"
+    },
+    "r3": {
+      "id": 4,
+      "code": "D1_r3",
+      "role": "r3_agent"
+    },
+    "su": {
+      "id": 5,
+      "code": "D1_su",
+      "role": "SU"
+    },
+    "finance": {
+      "id": 6,
+      "code": "D1_finance",
+      "role": "s5_agent"
+    }
+  },
+  "fixture": {
+    "org": 1,
+    "applicant": 1,
+    "email": "d1_owner@example.test",
+    "request": 1,
+    "team": 1,
+    "phase": 2,
+    "plan": {
+      "planId": 1,
+      "versionNumber": 1,
+      "documentVersionId": 5,
+      "documentAddress": "/api/files/5",
+      "plannedStartAt": "2026-11-25T08:00:00.000Z",
+      "plannedEndAt": "2026-11-25T16:00:00.000Z",
+      "location": "TEST ONLY Hangar",
+      "scope": "TEST ONLY D1 scope",
+      "assignedInspectorId": 1,
+      "uploadedBy": 3,
+      "uploadedAt": "2026-11-26T14:33:56.511Z",
+      "applicantStatus": "confirmed",
+      "applicantComment": null,
+      "respondedByApplicantId": 1,
+      "respondedAt": "2026-11-26T14:33:58.826Z",
+      "supersededAt": null,
+      "siteVisitId": 1
+    },
+    "visit": 1
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "boundary": "Disposable prior M1-M5 and final team seeded; real M6 opening, PDF upload, applicant confirmation; real authenticated Finance invoice, owner proof and Finance validation HTTP commands. Focused D1, not full C3 financial acceptance.",
+  "executionRequest": {
+    "expectedPlanId": 1,
+    "expectedDocumentVersionId": 5,
+    "performedAt": "2026-11-25T08:30:00.000Z"
+  },
+  "executionResponse": {
+    "id": 1,
+    "r3AgentId": 1,
+    "scheduledAt": "2026-11-25T08:00:00.000Z",
+    "location": "TEST ONLY Hangar",
+    "status": "held",
+    "siteVisit": {
+      "id": 1,
+      "r3AgentId": 1,
+      "scheduledAt": "2026-11-25T08:00:00.000Z",
+      "location": "TEST ONLY Hangar",
+      "status": "held"
+    },
+    "managedInspection": true,
+    "executionStage": "result_incomplete",
+    "performedAt": "2026-11-25T08:30:00.000Z",
+    "recordedAt": "2026-11-26T14:34:10.530Z",
+    "performedBy": 2,
+    "resultPackageId": 1,
+    "capabilities": {
+      "canMarkInspectionPerformed": false
+    }
+  },
+  "chrome": "Chrome/151.0.7922.47",
+  "databaseSnapshot": {
+    "migrationCount": 24,
+    "phase": {
+      "id": 2,
+      "status": "open",
+      "closed_at": null
+    },
+    "packages": [
+      {
+        "id": 1,
+        "phase_id": 2,
+        "audit_plan_id": 1,
+        "site_visit_id": 1,
+        "performed_at": "2026-11-25T08:30:00.000Z",
+        "revision": 0,
+        "created_by_user_id": 2,
+        "created_at": "2026-11-26T14:34:10.530Z",
+        "completed_at": null
+      }
+    ]
+  },
+  "finishedAt": "2026-11-30T05:42:18.005Z"
+}

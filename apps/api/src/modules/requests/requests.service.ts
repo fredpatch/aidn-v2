@@ -17,6 +17,7 @@ import { buildApplicantActions } from '../applicant-actions/applicant-actions.po
 import { isAwaitingDn } from '../meetings/meeting-confirmation.js';
 import { phaseHref, resolveCockpitNextAction } from './cockpit-next-action.js';
 import { loadInspectionInvoiceDecisions } from '../site-inspection/audit-plan/audit-plan.invoice.js';
+import { loadInspectionExecutionDecisions } from '../site-inspection/execution/execution.service.js';
 import { logAudit } from '../auth/auth.service.js';
 import { generateRequestReference } from './requests.helpers.js';
 import { returnIntakeDgAnnotation } from '../dn-annotation/intake-dg-return.js';
@@ -373,6 +374,7 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
 
   const phaseRowsByRequestId = groupBy(actionRows.phases, (phase) => phase.requestId);
   const inspectionInvoiceDecisions = await loadInspectionInvoiceDecisions(db, actionRows.phases.filter(p => p.phaseCode === 'M6').map(p => p.id));
+  const inspectionExecutionDecisions = await loadInspectionExecutionDecisions(db, actionRows.phases.filter(p => p.phaseCode === 'M6').map(p => p.id), { userId: viewerUserId ?? 0 });
   const inspectionPlanByPhaseId = new Map((actionRows.inspectionPlans ?? []).map(p => [p.phaseId, p]));
   const [preliminaryFacts, verifiedFormalReturns, formalGateDocuments, formalFinalReports, formalGateProvenance] = await Promise.all([
     loadPreliminaryArtifactsForRequests(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M3').map((phase) => phase.requestId)),
@@ -552,6 +554,7 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
       openPhasePayment: payment ? { status: payment.status, invoiceFileUrl: payment.invoiceFileUrl } : null,
       inspectionPlan: inspectionPlanByPhaseId.get(row.id) ?? null,
       inspectionInvoiceAllowed: inspectionInvoiceDecisions.get(row.id)?.allowed ?? false,
+      inspectionExecution: inspectionExecutionDecisions.get(row.id),
       m6VisitHeldWithoutVerdict:
         open.phaseCode === 'M6' &&
         !inspectedPhaseIds.has(row.id) &&

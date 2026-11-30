@@ -9,6 +9,7 @@ import { ClosedDossierBanner, DossierStateValue, useDossierState } from '../comp
 import PaymentCard from './components/PaymentCard';
 import AuditPlanCard from './components/AuditPlanCard';
 import SiteVisitCard from './components/SiteVisitCard';
+import InspectionExecutionCard from './components/InspectionExecutionCard';
 import VerdictCard from './components/VerdictCard';
 import { buildChecklist, formatDate, siteInspectionWorkflowSummary } from './helpers';
 import { useSiteInspectionBundle } from './hooks/useSiteInspectionBundle';
@@ -39,12 +40,14 @@ export default function SiteInspectionPhasePage() {
   if (loading) return <p className="p-6 text-anac-muted">Chargement...</p>;
   if (error) return <p className="p-6 text-anac-danger">{error}</p>;
 
+  const managed = !!(bundle?.managedInspection || bundle?.currentAuditPlan || bundle?.resultPackageId || bundle?.auditPlanHistory?.length);
+  const execution = bundle && <InspectionExecutionCard key={bundle.phase?.id} execution={bundle} siteVisit={bundle.siteVisit} requestId={requestId} planId={bundle.currentAuditPlan?.planId} documentVersionId={bundle.currentAuditPlan?.documentVersionId} canMarkPerformed={bundle.capabilities?.canMarkInspectionPerformed === true} />;
   const checklist = bundle ? buildChecklist(bundle) : [];
   const summary = bundle ? siteInspectionWorkflowSummary(bundle) : null;
   const canManagePayment = hasAnyRole(user?.roles, S5_ROLES);
   const canOperateDnWorkflow = hasAnyRole(user?.roles, DN_ROLES);
   const canSubmitInspectionOpinion = hasAnyRole(user?.roles, R3_ROLES);
-  const isS5OnlyView = canManagePayment && !canOperateDnWorkflow;
+  const isS5OnlyView = canManagePayment && !canOperateDnWorkflow && !bundle?.capabilities?.canMarkInspectionPerformed;
   const isR3OnlyView =
     canSubmitInspectionOpinion && !canOperateDnWorkflow && !canManagePayment;
 
@@ -103,7 +106,7 @@ export default function SiteInspectionPhasePage() {
           </button>
 
           <div>
-            <h1 className="text-xl font-semibold text-anac-navy">Avis d’inspection - Inspection sur site</h1>
+            <h1 className="text-xl font-semibold text-anac-navy">{managed ? 'Inspection sur site' : 'Avis d’inspection - Inspection sur site'}</h1>
             <PhaseDossierContext requestId={requestId} />
           </div>
 
@@ -119,7 +122,7 @@ export default function SiteInspectionPhasePage() {
             </div>
           ) : (
             <>
-              <SiteVisitCard
+              {managed ? execution : <SiteVisitCard
                 phaseId={bundle.phase.id}
                 siteVisit={bundle.siteVisit}
                 requestId={requestId}
@@ -127,16 +130,16 @@ export default function SiteInspectionPhasePage() {
                 canScheduleVisit={false}
                 canMarkHeld
                 setActionError={setActionError}
-              />
+              />}
 
-              <VerdictCard
+              {!managed && <VerdictCard
                 phaseId={bundle.phase.id}
                 siteVisit={bundle.siteVisit}
                 inspection={bundle.inspection}
                 paymentValidated={bundle.payment?.status === 'validated'}
                 requestId={requestId}
                 setActionError={setActionError}
-              />
+              />}
             </>
           )}
         </div>
@@ -151,6 +154,7 @@ export default function SiteInspectionPhasePage() {
         owner: summary.owner,
         state: summary.state,
         blockReason: summary.blockReason,
+        canAct: managed && summary.owner.kind === 'staff' && summary.owner.label === 'Équipe dossier' ? bundle?.capabilities?.canMarkInspectionPerformed === true : undefined,
       }
     : {
         title: 'Démarrer la phase',
@@ -176,8 +180,8 @@ export default function SiteInspectionPhasePage() {
       tone: bundle?.siteVisit?.status === 'held' ? 'success' : 'muted',
     },
     {
-      label: 'Avis d’inspection',
-      value: bundle?.inspection ? 'Soumis' : 'Attendu',
+      label: managed ? 'Réalisation' : 'Avis d’inspection',
+      value: managed ? (bundle?.performedAt ? 'Enregistrée' : 'Programmée') : bundle?.inspection ? 'Soumis' : 'Attendu',
       tone: bundle?.inspection ? 'success' : 'warning',
       closedValue: bundle?.inspection ? undefined : 'Non rendu',
     },
@@ -227,7 +231,7 @@ export default function SiteInspectionPhasePage() {
               setActionError={setActionError}
             />
 
-            <SiteVisitCard
+            {managed ? execution : <SiteVisitCard
               phaseId={bundle.phase.id}
               siteVisit={bundle.siteVisit}
               requestId={requestId}
@@ -235,16 +239,16 @@ export default function SiteInspectionPhasePage() {
               canScheduleVisit={canOperateDnWorkflow && !bundle.currentAuditPlan}
               canMarkHeld={canSubmitInspectionOpinion && !canOperateDnWorkflow}
               setActionError={setActionError}
-            />
+            />}
 
-            <VerdictCard
+            {!managed && <VerdictCard
               phaseId={bundle.phase.id}
               siteVisit={bundle.siteVisit}
               inspection={bundle.inspection}
               paymentValidated={bundle.payment?.status === 'validated'}
               requestId={requestId}
               setActionError={setActionError}
-            />
+            />}
           </>
         )}
       </div>

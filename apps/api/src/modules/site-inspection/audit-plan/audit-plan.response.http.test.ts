@@ -44,7 +44,10 @@ describe('INSPECTION-V2C2 immutable applicant response and derived visit', { ski
     const request = (await one("INSERT INTO requests(reference,applicant_id,organisation_id,request_type,status) VALUES($1,$2,$3,'issuance','in_progress') RETURNING id", [k, applicant, org])).id as number;
     const phase = (await one("INSERT INTO phases(request_id,phase_code) VALUES($1,'M6') RETURNING id", [request])).id as number;
     await pool.query('INSERT INTO payments(phase_id) VALUES($1)', [phase]);
-    return { applicant, request, phase, actor: await user('dn_agent'), inspector: await user('r3_agent') };
+    const actor = await user('dn_agent'), inspector = await user('dn_agent');
+    const team = (await one("INSERT INTO dossier_teams(request_id,approval_number,finalized_by,finalized_at) VALUES($1,'TEST-TEAM',$2,now()) RETURNING id", [request, actor])).id;
+    await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2),($1,$3)', [team, actor, inspector]);
+    return { applicant, request, phase, actor, inspector };
   }
   type Dossier = Awaited<ReturnType<typeof dossier>>;
   async function asset(actor: number) {

@@ -10,6 +10,11 @@ type PrefixHandler = { prefix: string; status: number; message: (id: string) => 
 
 /** K7 - refusals any workflow module can raise, mapped once for all of them. */
 const COMMON_ERRORS: ErrorMap = {
+  INSPECTION_TEAM_MEMBERSHIP_REQUIRED: { status: 403, message: 'Un membre actif de l’équipe finale du dossier est requis.' },
+  INSPECTION_EXECUTION_INPUT_INVALID: { status: 400, message: 'Identifiez le plan et sa version, avec une date de réalisation facultative.' },
+  INSPECTION_PERFORMED_AT_INVALID: { status: 400, message: 'La date de réalisation doit être une date ISO avec fuseau et ne peut pas être future.' },
+  INSPECTION_EXECUTION_CONFLICT: { status: 409, message: 'La réalisation enregistrée ne correspond pas à cette demande. Actualisez le dossier.' },
+  INSPECTION_LEGACY_VERDICT_NOT_ALLOWED: { status: 409, message: 'Le verdict historique est indisponible pour cette inspection gérée par un plan.' },
   AUDIT_PLAN_NOT_FOUND: { status: 404, message: 'Plan introuvable.' },
   AUDIT_PLAN_RESPONSE_INPUT_INVALID: { status: 400, message: 'La réponse doit identifier uniquement le document du plan et, pour une révision, son motif.' },
   AUDIT_PLAN_REVISION_REASON_REQUIRED: { status: 400, message: 'Un motif de révision est obligatoire.' },
@@ -22,7 +27,7 @@ const COMMON_ERRORS: ErrorMap = {
   AUDIT_PLAN_FINANCIAL_STATE_CONFLICT: { status: 409, message: 'Les preuves financières nécessitent une vérification avant une nouvelle émission.' },
   MEETING_SLOT_CONFLICT: { status: 409, message: 'Cet inspecteur a déjà une réunion à ce créneau. La DN doit revoir le plan.' },
   AUDIT_PLAN_INPUT_INVALID: { status: 400, message: 'Renseignez un PDF, les dates, le lieu, le périmètre et un inspecteur valides.' },
-  AUDIT_PLAN_INSPECTOR_INVALID: { status: 400, message: 'Sélectionnez un inspecteur actif.' },
+  AUDIT_PLAN_INSPECTOR_INVALID: { status: 400, message: 'Sélectionnez un membre actif de l’équipe finale comme référent du créneau.' },
   AUDIT_PLAN_UPLOAD_FORBIDDEN: { status: 403, message: 'Seule la DN peut transmettre un plan d’audit validé.' },
   AUDIT_PLAN_STALE: { status: 409, message: 'Le plan courant a changé. Actualisez le dossier.' },
   AUDIT_PLAN_PHASE_PASSED: { status: 409, message: 'La phase suivante est déjà ouverte. Le plan reste en lecture seule.' },

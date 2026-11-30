@@ -4,6 +4,8 @@ import type {
   UploadAuditPlanCommand,
   AuditPlanView,
   InspectionQueueResponse,
+  MarkInspectionPerformedCommand,
+  InspectionExecutionResult,
 } from './site-inspection.types';
 
 export async function fetchSiteInspectionBundle(requestId: string): Promise<SiteInspectionBundle> {
@@ -50,8 +52,11 @@ export async function scheduleSiteVisit(params: {
 
 // Reuses the shared meetings module's status endpoint - a site visit is a
 // meeting under the hood (meetingType: 'site_visit').
-export async function markSiteVisitHeld(meetingId: number): Promise<void> {
-  await api.patch(`/site-inspection/site-visits/${meetingId}/held`);
+export async function markSiteVisitHeld(meetingId: number, command?: MarkInspectionPerformedCommand): Promise<InspectionExecutionResult> {
+  const { data } = command
+    ? await api.patch(`/site-inspection/site-visits/${meetingId}/held`, command)
+    : await api.patch(`/site-inspection/site-visits/${meetingId}/held`);
+  return data;
 }
 
 export async function submitVerdict(
@@ -71,6 +76,11 @@ export async function fetchUsersByRole(
   role: string
 ): Promise<{ id: number; fullName: string; employeeCode: string }[]> {
   const { data } = await api.get(`/users/by-role/${role}`);
+  return data;
+}
+
+export async function fetchPrimaryReferenceCandidates(requestId: string): Promise<{ id: number; fullName: string; employeeCode: string }[]> {
+  const { data } = await api.get(`/site-inspection/requests/${requestId}/primary-reference-candidates`);
   return data;
 }
 

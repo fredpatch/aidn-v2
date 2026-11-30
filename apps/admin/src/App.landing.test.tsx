@@ -59,7 +59,7 @@ describe('assistant_dn-only account', () => {
 
   it('is refused the other workspaces by URL (no widened access)', async () => {
     mockRoles = ['assistant_dn'];
-    for (const route of ['/courriers', '/demandes', '/paiements-s5', '/mes-inspections']) {
+    for (const route of ['/courriers', '/demandes', '/paiements-s5']) {
       const { unmount } = renderWithProviders(<App />, { route });
       expect(await screen.findByText('Accès refusé'), route).toBeInTheDocument();
       unmount();
@@ -77,7 +77,7 @@ describe('assistant_dj-only account', () => {
   });
   it('cannot open unrelated workflows by URL', async () => {
     mockRoles = ['assistant_dj'];
-    for (const route of ['/courriers', '/circuit-directeur-dn', '/demandes', '/paiements-s5', '/mes-inspections', '/pilotage', '/utilisateurs', '/demandes/42/phase-preliminaire']) {
+    for (const route of ['/courriers', '/circuit-directeur-dn', '/demandes', '/paiements-s5', '/pilotage', '/utilisateurs', '/demandes/42/phase-preliminaire']) {
       const { unmount } = renderWithProviders(<App />, { route });
       expect(await screen.findByText('Accès refusé'), route).toBeInTheDocument(); unmount();
     }
@@ -99,6 +99,21 @@ describe('account with no role at all', () => {
 });
 
 describe('other roles keep their landing and navigation', () => {
+  it('lets authenticated reception staff reach server-scoped inspection pages', async () => {
+    mockRoles = ['reception'];
+    const get = vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
+      if (url.includes('site-inspection/my-queue')) return { data: { items: [], counts: { to_hold: 0, verdict_due: 0, result_incomplete: 0, awaiting_payment: 0, closed: 0, inactive: 0 } } };
+      if (url.includes('site-inspection/by-request/42')) return { data: { phase: null, payment: null, siteVisit: null, inspection: null } };
+      return { data: {} };
+    });
+    const queue = renderWithProviders(<App />, { route: '/mes-inspections' });
+    expect(await screen.findByRole('heading', { name: 'Mes inspections' })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith('/site-inspection/my-queue');
+    queue.unmount();
+    renderWithProviders(<App />, { route: '/demandes/42/demonstration-inspection' });
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/site-inspection/by-request/42'));
+    expect(screen.queryByText('Accès refusé')).not.toBeInTheDocument();
+  });
   it('reception does not see the Circuit Directeur DN entry and cannot open it', async () => {
     mockRoles = ['reception'];
     const { unmount } = renderWithProviders(<App />, { route: '/' });

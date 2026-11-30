@@ -1,0 +1,47 @@
+{
+    "database":  "inspection_d1_browser_1795703536653",
+    "ports":  [
+                  4153,
+                  5183,
+                  5184
+              ],
+    "uploadKeysRemoved":  [
+                              "reference/document-templates/preliminary_evaluation_declaration/455db7fd-e5ed-4fac-8ff8-c83d63310326.docx",
+                              "reference/document-templates/dn_air_r2_3_f_e_010/68025fd2-3da5-4265-8b0b-3bca77adfae6.docx",
+                              "reference/document-templates/dn_air_r2_3_f_e_011/3dd6de01-eabf-4583-95d0-4771fb12412f.docx",
+                              "reference/document-templates/dn_air_r2_3_f_e_012/50b1ceb6-4592-4720-bfe4-132736d873be.docx",
+                              "dossiers/D1-TEST-ONLY/M6-demonstration-inspection/audit-plans/aea3e43c-76fe-42c4-9f5e-1e23e3de3e43.pdf",
+                              "dossiers/D1-TEST-ONLY/M6-demonstration-inspection/payment-invoices/b6f1457f-f005-4523-ae2d-176e7b5cfdd8.pdf",
+                              "dossiers/D1-TEST-ONLY/M6-demonstration-inspection/payment-proofs/2b382e05-80ff-487f-b4c5-372cface7925.pdf"
+                          ],
+    "processes":  [
+                      {
+                          "pid":  31368,
+                          "exitCode":  0,
+                          "killed":  false
+                      },
+                      {
+                          "pid":  8252,
+                          "exitCode":  null,
+                          "killed":  true
+                      },
+                      {
+                          "pid":  8332,
+                          "exitCode":  null,
+                          "killed":  true
+                      },
+                      {
+                          "pid":  31384,
+                          "exitCode":  null,
+                          "killed":  true
+                      }
+                  ],
+    "at":  "2026-11-30T05:42:52.615Z",
+    "databaseDropped":  true,
+    "privateConfigurationRemoved":  true,
+    "verificationAt":  "2026-11-30T05:42:53.288Z",
+    "ownDatabaseAbsenceVerified":  true,
+    "exactOwnAssetsAbsenceVerified":  true,
+    "ownedPortsStoppedVerified":  true,
+    "testPdfRemoved":  true
+}

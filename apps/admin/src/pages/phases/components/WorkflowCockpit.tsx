@@ -51,6 +51,7 @@ export interface WorkflowActionRailState {
   description: string;
   state: OperationalState;
   owner: NextActionOwner;
+  canAct?: boolean;
   blockReason?: string | null;
   primaryAction?: {
     label: string;
@@ -196,7 +197,8 @@ function WorkflowCockpitView({
         }))
     : keyInfo;
   const completedCount = checklist.filter((item) => item.done).length;
-  const allowed = useCanAct(railAction.owner) && !dossierClosed;
+  const roleAllowed = useCanAct(railAction.owner);
+  const allowed = (railAction.canAct ?? roleAllowed) && !dossierClosed;
   const callout = (compact: boolean) => (
     <OperationalCallout
       compact={compact}

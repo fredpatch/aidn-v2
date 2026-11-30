@@ -14,7 +14,7 @@ import MyInspectionsPage from './MyInspectionsPage';
 let roles = ['r3_agent'];
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { roles } }) }));
 
-const COUNTS = { to_hold: 0, verdict_due: 0, awaiting_payment: 0, closed: 0, inactive: 0 };
+const COUNTS = { to_hold: 0, verdict_due: 0, result_incomplete: 0, awaiting_payment: 0, closed: 0, inactive: 0 };
 const queue = (items: InspectionQueueItem[], counts: Partial<typeof COUNTS> = {}) => ({
   data: { items, counts: { ...COUNTS, ...counts } },
 });
@@ -308,5 +308,36 @@ describe('<MyInspectionsPage> cockpit', () => {
     fireEvent.click(within(pane()).getByRole('button', { name: 'Enregistrer la tenue' }));
     expect(await screen.findByText('Le paiement n’est pas validé.')).toBeInTheDocument();
     await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before));
+  });
+});
+
+
+describe('managed final-team inspections', () => {
+  it('shows recorded inspections in their result waiting tab without a verdict action', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(queue([mission({ managedInspection: true, bucket: 'result_incomplete', actionKey: 'none', state: 'waiting', capabilities: { canMarkInspectionPerformed: false }, performedAt: '2026-11-20T09:00:00Z', recordedAt: '2026-11-26T10:00:00Z' })]));
+    renderPage('/mes-inspections?tab=result_incomplete');
+    await screen.findAllByRole('option');
+    expect(screen.getByRole('button', { name: /^Inspections réalisées/ })).toBeInTheDocument();
+    expect(within(pane()).getByText(/Inspection réalisée le/)).toBeInTheDocument();
+    expect(within(pane()).queryByRole('button', { name: "Soumettre l'avis" })).not.toBeInTheDocument();
+  });
+  it('uses capability for a non-primary DN team member and hides scalar verdict', async () => {
+    roles = ['dn_agent'];
+    vi.spyOn(api, 'get').mockResolvedValue(queue([mission({ managedInspection: true, assignedToViewer: false, capabilities: { canMarkInspectionPerformed: true }, executionPlanId: 29, executionDocumentVersionId: 42 })], { to_hold: 1 }));
+    renderPage();
+    await screen.findAllByRole('option');
+    expect(within(pane()).getByRole('button', { name: 'Enregistrer l’inspection réalisée' })).toBeInTheDocument();
+    expect(within(pane()).queryByText(/Aucune action de votre part/)).not.toBeInTheDocument();
+    expect(within(pane()).queryByText('Avis d’inspection soumis')).not.toBeInTheDocument();
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Enregistrer l’inspection réalisée' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/site-inspection/site-visits/11/held', { expectedPlanId: 29, expectedDocumentVersionId: 42 }));
+  });
+  it('suppresses managed verdict even if a stale queue advertises submit_verdict', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(queue([verdictDue(1, { managedInspection: true, capabilities: { canMarkInspectionPerformed: false } })], { verdict_due: 1 }));
+    renderPage('/mes-inspections?tab=verdict_due');
+    await screen.findAllByRole('option');
+    expect(within(pane()).queryByRole('button', { name: "Soumettre l'avis" })).not.toBeInTheDocument();
+    expect(within(pane()).queryByText("Avis d'inspection à rendre")).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,23 @@
-# Current task — INSPECTION-V2C3 UI and browser acceptance
+# Current task — INSPECTION-V2D-D1 execution and final-team authority
+
+26 November 2026. Baseline49c1422622e27b4a93b2e002f6b09f283edc3ac1 (C3).
+Branch codex/inspection-v2d-d1. Report docs/technical/inspection-v2d-d1.md;
+QA docs/qa/inspection-v2d-d1/. Active final-team member, not R3/CI/SU/primary
+role, records exact confirmed-plan/paid inspection. Optional performedAt versus
+immutable server createdAt. Atomic held+package+audit and exact replay. Managed
+legacy verdict prohibited; M6 open, M7 unavailable. New references use final team.
+
+Migration0023 creates package foundation only, composite context FKs. No FNC
+commands/documents, CR lifecycle, completion/publication/freeze or later FB22–25.
+completed_at remains NULL; future one-FNC/one-PDF identity invariant confirmed.
+Full verification and real isolated Chrome results/cleanup are in the report.
+No demo DB migration/backfill, dossier28 mutation, push/merge/amend. Preserve
+prior untracked plans/audit/seed/artifacts and reference submodule. Stop after D1.
+Mapping: exploration-cache/06-workflows/INSPECTION_V2D_D1_EXECUTION.md.
+
+## Previous task notes (historical)
+
+# INSPECTION-V2C3 UI and browser acceptance
 
 25 November 2026. Baseline91c30af754756ca77d63c551d4ed8d2f86e06ea3 (C2),
 C1 60a17a088c522d4cd1911e868bf3660473d58415. Branch codex/inspection-v2c3.

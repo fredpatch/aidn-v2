@@ -10,6 +10,7 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  unique,
   primaryKey,
   check,
   foreignKey,
@@ -614,6 +615,7 @@ export const meetings = pgTable(
       .on(t.dnAgentId, t.scheduledAt)
       .where(sql`${t.status} = 'scheduled'`),
     index('meetings_phase_idx').on(t.phaseId),
+    unique('meetings_id_phase_key').on(t.id, t.phaseId),
     check(
       'meetings_alternate_coherent_chk',
       sql`(${t.confirmationStatus} = 'awaiting_dn') = (${t.alternateScheduledAt} IS NOT NULL AND ${t.alternateRemark} IS NOT NULL) AND (${t.alternateScheduledAt} IS NULL) = (${t.alternateRemark} IS NULL)`
@@ -886,6 +888,7 @@ export const inspectionAuditPlans = pgTable(
   },
   (t) => [
     uniqueIndex('inspection_audit_plans_phase_version_idx').on(t.phaseId, t.versionNumber),
+    unique('inspection_audit_plans_context_key').on(t.id, t.phaseId, t.siteVisitId),
     uniqueIndex('inspection_audit_plans_one_active_phase_idx').on(t.phaseId)
       .where(sql`${t.supersededAt} IS NULL`),
     uniqueIndex('inspection_audit_plans_document_version_idx').on(t.documentVersionId),
@@ -913,6 +916,28 @@ export const inspectionAuditPlans = pgTable(
 );
 
 // ── M11 - Notifications ─────────────────────────────────────────────────────
+/** D1: one genuine performed inspection; no result documents or completeness commands yet. */
+export const inspectionResultPackages = pgTable('inspection_result_packages', {
+  id: serial('id').primaryKey(),
+  phaseId: integer('phase_id').notNull().references(() => phases.id),
+  auditPlanId: integer('audit_plan_id').notNull(),
+  siteVisitId: integer('site_visit_id').notNull(),
+  performedAt: timestamp('performed_at').notNull(),
+  revision: integer('revision').notNull().default(0),
+  createdByUserId: integer('created_by_user_id').notNull().references(() => users.id),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  completedAt: timestamp('completed_at'),
+}, t => [
+  uniqueIndex('inspection_result_packages_phase_idx').on(t.phaseId),
+  uniqueIndex('inspection_result_packages_plan_idx').on(t.auditPlanId),
+  uniqueIndex('inspection_result_packages_visit_idx').on(t.siteVisitId),
+  foreignKey({ name: 'inspection_result_packages_plan_context_fk', columns: [t.auditPlanId, t.phaseId, t.siteVisitId],
+    foreignColumns: [inspectionAuditPlans.id, inspectionAuditPlans.phaseId, inspectionAuditPlans.siteVisitId] }),
+  foreignKey({ name: 'inspection_result_packages_visit_context_fk', columns: [t.siteVisitId, t.phaseId],
+    foreignColumns: [meetings.id, meetings.phaseId] }),
+  check('inspection_result_packages_revision_chk', sql`${t.revision} >= 0`),
+]);
+
 export const notifications = pgTable(
   'notifications',
   {

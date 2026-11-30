@@ -16,6 +16,7 @@ import { queryKeys } from '../../lib/react-query/queryKeys';
 import { canAct } from '../../lib/next-action-owner';
 import { cn } from '../../lib/utils';
 import { inspectionCallout } from './inspectionCopy';
+import InspectionExecutionCard from '../phases/site-inspection/components/InspectionExecutionCard';
 
 type VerdictValue = 'compliant' | 'non_compliant' | 'compliant_with_reserves';
 
@@ -94,8 +95,9 @@ export function InspectionPane({
     setActionError(errors.note?.message ?? errors.verdict?.message ?? null);
   }
 
+  const managed = !!(item.managedInspection || item.resultPackageId || item.executionPlanId);
   const cta =
-    item.actionKey === 'record_visit_held' ? (
+    managed ? undefined : item.actionKey === 'record_visit_held' ? (
       <Button ref={actionButtonRef} type="button" size="sm" onClick={() => markHeldMutation.mutate(item.siteVisit.id)} disabled={busy}>
         {busy ? 'Mise à jour...' : 'Enregistrer la tenue'}
       </Button>
@@ -133,7 +135,7 @@ export function InspectionPane({
     ) : undefined;
 
   // D11/D14 - the services act only for the assigned agent, even for an SU.
-  const allowed = canAct(item.owner, roles as InternalRole[]) && item.assignedToViewer && !!cta;
+  const allowed = managed ? item.capabilities?.canMarkInspectionPerformed === true && !item.dossierClosed : canAct(item.owner, roles as InternalRole[]) && item.assignedToViewer && !!cta;
 
   return (
     <QueueReadingPane
@@ -176,20 +178,21 @@ export function InspectionPane({
         blockReason: copy.blockReason,
       }}
     >
+      {managed && <InspectionExecutionCard execution={item} siteVisit={item.siteVisit} requestId={String(item.requestId)} planId={item.executionPlanId} documentVersionId={item.executionDocumentVersionId} canMarkPerformed={item.capabilities?.canMarkInspectionPerformed === true && !item.dossierClosed} />}
       <PanelBlock title="Détails de la mission" icon={ClipboardList}>
         <Info label="Type de demande" value={REQUEST_TYPE_LABELS[item.requestType] ?? item.requestType} />
         <Info label="Paiement" value={paymentLabel(item.payment?.status)} />
         <Info label="Visite" value={visitLabel(item.siteVisit.status)} />
-        <Info
+        {!managed && <Info
           label="Avis d’inspection"
           value={item.inspection ? verdictLabel(item.inspection.verdict) : item.dossierClosed ? 'Non rendu' : 'Attendu'}
-        />
+        />}
       </PanelBlock>
 
       <PanelBlock title="Avancement" icon={ClipboardCheck}>
         <ProgressStep label="Paiement validé" done={item.payment?.status === 'validated'} />
         <ProgressStep label="Visite tenue" done={item.siteVisit.status === 'held'} />
-        <ProgressStep label="Avis d’inspection soumis" done={!!item.inspection} />
+        {!managed && <ProgressStep label="Avis d’inspection soumis" done={!!item.inspection} />}
       </PanelBlock>
 
       {item.inspection ? (

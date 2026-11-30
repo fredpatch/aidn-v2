@@ -4,7 +4,6 @@ import {
   authenticateEither,
   authenticateApplicant,
   requireApplicant,
-  requireApplicantOrRole,
   requireRole,
 } from '../../shared/guards/auth.middleware.js';
 import * as inspectionController from './site-inspection.controller.js';
@@ -12,6 +11,7 @@ import * as auditPlanController from './audit-plan/audit-plan.controller.js';
 
 const router = Router();
 
+router.get('/requests/:requestId/primary-reference-candidates', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), auditPlanController.primaryReferenceCandidates);
 router.post('/phases/:phaseId/audit-plans', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), auditPlanController.upload);
 router.post('/audit-plans/:planId/confirm', authenticateApplicant, auditPlanController.confirm);
 router.post('/audit-plans/:planId/request-revision', authenticateApplicant, auditPlanController.requestRevision);
@@ -20,7 +20,6 @@ router.post('/audit-plans/:planId/request-revision', authenticateApplicant, audi
 router.get(
   '/my-queue',
   authenticate,
-  requireRole('r3_agent', 'SU'),
   inspectionController.getMyQueue
 );
 
@@ -28,7 +27,6 @@ router.get(
 router.get(
   '/by-request/:requestId',
   authenticateEither,
-  requireApplicantOrRole('dn_agent', 'dn_supervisor', 's5_agent', 'r3_agent', 'SU'),
   inspectionController.getBundle
 );
 
@@ -81,7 +79,6 @@ router.post(
 router.patch(
   '/site-visits/:meetingId/held',
   authenticate,
-  requireRole('r3_agent', 'SU'),
   inspectionController.markAssignedSiteVisitHeld
 );
 

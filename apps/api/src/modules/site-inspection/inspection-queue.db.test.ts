@@ -197,13 +197,16 @@ describe('SESSION1-COCKPIT-1 Inspection queue (real PostgreSQL)', { skip }, () =
     assert.deepEqual([scheduled.bucket, scheduled.actionKey], ['to_hold', 'record_visit_held']);
   });
 
-  it('issues exactly 1 query for an agent and for SU, whatever the number of missions', async () => {
+  it('uses a bounded batch of queries for both an agent and SU as mission count grows', async () => {
     const agent = await user();
     for (let i = 0; i < 3; i++) await mission(agent);
     const asAgent = await countQueries(() => site.getMyQueue({ userId: agent, roles: ['r3_agent'] }));
     assert.ok(asAgent.value.items.length >= 3);
-    assert.equal(asAgent.count, 1);
+    assert.ok(asAgent.count <= 10, 'execution and membership facts are batched');
+    for (let i = 0; i < 3; i++) await mission(agent);
+    const larger = await countQueries(() => site.getMyQueue({ userId: agent, roles: ['r3_agent'] }));
+    assert.equal(larger.count, asAgent.count);
     const asSu = await countQueries(() => site.getMyQueue({ userId: agent, roles: ['SU'] }));
-    assert.equal(asSu.count, 1);
+    assert.equal(asSu.count, asAgent.count);
   });
 });

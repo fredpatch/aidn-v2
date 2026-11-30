@@ -29,7 +29,7 @@ import {
   type InspectionTab,
 } from './inspectionCopy';
 
-const EMPTY_COUNTS = { to_hold: 0, verdict_due: 0, awaiting_payment: 0, closed: 0, inactive: 0 };
+const EMPTY_COUNTS = { to_hold: 0, verdict_due: 0, result_incomplete: 0, awaiting_payment: 0, closed: 0, inactive: 0 };
 
 /** SESSION1-COCKPIT-1 - Cellule Inspection cockpit (home of r3_agent): the
  *  M6 missions on the shared shell, with the 7-day strip above. The CTA needs

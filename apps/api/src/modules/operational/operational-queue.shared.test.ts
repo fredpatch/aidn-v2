@@ -48,7 +48,7 @@ describe('countBuckets', () => {
     assert.deepEqual(counts, { to_print: 2, with_dg: 0, returned: 0, inactive: 1 });
     assert.deepEqual(Object.keys(countBuckets(DN_CIRCUIT_BUCKETS, [])).sort(), ['inactive', 'returned', 'to_send', 'with_director']);
     assert.deepEqual(Object.keys(countBuckets(FINANCE_BUCKETS, [])).sort(), ['awaiting_applicant', 'done', 'inactive', 'invoice_to_send', 'proof_to_validate']);
-    assert.deepEqual(Object.keys(countBuckets(INSPECTION_BUCKETS, [])).sort(), ['awaiting_payment', 'closed', 'inactive', 'to_hold', 'verdict_due']);
+    assert.deepEqual(Object.keys(countBuckets(INSPECTION_BUCKETS, [])).sort(), ['awaiting_payment', 'closed', 'inactive', 'result_incomplete', 'to_hold', 'verdict_due']);
   });
 });
 

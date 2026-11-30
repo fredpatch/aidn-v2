@@ -10,6 +10,7 @@ import {
   prepareUploadAttachment,
 } from '../uploads/upload-attachment.js';
 import { toApplicantSiteInspectionBundle } from './applicant-view.js';
+import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
 import { parsePaymentRejection } from '../payments/payment-rejection-input.js';
 
 async function checkApplicantOwnership(req: Request, requestId: number): Promise<boolean> {
@@ -38,14 +39,9 @@ export async function getBundle(req: Request, res: Response): Promise<void> {
       return;
     }
     const roles = req.user?.roles ?? [];
-    const isR3Only =
-      roles.includes('r3_agent') &&
-      !roles.some((role) => ['dn_agent', 'dn_supervisor', 's5_agent', 'SU'].includes(role));
-    if (isR3Only) {
-      await inspectionService.assertR3AssignedToRequest(requestId, req.user!.userId);
-    }
-    const audience = req.applicant ? 'applicant' : roles.some(role => ['dn_agent', 'dn_supervisor', 'SU'].includes(role)) ? 'dn' : roles.includes('s5_agent') ? 'finance' : 'other';
-    const bundle = await inspectionService.getBundleForRequest(requestId, audience, roles);
+    if (req.user) await inspectionService.assertInspectionReadAccess(requestId, req.user.userId, roles);
+    const audience = req.applicant ? 'applicant' : roles.some(role => ['dn_agent', 'dn_supervisor', 'SU'].includes(role)) ? 'dn' : roles.includes('s5_agent') ? 'finance' : req.user && await isAssignedDossierTeamMember(db, requestId, req.user.userId) ? 'dn' : 'other';
+    const bundle = await inspectionService.getBundleForRequest(requestId, audience, roles, req.user?.userId);
     // An applicant never receives the "avis R3" nor the assigned R3 agent id
     // (enforced server-side, not just hidden in the UI): see applicant-view.ts.
     res.json(req.applicant ? toApplicantSiteInspectionBundle(bundle) : bundle);
@@ -138,7 +134,9 @@ export async function markAssignedSiteVisitHeld(req: Request, res: Response): Pr
   try {
     const siteVisit = await inspectionService.markAssignedSiteVisitHeld(
       Number(req.params.meetingId),
-      req.user!.userId
+      req.user!.userId,
+      req.body,
+      req.user!.roles
     );
     res.json(siteVisit);
   } catch (error) {

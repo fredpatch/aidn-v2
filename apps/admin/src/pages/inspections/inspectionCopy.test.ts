@@ -3,7 +3,7 @@ import { OPERATIONAL_OWNERS } from '@aidn/shared';
 import { mission } from '../../test/inspectionFixtures';
 import { INSPECTION_TAB_MODES, inspectionCallout, inspectionMetrics } from './inspectionCopy';
 
-const COUNTS = { to_hold: 3, verdict_due: 2, awaiting_payment: 1, closed: 4, inactive: 9 };
+const COUNTS = { to_hold: 3, verdict_due: 2, result_incomplete: 0, awaiting_payment: 1, closed: 4, inactive: 9 };
 
 describe('inspectionCallout', () => {
   it('callouts', () => {

@@ -8,6 +8,7 @@ export {
   markSiteVisitHeld,
   submitVerdict,
   fetchUsersByRole,
+  fetchPrimaryReferenceCandidates,
   uploadFile,
   uploadAuditPlan,
 } from '../../../lib/api/site-inspection.api';

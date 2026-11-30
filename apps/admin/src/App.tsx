@@ -31,17 +31,9 @@ const DN_ROLES: InternalRole[] = ['dn_agent', 'dn_supervisor', 'SU'];
 const RECEPTION_ROLES: InternalRole[] = ['reception', 'assistant_dg', 'SU'];
 const DN_CIRCUIT_ROLES: InternalRole[] = ['assistant_dn', 'SU'];
 const DEEP_EVALUATION_ROLES: InternalRole[] = ['dn_agent', 'dn_supervisor', 's5_agent', 'SU'];
-const SITE_INSPECTION_ROLES: InternalRole[] = [
-  'dn_agent',
-  'dn_supervisor',
-  's5_agent',
-  'r3_agent',
-  'SU',
-];
 const DELIVERY_ROLES: InternalRole[] = ['dn_agent', 'dn_supervisor', 's5_agent', 'SU'];
 const ANALYTICS_ROLES: InternalRole[] = ['dn_supervisor', 'SU'];
 const PAYMENTS_ROLES: InternalRole[] = ['s5_agent', 'SU'];
-const INSPECTION_ROLES: InternalRole[] = ['r3_agent', 'SU'];
 const USER_MANAGEMENT_ROLES: InternalRole[] = ['SU', 'dn_supervisor'];
 const SETTINGS_ROLES: InternalRole[] = ['SU'];
 
@@ -145,9 +137,7 @@ function Gate() {
         <Route
           path="demandes/:requestId/demonstration-inspection"
           element={
-            <RoleRoute roles={SITE_INSPECTION_ROLES}>
-              <SiteInspectionPhasePage />
-            </RoleRoute>
+            <SiteInspectionPhasePage />
           }
         />
 
@@ -163,9 +153,7 @@ function Gate() {
         <Route
           path="mes-inspections"
           element={
-            <RoleRoute roles={INSPECTION_ROLES}>
-              <MyInspectionsPage />
-            </RoleRoute>
+            <MyInspectionsPage />
           }
         />
         <Route

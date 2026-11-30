@@ -2,7 +2,6 @@
 import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../../test/render';
-import { queryKeys } from '../../../../lib/react-query/queryKeys';
 import { api } from '../../../../lib/axios';
 import AuditPlanCard from './AuditPlanCard';
 import type { SiteInspectionBundle, AuditPlanView } from '../types';
@@ -10,17 +9,18 @@ import type { SiteInspectionBundle, AuditPlanView } from '../types';
 const plan: AuditPlanView = { planId: 29, versionNumber: 2, documentVersionId: 42, documentAddress: '/api/files/abc', plannedStartAt: '2026-12-02T08:30:00Z', plannedEndAt: null, location: 'Hangar A', scope: 'Inspection des équipements', assignedInspectorId: 7, uploadedBy: 1, uploadedAt: '2026-11-25T10:00:00Z', applicantStatus: 'pending_response', applicantComment: null, respondedByApplicantId: null, respondedAt: null, supersededAt: null, siteVisitId: null };
 const base: SiteInspectionBundle = { phase: { id: 8, status: 'open', openedAt: '', closedAt: null }, payment: null, siteVisit: null, inspection: null, currentAuditPlan: null, planningStage: 'plan_required', capabilities: { canUploadPlan: true, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: false } };
 function show(over: Partial<SiteInspectionBundle> = {}, canManagePlan = true) {
-  return renderWithProviders(<AuditPlanCard bundle={{ ...base, ...over }} requestId="20" canManagePlan={canManagePlan} />, { seed: [[queryKeys.siteInspection.usersByRole('r3_agent'), [{ id: 7, fullName: 'Inspectrice Martin', employeeCode: 'I7' }]]] });
+  return renderWithProviders(<AuditPlanCard bundle={{ ...base, ...over }} requestId="20" canManagePlan={canManagePlan} />, { seed: [[['site-inspection', 'primary-reference-candidates', '20'], [{ id: 7, fullName: 'Inspectrice Martin', employeeCode: 'I7' }]]] });
 }
 afterEach(() => vi.restoreAllMocks());
 
 describe('Admin validated audit-plan transmission', () => {
   it('shows six labelled fields and immediate transmission without internal authoring controls', async () => {
     show();
+    expect(screen.queryByRole('option', { name: /R3/ })).not.toBeInTheDocument();
     const opener = screen.getByRole('button', { name: 'Téléverser le plan validé' });
     await userEvent.click(opener);
     const dialog = screen.getByRole('dialog', { name: 'Téléverser le plan d’audit validé' });
-    for (const label of ['Document PDF', 'Date de début', 'Date de fin (optionnelle)', 'Lieu', 'Périmètre', 'Inspecteur']) expect(within(dialog).getByLabelText(label)).toBeInTheDocument();
+    for (const label of ['Document PDF', 'Date de début', 'Date de fin (optionnelle)', 'Lieu', 'Périmètre', 'Référent du créneau']) expect(within(dialog).getByLabelText(label)).toBeInTheDocument();
     expect(within(dialog).getByText('Le document téléversé sera immédiatement disponible pour le postulant.')).toBeInTheDocument();
     expect(within(dialog).getByText('Téléversez le plan d’audit déjà validé en interne avant sa transmission au postulant.')).toBeInTheDocument();
     expect(within(dialog).queryByText(/Créer le plan|Publier|Faire approuver|Brouillon/)).not.toBeInTheDocument();
@@ -67,7 +67,7 @@ describe('Admin validated audit-plan transmission', () => {
     fireEvent.change(start, { target: { value: '2026-12-03T10:00' } });
     await userEvent.type(screen.getByLabelText('Lieu'), 'Hangar B');
     await userEvent.type(screen.getByLabelText('Périmètre'), 'Périmètre revu');
-    await userEvent.selectOptions(screen.getByLabelText('Inspecteur'), '7');
+    await userEvent.selectOptions(screen.getByLabelText('Référent du créneau'), '7');
     await userEvent.click(screen.getByRole('button', { name: 'Téléverser le plan d’audit validé' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     await waitFor(() => expect(post).toHaveBeenCalledWith('/site-inspection/phases/8/audit-plans', { uploadAssetId: 51, expectedCurrentPlanId: 29, plannedStartAt: new Date('2026-12-03T10:00').toISOString(), plannedEndAt: null, location: 'Hangar B', scope: 'Périmètre revu', assignedInspectorId: 7 }));

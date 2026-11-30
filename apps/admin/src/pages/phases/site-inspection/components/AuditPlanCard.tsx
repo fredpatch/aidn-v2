@@ -6,7 +6,7 @@ import FileLink from '../../../../components/files/FileLink';
 import { useDossierReadOnly } from '../../components/DossierReadOnly';
 import { apiErrorMessage } from '../../../../lib/axios';
 import { queryKeys } from '../../../../lib/react-query/queryKeys';
-import { fetchUsersByRole, uploadAuditPlan, uploadFile } from '../api';
+import { fetchPrimaryReferenceCandidates, uploadAuditPlan, uploadFile } from '../api';
 import { formatDateTime } from '../helpers';
 import type { AuditPlanView, SiteInspectionBundle } from '../types';
 
@@ -28,9 +28,9 @@ export default function AuditPlanCard({ bundle, requestId, canManagePlan }: {
   const id = useId();
   const client = useQueryClient();
   const inspectors = useQuery({
-    queryKey: queryKeys.siteInspection.usersByRole('r3_agent'),
-    queryFn: () => fetchUsersByRole('r3_agent'),
-    enabled: canManagePlan,
+    queryKey: ['site-inspection', 'primary-reference-candidates', requestId],
+    queryFn: () => fetchPrimaryReferenceCandidates(requestId!),
+    enabled: canManagePlan && !!requestId,
   });
   async function refresh() {
     await Promise.all([
@@ -86,7 +86,7 @@ export default function AuditPlanCard({ bundle, requestId, canManagePlan }: {
           <div><dt className="font-medium">Date / période</dt><dd>{formatDateTime(plan.plannedStartAt)}{plan.plannedEndAt && ` - ${formatDateTime(plan.plannedEndAt)}`}</dd></div>
           <div><dt className="font-medium">Lieu</dt><dd>{plan.location}</dd></div>
           <div><dt className="font-medium">Périmètre</dt><dd className="whitespace-pre-wrap">{plan.scope}</dd></div>
-          <div><dt className="font-medium">Inspecteur</dt><dd>{inspectors.data?.find(i => i.id === plan.assignedInspectorId)?.fullName ?? (inspectors.isError ? 'Indisponible' : 'Chargement…')}</dd></div>
+          <div><dt className="font-medium">Référent du créneau</dt><dd>{inspectors.data?.find(i => i.id === plan.assignedInspectorId)?.fullName ?? `Référence #${plan.assignedInspectorId}`}</dd></div>
           <div><dt className="font-medium">Date de transmission</dt><dd>{formatDateTime(plan.uploadedAt)}</dd></div>
         </dl>
         <FileLink address={plan.documentAddress}>Consulter le plan d’audit</FileLink>
@@ -107,7 +107,7 @@ export default function AuditPlanCard({ bundle, requestId, canManagePlan }: {
           <div><label className="label" htmlFor={`${id}-end`}>Date de fin (optionnelle)</label><input className="input" id={`${id}-end`} name="plannedEndAt" type="datetime-local" disabled={mutation.isPending} /></div>
           <div><label className="label" htmlFor={`${id}-location`}>Lieu</label><input className="input" id={`${id}-location`} name="location" required maxLength={500} pattern=".*\S.*" disabled={mutation.isPending} /></div>
           <div><label className="label" htmlFor={`${id}-scope`}>Périmètre</label><textarea className="input" id={`${id}-scope`} name="scope" required maxLength={4000} disabled={mutation.isPending} /></div>
-          <div><label className="label" htmlFor={`${id}-inspector`}>Inspecteur</label><select className="input" id={`${id}-inspector`} name="assignedInspectorId" required disabled={mutation.isPending || inspectors.isLoading} defaultValue=""><option value="">Sélectionner un inspecteur</option>{inspectors.data?.map(inspector => <option key={inspector.id} value={inspector.id}>{inspector.fullName}</option>)}</select>{inspectors.isError && <p role="alert" className="text-xs text-anac-danger">Impossible de charger les inspecteurs.</p>}</div>
+          <div><label className="label" htmlFor={`${id}-inspector`}>Référent du créneau</label><select className="input" id={`${id}-inspector`} name="assignedInspectorId" required disabled={mutation.isPending || inspectors.isLoading} defaultValue=""><option value="">Sélectionner un membre de l’équipe</option>{inspectors.data?.map(inspector => <option key={inspector.id} value={inspector.id}>{inspector.fullName}</option>)}</select>{inspectors.isError && <p role="alert" className="text-xs text-anac-danger">Impossible de charger les inspecteurs.</p>}</div>
           {error && <p role="alert" className="text-sm text-anac-danger">{error}</p>}
           <div className="flex justify-end gap-2"><Button variant="secondary" type="button" disabled={mutation.isPending} onClick={close}>Annuler</Button><Button type="submit" disabled={!file || mutation.isPending || inspectors.isError}>{mutation.isPending ? 'Transmission…' : 'Téléverser le plan d’audit validé'}</Button></div>
         </form>

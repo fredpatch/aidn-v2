@@ -65,6 +65,15 @@ function facts(over: Partial<CockpitFacts> = {}): CockpitFacts {
   };
 }
 
+it('managed held inspection points to its team/result foundation instead of the legacy CI opinion', () => {
+  const action = resolveCockpitNextAction(facts({ phases: phases({ M6: 'open' }),
+    openPhasePayment: { status: 'validated', invoiceFileUrl: '/api/files/1' }, m6VisitHeldWithoutVerdict: true,
+    inspectionExecution: { managedInspection: true, executionStage: 'result_incomplete', allowed: false } }));
+  assert.equal(action.nextActionLabel, 'Inspection réalisée');
+  assert.equal(action.nextActionOwner?.label, 'Équipe dossier');
+  assert.doesNotMatch(action.nextActionDescription, /avis|clôtur/i);
+});
+
 const DN = { kind: 'staff', label: 'DN', roles: ['dn_agent', 'dn_supervisor', 'SU'] };
 const ASSISTANT_DN = { kind: 'staff', label: 'Assistante DN', roles: ['assistant_dn', 'SU'] };
 const FINANCE = { kind: 'staff', label: 'Finance', roles: ['s5_agent', 'SU'] };

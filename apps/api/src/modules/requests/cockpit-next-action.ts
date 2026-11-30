@@ -51,6 +51,7 @@ export interface CockpitFacts {
   formalDnCircuitStatus?: string | null;
   inspectionPlan?: { applicantStatus: string; applicantComment: string | null; evidenceValid: boolean } | null;
   inspectionInvoiceAllowed?: boolean;
+  inspectionExecution?: { managedInspection: boolean; executionStage: string; allowed: boolean };
 }
 
 export interface CockpitNextAction {
@@ -328,6 +329,14 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
   }
 
   // 3. Cellule Inspection.
+  if (open.phaseCode === 'M6' && facts.inspectionExecution?.managedInspection) {
+    const execution = facts.inspectionExecution;
+    if (execution.executionStage === 'result_incomplete') return result('Inspection réalisée',
+      'La réalisation est enregistrée. Le dossier de résultat sera constitué dans la suite du workflow.', href, 'info', 'waiting', OWNERS.dossierTeam);
+    return result(execution.allowed ? 'Enregistrer l’inspection réalisée' : 'Inspection programmée',
+      execution.allowed ? 'Un membre de l’équipe finale du dossier peut enregistrer la réalisation effective.' : 'Consultez les conditions de réalisation et l’équipe affectée au dossier.',
+      href, 'info', execution.allowed ? 'action_required' : 'waiting', OWNERS.dossierTeam);
+  }
   if (facts.m6VisitHeldWithoutVerdict) {
     return result(
       'Avis d’inspection attendu',

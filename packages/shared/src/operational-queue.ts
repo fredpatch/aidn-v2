@@ -71,6 +71,8 @@ export function countBuckets<B extends string>(keys: readonly B[], items: Readon
 /** Single source of the operational owners (UX-1 residual). roles = the
  *  requireRole(...) list of the route performing the step, verbatim. */
 export const OPERATIONAL_OWNERS = {
+  // Informational owner only: real write authorization is persisted final-team membership.
+  dossierTeam: { kind: 'staff', label: 'Équipe dossier', roles: [] },
   dn: { kind: 'staff', label: 'DN', roles: ['dn_agent', 'dn_supervisor', 'SU'] },
   // WORKFLOW-FOUNDATION-1B - DN authority: deposits the phase closure courrier.
   dnSupervisor: { kind: 'staff', label: 'Chef de service DN', roles: ['dn_supervisor', 'SU'] },
@@ -109,6 +111,6 @@ export const FINANCE_BUCKETS = ['invoice_to_send', 'proof_to_validate', FINANCE_
 export type FinanceBucket = (typeof FINANCE_BUCKETS)[number];
 export type FinanceActionKey = 'send_invoice' | 'validate_payment_proof' | 'await_payment_proof' | 'none';
 
-export const INSPECTION_BUCKETS = ['to_hold', 'verdict_due', 'awaiting_payment', 'closed', 'inactive'] as const;
+export const INSPECTION_BUCKETS = ['to_hold', 'verdict_due', 'awaiting_payment', 'result_incomplete', 'closed', 'inactive'] as const;
 export type InspectionBucket = (typeof INSPECTION_BUCKETS)[number];
 export type InspectionActionKey = 'record_visit_held' | 'submit_verdict' | 'await_payment' | 'none';

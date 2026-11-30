@@ -53,7 +53,9 @@ describe('INSPECTION-V2C2 first invoice gate (HTTP + PostgreSQL)', { skip: !proc
     const request = (await one("INSERT INTO requests(reference,applicant_id,organisation_id,request_type,status) VALUES($1,$2,$3,'issuance','in_progress') RETURNING id", [key, applicant, org])).id as number;
     const phase = (await one("INSERT INTO phases(request_id,phase_code,status) VALUES($1,'M6',$2) RETURNING id", [request, status])).id as number;
     await pool.query('INSERT INTO payments(phase_id,status) VALUES($1,$2)', [phase, paymentStatus]);
-    const actor = await user('dn_agent'), inspector = await user('r3_agent');
+    const actor = await user('dn_agent'), inspector = await user('dn_agent');
+    const team = (await one("INSERT INTO dossier_teams(request_id,approval_number,finalized_by,finalized_at) VALUES($1,'TEST-TEAM',$2,now()) RETURNING id", [request, actor])).id;
+    await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2),($1,$3)', [team, actor, inspector]);
     return { actor, inspector, applicant, request, phase };
   }
   async function asset(actor: number, bytes = '%PDF-1.4 audit plan', mime = 'application/pdf') {

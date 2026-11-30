@@ -3,6 +3,14 @@ import { handleSiteInspectionError } from '../../../shared/utils/error.js';
 import { uploadRejection } from '../../uploads/upload-intake.js';
 import { parseAuditPlanCommand, uploadAuditPlan } from './audit-plan.service.js';
 import { respondToAuditPlan } from './audit-plan.response.js';
+import { loadPrimaryReferenceCandidates } from './primary-reference.service.js';
+
+export async function primaryReferenceCandidates(req: Request, res: Response): Promise<void> {
+  const id = Number(req.params.requestId);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ message: 'Dossier invalide.' }); return; }
+  try { res.json(await loadPrimaryReferenceCandidates(id)); }
+  catch (error) { handleSiteInspectionError(res, error); }
+}
 
 export async function upload(req: Request, res: Response): Promise<void> {
   try {

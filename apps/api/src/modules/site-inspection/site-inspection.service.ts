@@ -24,6 +24,8 @@ import type {
 } from './site-inspection.types.js';
 import { rejectPhasePayment, validatePhasePayment } from '../payments/payment-decisions.js';
 import { assertDossierOpen, assertMeetingDossierOpen, assertPhaseDossierOpen, dossierFlags } from '../requests/dossier-open.js';
+import { isAssignedDossierTeamMember, loadAssignedDossierTeamRequestIds } from '../dossier-teams/dossier-team-membership.js';
+import { isManagedInspection, recordInspectionPerformed, loadInspectionExecutionDecision, loadInspectionExecutionDecisions } from './execution/execution.service.js';
 import { loadAuditPlanReadModel } from './audit-plan/audit-plan.service.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
@@ -98,7 +100,7 @@ export async function openSiteInspectionPhase(
 }
 
 // ── Bundle ────────────────────────────────────────────────────────────────
-export async function getBundleForRequest(requestId: number, audience: 'dn' | 'applicant' | 'finance' | 'other' = 'dn', viewerRoles: readonly string[] = []): Promise<SiteInspectionBundle> {
+export async function getBundleForRequest(requestId: number, audience: 'dn' | 'applicant' | 'finance' | 'other' = 'dn', viewerRoles: readonly string[] = [], viewerId?: number): Promise<SiteInspectionBundle> {
   const [phase] = await db
     .select()
     .from(phases)
@@ -130,10 +132,14 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
     .where(eq(siteInspections.phaseId, phase.id));
 
   const planning = audience === 'other' ? null : await loadAuditPlanReadModel(phase.id, audience === 'dn');
+  if (planning) planning.capabilities.canUploadPlan = planning.capabilities.canUploadPlan && viewerRoles.some(role => ['dn_agent','dn_supervisor','SU'].includes(role));
   if (planning) planning.capabilities.canSendInvoice = planning.capabilities.canSendInvoice && viewerRoles.some(role => role === 's5_agent' || role === 'SU');
+  const execution = audience !== 'applicant' ? await loadInspectionExecutionDecision(db, phase.id, { userId: viewerId ?? 0 }) : null;
   return {
+    ...(execution?.managedInspection ? { managedInspection: true, executionStage: execution.executionStage, performedAt: execution.performedAt, recordedAt: execution.recordedAt, performedBy: execution.performedBy, resultPackageId: execution.resultPackageId, executionPlanId: execution.planId, executionDocumentVersionId: execution.documentVersionId, executionBlocker: execution.blockerCode } : {}),
     ...(planning ? audience === 'finance' ? { planningStage: planning.planningStage, planningBlocker: planning.planningBlocker,
       capabilities: { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: planning.capabilities.canSendInvoice } } : planning : {}),
+    ...(execution?.managedInspection ? { capabilities: { ...(planning?.capabilities ?? { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: false }), canMarkInspectionPerformed: execution.allowed, canSubmitLegacyVerdict: false } } : {}),
     phase: {
       id: phase.id,
       status: phase.status,
@@ -169,6 +175,13 @@ export async function assertR3AssignedToRequest(
       )
     );
   if (!siteVisit) throw new Error('SITE_VISIT_NOT_ASSIGNED');
+}
+
+export async function assertInspectionReadAccess(requestId: number, userId: number, roles: readonly string[]): Promise<void> {
+  if (roles.some(role => ['dn_agent','dn_supervisor','s5_agent','SU'].includes(role))) return;
+  if (await isAssignedDossierTeamMember(db, requestId, userId)) return;
+  if (roles.includes('r3_agent')) return assertR3AssignedToRequest(requestId, userId);
+  throw new Error('SITE_VISIT_NOT_ASSIGNED');
 }
 
 // ── Invoice ───────────────────────────────────────────────────────────────
@@ -239,9 +252,13 @@ export async function scheduleSiteVisit(params: {
 
 export async function markAssignedSiteVisitHeld(
   meetingId: number,
-  r3AgentId: number
-): Promise<SiteVisitView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
+  r3AgentId: number,
+  input?: unknown,
+  actorRoles?: readonly string[]
+) {
+  const [initialVisit] = await db.select().from(meetings).where(eq(meetings.id, meetingId));
+  if (initialVisit && await isManagedInspection(db, initialVisit.phaseId)) return recordInspectionPerformed(meetingId, { userId: r3AgentId }, input);
+  if (actorRoles && !actorRoles.some(role => role === 'r3_agent' || role === 'SU')) throw new Error('SITE_VISIT_NOT_ASSIGNED');
   await assertMeetingDossierOpen(db, meetingId);
   const [row] = await db
     .select({ visit: meetings, payment: payments })
@@ -290,6 +307,7 @@ export async function submitInspectionVerdict(
     await assertPhaseDossierOpen(tx, phaseId);
     const [phase] = await tx.select().from(phases).where(eq(phases.id, phaseId)).for('update');
     if (!phase) throw new Error('PHASE_NOT_FOUND');
+    if (await isManagedInspection(tx, phaseId)) throw new Error('INSPECTION_LEGACY_VERDICT_NOT_ALLOWED');
 
     const [existing] = await tx
       .select({ id: siteInspections.id })
@@ -365,6 +383,7 @@ export async function submitInspectionVerdict(
 type QueueRow = {
   phaseId: number; phaseStatus: string; requestId: number; requestReference: string; requestType: string;
   requestStatus: string; organisationName: string; agentName: string | null;
+  execution?: Awaited<ReturnType<typeof loadInspectionExecutionDecision>>; member?: boolean;
   payment: typeof payments.$inferSelect | null; siteVisit: typeof meetings.$inferSelect; inspection: typeof siteInspections.$inferSelect | null;
 };
 type Op = Pick<InspectionQueueItem, 'bucket' | 'state' | 'owner' | 'actionKey' | 'blockReason' | 'urgency' | 'dueAt'>;
@@ -382,6 +401,9 @@ export function buildInspectionItem(row: QueueRow, viewerId: number, now: Date):
       bucket: 'awaiting_payment', state: 'blocked', actionKey: 'await_payment', blockReason: 'payment_not_validated', urgency: 'normal', dueAt: null,
       owner: row.payment?.status === 'awaiting_proof' ? OPERATIONAL_OWNERS.applicant : OPERATIONAL_OWNERS.finance,
     };
+  } else if (row.execution?.managedInspection) {
+    op = row.execution.allowed ? { bucket: 'to_hold', state: 'action_required', owner: OPERATIONAL_OWNERS.dossierTeam, actionKey: 'record_visit_held', blockReason: null, urgency: visitDayUrgency(row.siteVisit.scheduledAt, now), dueAt: row.siteVisit.scheduledAt.toISOString() }
+      : { bucket: row.execution.resultPackageId ? 'result_incomplete' : 'inactive', state: row.execution.resultPackageId ? 'waiting' : 'blocked', owner: null, actionKey: 'none', blockReason: null, urgency: 'normal', dueAt: null };
   } else if (canRecordSiteVisitHeld(row.siteVisit, row.payment)) {
     op = {
       bucket: 'to_hold', state: 'action_required', owner: OPERATIONAL_OWNERS.inspection, actionKey: 'record_visit_held', blockReason: null,
@@ -404,7 +426,8 @@ export function buildInspectionItem(row: QueueRow, viewerId: number, now: Date):
     payment: row.payment ? toPaymentView(row.payment) : null,
     siteVisit: toSiteVisitView(row.siteVisit),
     inspection: row.inspection ? toInspectionView(row.inspection) : null,
-    assignedToViewer: row.siteVisit.dnAgentId === viewerId,
+    ...(row.execution?.managedInspection ? { managedInspection: true, executionStage: row.execution.executionStage, performedAt: row.execution.performedAt, recordedAt: row.execution.recordedAt, performedBy: row.execution.performedBy, resultPackageId: row.execution.resultPackageId, executionPlanId: row.execution.planId, executionDocumentVersionId: row.execution.documentVersionId, capabilities: { canMarkInspectionPerformed: row.execution.allowed, canSubmitLegacyVerdict: false } } : {}),
+    assignedToViewer: row.execution?.managedInspection ? !!row.member : row.siteVisit.dnAgentId === viewerId,
     assignedAgentName: row.agentName,
   };
 }
@@ -440,10 +463,12 @@ export async function getMyQueue(viewer: { userId: number; roles: readonly strin
         eq(meetings.meetingType, 'site_visit'),
         // One row per dossier: a superseded visit would list it twice.
         ne(meetings.status, 'rescheduled'),
-        seeAll ? undefined : eq(meetings.dnAgentId, viewer.userId)
+        undefined
       )
     )
     .orderBy(desc(meetings.scheduledAt));
-  const items = rows.map((row) => buildInspectionItem(row, viewer.userId, now));
+  const membership = await loadAssignedDossierTeamRequestIds(db, rows.map(row => row.requestId), viewer.userId);
+  const decisions = await loadInspectionExecutionDecisions(db, rows.map(row => row.phaseId), viewer);
+  const items = rows.filter(row => seeAll || (decisions.get(row.phaseId)?.managedInspection ? membership.has(row.requestId) : viewer.roles.some(role => ['r3_agent','SU'].includes(role)) && row.siteVisit.dnAgentId === viewer.userId)).map(row => buildInspectionItem({ ...row, member: membership.has(row.requestId), execution: decisions.get(row.phaseId) }, viewer.userId, now));
   return { items, counts: countBuckets(INSPECTION_BUCKETS, items) };
 }

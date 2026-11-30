@@ -9,6 +9,7 @@ import { renderWithProviders } from '../../../test/render';
 import WorkflowCockpit from '../components/WorkflowCockpit';
 import { siteInspectionWorkflowSummary } from './helpers';
 import type { SiteInspectionBundle } from './types';
+import { OPERATIONAL_OWNERS } from '@aidn/shared';
 
 vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ user: { roles: ['dn_agent'] } }) }));
 
@@ -37,6 +38,11 @@ const bundle = {
 } as unknown as SiteInspectionBundle;
 
 describe('M6 rail callout (final review I1)', () => {
+  it('uses the execution capability for a final-team member instead of the owner role list', () => {
+    renderWithProviders(<WorkflowCockpit requestId="9" currentCode="M6" title="Inspection" phaseStatus="open" onBack={() => undefined} checklistTitle="Checklist" checklist={[]} keyInfo={[]} action={{ title: 'Enregistrer l’inspection réalisée', description: 'Inspection programmée', state: 'action_required', owner: OPERATIONAL_OWNERS.dossierTeam, canAct: true }}><div /></WorkflowCockpit>, { seed: [[queryKeys.phases.dossierState('9'), open], [queryKeys.phases.summary('9'), []]] });
+    const rail = screen.getByRole('region', { name: 'Prochaine action' });
+    expect(within(rail).queryByText(/Aucune action de votre part/)).not.toBeInTheDocument();
+  });
   it('shows the helper block reason on a waiting state', () => {
     const summary = siteInspectionWorkflowSummary(bundle);
     expect(summary.state).toBe('waiting');

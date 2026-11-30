@@ -43,12 +43,30 @@ export interface UploadAuditPlanCommand {
   plannedStartAt: string; plannedEndAt: string | null;
   location: string; scope: string; assignedInspectorId: number;
 }
-export interface SiteInspectionBundle {
+export interface InspectionExecutionView {
+  managedInspection?: boolean;
+  executionStage?: 'awaiting_execution_prerequisites' | 'audit_ready' | 'result_incomplete' | 'read_only';
+  executionBlocker?: string | null;
+  performedAt?: string | null;
+  recordedAt?: string | null;
+  performedBy?: number | null;
+  resultPackageId?: number | null;
+}
+export interface MarkInspectionPerformedCommand {
+  expectedPlanId: number;
+  expectedDocumentVersionId: number;
+  performedAt?: string;
+}
+export interface InspectionExecutionResult extends InspectionExecutionView {
+  siteVisit: SiteVisitView;
+  capabilities?: { canMarkInspectionPerformed: boolean };
+}
+export interface SiteInspectionBundle extends InspectionExecutionView {
   currentAuditPlan?: AuditPlanView | null;
   auditPlanHistory?: AuditPlanView[];
   planningStage?: 'plan_required' | 'awaiting_applicant_response' | 'revision_requested' | 'invoice_available' | 'awaiting_payment' | 'proof_pending_validation' | 'payment_validated' | 'historical_continuation' | 'read_only';
   planningBlocker?: string | null;
-  capabilities?: { canUploadPlan: boolean; canConfirmPlan: boolean; canRequestRevision: boolean; canSendInvoice: boolean };
+  capabilities?: { canUploadPlan: boolean; canConfirmPlan: boolean; canRequestRevision: boolean; canSendInvoice: boolean; canMarkInspectionPerformed?: boolean };
   phase: {
     id: number;
     status: string;
@@ -61,7 +79,10 @@ export interface SiteInspectionBundle {
 }
 
 /** Mirrors the API's InspectionQueueItem; dates are ISO strings over JSON. */
-export interface InspectionQueueItem extends OperationalQueueItem<InspectionBucket, InspectionActionKey> {
+export interface InspectionQueueItem extends OperationalQueueItem<InspectionBucket, InspectionActionKey>, InspectionExecutionView {
+  executionPlanId?: number | null;
+  executionDocumentVersionId?: number | null;
+  capabilities?: { canMarkInspectionPerformed: boolean };
   phaseId: number;
   phaseStatus: string;
   requestType: string;

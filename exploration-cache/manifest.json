@@ -2,11 +2,11 @@
   "project": "AIDN v2 - Application Informatique de la Direction de la Navigabilite",
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
-  "branch": "codex/inspection-v2c3",
-  "lastUpdated": "2026-11-25T00:00:00+01:00",
-  "currentSprint": "INSPECTION-V2C3",
-  "currentSprintFocus": "DN validated-plan upload/history, current-only applicant confirm/revision UI, server-capability Finance gating and real multi-role Chrome acceptance. FB16-19 only; backend C1/C2 unchanged.",
-  "status": "C3 UI and actual browser A/B/C/security/slot/historical evidence: docs/technical/inspection-v2c3.md and docs/qa/inspection-v2c3/. Final automated totals are recorded in the report. No new migration, demo DB write, FB20-25 change, push or merge.",
+  "branch": "codex/inspection-v2d-d1",
+  "lastUpdated": "2026-11-30T00:00:00+01:00",
+  "currentSprint": "INSPECTION-V2D-D1",
+  "currentSprintFocus": "Active final dossier-team execution, primary calendar reference candidates, optional occurrence time, atomic held/package/audit and managed legacy verdict prohibition. FB20 plus FB21 foundation only.",
+  "status": "D1 verified: API1215/Admin611/Portal227 =2053 passing tests, actual Chrome10/10, typecheck/build/scoped lint/diff/drift and disposable replay0023 pass. Report docs/technical/inspection-v2d-d1.md. FB20 execution GREEN, FB21 foundation only. No demo DB write, D2/D3 behavior, push or merge.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,9 +14,9 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "INSPECTION-V2C3 Admin/Portal UI and browser acceptance.",
-    "startedAt": "2026-11-25",
-    "nextAction": "Review dedicated local C3 commit and its QA evidence. Stop after C3; FB11 M6 remains MISMATCH and FB20-25 pending/mismatch. Do not apply0022 to demo DB without explicit request. Preserve demo dossier28 and prior untracked artifacts; no push/merge.",
+    "task": "INSPECTION-V2D-D1 execution/final team/legacy neutralization.",
+    "startedAt": "2026-11-26",
+    "nextAction": "Review dedicated local D1 commit and QA evidence. Stop after D1; FB21 foundation only and FB22-25 remain outside scope. No migration0023 on demo DB without explicit request. Preserve dossier28/assets and prior untracked artifacts; no push/merge.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
       "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",
@@ -39,6 +39,12 @@
     }
   },
   "index": [
+    {
+      "path": "06-workflows/INSPECTION_V2D_D1_EXECUTION.md",
+      "type": "workflow",
+      "tags": ["m6", "inspection-v2d-d1", "final-team", "execution", "atomicity"],
+      "summary": "Final-team authority, exact performed inspection/package/audit, occurrence versus recording dates, primary-reference selection and managed scalar verdict prohibition; no D2/D3"
+    },
     {
       "path": "06-workflows/INSPECTION_V2C3_UI_ACCEPTANCE.md",
       "type": "validation",

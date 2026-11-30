@@ -7,6 +7,7 @@ export type InspectionTab = Exclude<InspectionBucket, 'inactive'> | 'all';
 export const INSPECTION_TABS: Array<{ key: InspectionTab; label: string }> = [
   { key: 'to_hold', label: 'Visites à enregistrer' },
   { key: 'verdict_due', label: 'Avis à rendre' },
+  { key: 'result_incomplete', label: 'Inspections réalisées' },
   { key: 'awaiting_payment', label: 'Paiement en attente' },
   { key: 'closed', label: 'Clôturées' },
   { key: 'all', label: 'Tous' },
@@ -14,6 +15,7 @@ export const INSPECTION_TABS: Array<{ key: InspectionTab; label: string }> = [
 export const INSPECTION_TAB_MODES: Record<InspectionTab, QueueMode> = {
   to_hold: 'action',
   verdict_due: 'action',
+  result_incomplete: 'waiting',
   awaiting_payment: 'waiting',
   closed: 'history',
   all: 'history',
@@ -31,6 +33,11 @@ export function inspectionCallout(item: InspectionQueueItem): {
         'La mission reste consultable. Aucune action de la Cellule Inspection n’est possible.',
       blockReason: null,
     };
+  if (item.managedInspection || item.resultPackageId || item.executionPlanId) return {
+    title: item.performedAt ? 'Inspection réalisée' : 'Inspection programmée',
+    description: item.performedAt ? 'La réalisation est enregistrée. La phase reste en cours.' : 'La réalisation sera enregistrée par un membre de l’équipe finale.',
+    blockReason: null,
+  };
   switch (item.actionKey) {
     case 'await_payment':
       return {

@@ -1,4 +1,5 @@
 import type { ChecklistItem, SiteInspectionBundle } from './types';
+import { OPERATIONAL_OWNERS } from '@aidn/shared';
 import type { PhaseWorkflowSummaryState } from '../components/workflow-state';
 import { APPLICANT_OWNER, DN_OWNER, FINANCE_OWNER, INSPECTION_OWNER, paymentPendingState } from '../owners';
 
@@ -10,7 +11,7 @@ export function buildChecklist(bundle: SiteInspectionBundle): ChecklistItem[] {
     { label: 'Paiement validé', done: payment?.status === 'validated' },
     { label: 'Visite sur site planifiée', done: !!siteVisit },
     { label: 'Visite sur site tenue', done: siteVisit?.status === 'held' },
-    { label: 'Avis d’inspection soumis', done: !!inspection },
+    ...(!(bundle.managedInspection || bundle.currentAuditPlan || bundle.resultPackageId || bundle.auditPlanHistory?.length) ? [{ label: 'Avis d’inspection soumis', done: !!inspection }] : []),
     { label: 'Phase clôturée', done: bundle.phase?.status === 'closed' },
   ];
 }
@@ -35,6 +36,9 @@ export function siteInspectionWorkflowSummary(
         ? 'Planifiée'
         : bundle.siteVisit.status;
   const verdictLabel = bundle.inspection ? 'Soumis' : 'Attendu';
+  const managed = !!(bundle.managedInspection || bundle.currentAuditPlan || bundle.resultPackageId || bundle.auditPlanHistory?.length);
+  const verdictMetrics = managed ? [] : [{ label: 'Avis d’inspection', value: verdictLabel }];
+
 
   if (phaseStatus === 'closed') {
     return {
@@ -46,7 +50,7 @@ export function siteInspectionWorkflowSummary(
       metrics: [
         { label: 'Paiement', value: paymentLabel },
         { label: 'Visite', value: visitLabel },
-        { label: 'Avis d’inspection', value: verdictLabel },
+        ...verdictMetrics,
       ],
     };
   }
@@ -62,6 +66,7 @@ export function siteInspectionWorkflowSummary(
     return { ...planning[bundle.planningStage as keyof typeof planning], phaseStatus, metrics: [] };
   }
 
+
   if (!bundle.payment?.invoiceFileUrl) {
     return {
       title: 'Facture à envoyer',
@@ -73,23 +78,32 @@ export function siteInspectionWorkflowSummary(
       metrics: [
         { label: 'Paiement', value: paymentLabel },
         { label: 'Visite', value: visitLabel },
-        { label: 'Avis d’inspection', value: verdictLabel },
+        ...verdictMetrics,
       ],
     };
   }
 
   if (bundle.payment.status !== 'validated') {
     return {
-      ...paymentPendingState(bundle.payment, 'Valider la preuve de paiement avant l’avis final de l’inspection.'),
+      ...paymentPendingState(bundle.payment, managed ? 'Valider la preuve de paiement avant la réalisation de l’inspection.' : 'Valider la preuve de paiement avant l’avis final de l’inspection.'),
       phaseStatus,
-      blockReason: 'L’avis d’inspection ne peut pas finaliser la phase tant que le paiement n’est pas validé.',
+      blockReason: managed ? 'La réalisation ne peut pas être enregistrée tant que le paiement n’est pas validé.' : 'L’avis d’inspection ne peut pas finaliser la phase tant que le paiement n’est pas validé.',
       metrics: [
         { label: 'Paiement', value: paymentLabel },
         { label: 'Visite', value: visitLabel },
-        { label: 'Avis d’inspection', value: verdictLabel },
+        ...verdictMetrics,
       ],
     };
   }
+
+  if (phaseStatus !== 'closed' && (bundle.managedInspection || bundle.currentAuditPlan || bundle.resultPackageId || bundle.auditPlanHistory?.length)) return {
+    title: bundle.performedAt ? 'Inspection réalisée' : bundle.capabilities?.canMarkInspectionPerformed ? 'Enregistrer l’inspection réalisée' : 'Inspection programmée',
+    description: bundle.performedAt ? 'La réalisation est enregistrée. La phase reste en cours.' : 'Le plan confirmé, le paiement validé et l’équipe finale permettent l’enregistrement de la réalisation.',
+    state: bundle.capabilities?.canMarkInspectionPerformed ? 'action_required' : 'waiting',
+    owner: OPERATIONAL_OWNERS.dossierTeam,
+    phaseStatus,
+    metrics: [{ label: 'Paiement', value: paymentLabel }, { label: 'Visite', value: visitLabel }],
+  };
 
   if (!bundle.siteVisit) {
     return {
@@ -101,7 +115,7 @@ export function siteInspectionWorkflowSummary(
       metrics: [
         { label: 'Paiement', value: paymentLabel },
         { label: 'Visite', value: visitLabel },
-        { label: 'Avis d’inspection', value: verdictLabel },
+        ...verdictMetrics,
       ],
     };
   }
@@ -116,7 +130,7 @@ export function siteInspectionWorkflowSummary(
       metrics: [
         { label: 'Paiement', value: paymentLabel },
         { label: 'Visite', value: visitLabel },
-        { label: 'Avis d’inspection', value: verdictLabel },
+        ...verdictMetrics,
       ],
     };
   }
@@ -131,7 +145,7 @@ export function siteInspectionWorkflowSummary(
       metrics: [
         { label: 'Paiement', value: paymentLabel },
         { label: 'Visite', value: visitLabel },
-        { label: 'Avis d’inspection', value: verdictLabel },
+        ...verdictMetrics,
       ],
     };
   }
@@ -145,7 +159,7 @@ export function siteInspectionWorkflowSummary(
     metrics: [
       { label: 'Paiement', value: paymentLabel },
       { label: 'Visite', value: visitLabel },
-      { label: 'Avis d’inspection', value: verdictLabel },
+      ...verdictMetrics,
     ],
   };
 }

@@ -46,6 +46,19 @@ describe('INSPECTION-V2C1 transmitted audit plans (HTTP + PostgreSQL)', { skip: 
     await pool.query('INSERT INTO user_roles(user_id,role) VALUES($1,$2)', [id, role]);
     return id;
   }
+  it('offers only active final-team primary references, never R3 or proposed-team membership alone', async () => {
+    const d = await dossier(), inactive = await user('dn_agent'), proposed = await user('dn_agent');
+    await pool.query('UPDATE users SET active=false WHERE id=$1', [inactive]);
+    const team = (await one('SELECT id FROM dossier_teams WHERE request_id=$1', [d.request])).id;
+    await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)', [team, inactive]);
+    await user('r3_agent');
+    const proposal = (await one("INSERT INTO dossier_team_proposals(request_id,proposed_approval_number,proposed_by) VALUES($1,'D1-P',$2) RETURNING id", [d.request, d.actor])).id;
+    await pool.query('INSERT INTO dossier_team_proposal_members(proposal_id,user_id) VALUES($1,$2)', [proposal, proposed]);
+    const response = await fetch(`${base}/api/site-inspection/requests/${d.request}/primary-reference-candidates`, { headers: { Cookie: staffCookie(d.actor, 'dn_agent') } });
+    assert.equal(response.status, 200);
+    const candidates = await response.json() as Array<{ id: number }>;
+    assert.deepEqual(candidates.map(x => x.id).sort((a,b) => a-b), [d.actor, d.inspector].sort((a,b) => a-b));
+  });
   async function dossier(status = 'open', paymentStatus = 'awaiting_invoice') {
     const key = `${tag}${++n}`;
     const org = (await one("INSERT INTO organisations(name,normalized_name,legal_address) VALUES($1,$1,'L') RETURNING id", [key])).id;
@@ -53,9 +66,22 @@ describe('INSPECTION-V2C1 transmitted audit plans (HTTP + PostgreSQL)', { skip: 
     const request = (await one("INSERT INTO requests(reference,applicant_id,organisation_id,request_type,status) VALUES($1,$2,$3,'issuance','in_progress') RETURNING id", [key, applicant, org])).id as number;
     const phase = (await one("INSERT INTO phases(request_id,phase_code,status) VALUES($1,'M6',$2) RETURNING id", [request, status])).id as number;
     await pool.query('INSERT INTO payments(phase_id,status) VALUES($1,$2)', [phase, paymentStatus]);
-    const actor = await user('dn_agent'), inspector = await user('r3_agent');
+    const actor = await user('dn_agent'), inspector = await user('dn_agent');
+    const team = (await one("INSERT INTO dossier_teams(request_id,approval_number,finalized_by,finalized_at) VALUES($1,'TEST-TEAM',$2,now()) RETURNING id", [request, actor])).id;
+    await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2),($1,$3)', [team, actor, inspector]);
     return { actor, inspector, applicant, request, phase };
   }
+  it('rejects a new primary reference outside the active final team even with an R3 role', async () => {
+    const d = await dossier(), outsider = await user('r3_agent');
+    const input = await asset(d.actor);
+    const denied = await upload(d, data(outsider, input));
+    assert.equal(denied.status, 400);
+    assert.equal((await denied.json() as { code: string }).code, 'AUDIT_PLAN_INSPECTOR_INVALID');
+    assert.equal(Number((await one('SELECT count(*) FROM inspection_audit_plans WHERE phase_id=$1', [d.phase])).count), 0);
+    assert.equal((await one('SELECT linked_owner_id FROM upload_assets WHERE id=$1', [input])).linked_owner_id, null);
+    await pool.query('UPDATE users SET active=false WHERE id=$1', [d.inspector]);
+    assert.equal((await upload(d, data(d.inspector, input))).status, 400);
+  });
   async function asset(actor: number, bytes = '%PDF-1.4 audit plan', mime = 'application/pdf') {
     const key = `tests/${tag}/${++n}.pdf`, full = path.join(root, key);
     await fs.mkdir(path.dirname(full), { recursive: true }); await fs.writeFile(full, bytes); files.push(full);

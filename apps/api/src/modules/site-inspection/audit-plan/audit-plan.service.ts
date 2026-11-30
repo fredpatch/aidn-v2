@@ -10,6 +10,7 @@ import { assertDossierOpen, isDossierClosed } from '../../requests/dossier-open.
 import { claimUploadAsset, linkLockedAsset, prepareUploadAttachment, versionValues } from '../../uploads/upload-attachment.js';
 import { validateFileContent } from '../../uploads/file-content-validation.js';
 import { loadCurrentAuditPlan } from './audit-plan.facts.js';
+import { lockAssignedDossierTeamMember } from '../../dossier-teams/dossier-team-membership.js';
 import { verifyAuditPlanDocument as verifiedDocument } from './audit-plan.evidence.js';
 import { loadInspectionInvoiceDecisions } from './audit-plan.invoice.js';
 export { loadCurrentAuditPlan } from './audit-plan.facts.js';
@@ -95,6 +96,7 @@ export async function uploadAuditPlan(input: UploadAuditPlanCommand, actorUserId
     if (!initialPhase || initialPhase.phaseCode !== 'M6') throw new Error('PHASE_NOT_FOUND');
     const [payment] = await tx.select().from(payments).where(eq(payments.phaseId, command.phaseId)).for('update');
     if (!payment) throw new Error('PAYMENT_NOT_FOUND');
+    await tx.select({ id: requests.id }).from(requests).where(eq(requests.id, initialPhase.requestId)).for('share');
     await assertDossierOpen(tx, initialPhase.requestId);
     const [phase] = await tx.select().from(phases).where(eq(phases.id, command.phaseId)).for('update');
     if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
@@ -102,9 +104,8 @@ export async function uploadAuditPlan(input: UploadAuditPlanCommand, actorUserId
     if (next) throw new Error('AUDIT_PLAN_PHASE_PASSED');
     if (frozen(payment)) throw new Error('AUDIT_PLAN_FROZEN_INVOICED');
     await assertUploader(tx, actorUserId);
-    const [inspector] = await tx.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id))
-      .where(and(eq(users.id, command.assignedInspectorId), eq(users.active, true), eq(userRoles.role, 'r3_agent'))).limit(1);
-    if (!inspector) throw new Error('AUDIT_PLAN_INSPECTOR_INVALID');
+    if (!(await lockAssignedDossierTeamMember(tx, phase.requestId, command.assignedInspectorId)))
+      throw new Error('AUDIT_PLAN_INSPECTOR_INVALID');
     const all = await tx.select().from(inspectionAuditPlans).where(eq(inspectionAuditPlans.phaseId, phase.id)).orderBy(inspectionAuditPlans.id).for('update');
     const current = await loadCurrentAuditPlan(tx, phase.id);
     const visits = await tx.select().from(meetings).where(and(eq(meetings.phaseId, phase.id), eq(meetings.meetingType, 'site_visit'))).orderBy(meetings.id).for('update');

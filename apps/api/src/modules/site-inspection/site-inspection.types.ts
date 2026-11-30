@@ -1,4 +1,5 @@
 import type { InspectionActionKey, InspectionBucket, OperationalQueue, OperationalQueueItem } from '@aidn/shared';
+import type { InspectionExecutionDecision } from './execution/execution.service.js';
 import type { AuditPlanReadModel } from './audit-plan/audit-plan.types.js';
 
 export interface PaymentView {
@@ -29,12 +30,18 @@ export interface InspectionView {
   submittedAt: Date;
 }
 
-export interface SiteInspectionBundle {
+export interface InspectionExecutionView {
+  managedInspection?: boolean;
+  executionStage?: InspectionExecutionDecision['executionStage'];
+  performedAt?: Date | null; recordedAt?: Date | null; performedBy?: number | null; resultPackageId?: number | null;
+  executionPlanId?: number | null; executionDocumentVersionId?: number | null; executionBlocker?: string | null;
+}
+export interface SiteInspectionBundle extends InspectionExecutionView {
   currentAuditPlan?: AuditPlanReadModel['currentAuditPlan'];
   auditPlanHistory?: AuditPlanReadModel['auditPlanHistory'];
   planningStage?: AuditPlanReadModel['planningStage'];
   planningBlocker?: string | null;
-  capabilities?: AuditPlanReadModel['capabilities'];
+  capabilities?: AuditPlanReadModel['capabilities'] & { canMarkInspectionPerformed?: boolean; canSubmitLegacyVerdict?: boolean };
   phase: {
     id: number;
     status: string;
@@ -46,7 +53,8 @@ export interface SiteInspectionBundle {
   inspection: InspectionView | null;
 }
 
-export interface InspectionQueueItem extends OperationalQueueItem<InspectionBucket, InspectionActionKey> {
+export interface InspectionQueueItem extends OperationalQueueItem<InspectionBucket, InspectionActionKey>, InspectionExecutionView {
+  capabilities?: { canMarkInspectionPerformed: boolean; canSubmitLegacyVerdict: boolean };
   phaseId: number;
   phaseStatus: string;
   requestType: string;

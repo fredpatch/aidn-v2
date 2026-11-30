@@ -59,6 +59,17 @@ describe('siteInspectionWorkflowSummary (SESSION1-UX-1 §7.6)', () => {
 });
 
 describe('server planning stage drives M6 next action', () => {
+  it('keeps payment ownership while a managed inspection awaits proof', () => {
+    const summary = siteInspectionWorkflowSummary(bundle({ managedInspection: true, planningStage: 'awaiting_payment' }));
+    expect(summary.owner).toEqual(APPLICANT_OWNER);
+    expect(summary.state).toBe('waiting');
+    expect(summary.metrics.some(metric => metric.label.includes('Avis'))).toBe(false);
+  });
+  it('keeps the plan response action for managed inspections before execution readiness', () => {
+    const summary = siteInspectionWorkflowSummary(bundle({ managedInspection: true, planningStage: 'awaiting_applicant_response' }));
+    expect(summary.owner).toEqual(APPLICANT_OWNER);
+    expect(summary.state).toBe('waiting');
+  });
   it.each([
     ['plan_required', 'Plan d’audit à transmettre', DN_OWNER],
     ['awaiting_applicant_response', 'Réponse du postulant attendue', APPLICANT_OWNER],
