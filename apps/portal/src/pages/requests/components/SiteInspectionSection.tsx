@@ -1,5 +1,5 @@
 import { InspectionAuditPlanCard } from './InspectionAuditPlanCard';
-import { MapPinned } from 'lucide-react';
+import { ClipboardCheck, FileSignature, MapPinned } from 'lucide-react';
 import { uploadFile } from '../../../lib/uploads';
 import { formatDate, formatDateTime } from '../../../lib/format';
 import type { SiteInspectionBundle } from '../../../lib/api/requests.types';
@@ -14,6 +14,7 @@ import { PaymentBlock } from '../../../components/request/PaymentBlock';
 import { useApplicantActions } from '../../../hooks/useApplicantActions';
 import { topPhaseAction } from '../../../lib/actions/selectors';
 import { MeetingDetails } from '../../../components/request/MeetingDetails';
+import FileLink from '../../../components/files/FileLink';
 
 export function buildSiteInspectionPresentation(bundle: SiteInspectionBundle) {
   const phaseClosed = bundle.phase?.status === 'closed';
@@ -123,6 +124,55 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
           waitingInvoiceText="En attente de la facture du service Finance."
           onSubmitProof={submitProof}
         />
+      )}
+
+      {bundle.closureMeetingCrToSign && !bundle.resultDossier && (
+        <SectionCard icon={FileSignature} title="CR de réunion de clôture à signer" className="border-anac-blue/30">
+          <p className="mt-3 text-sm text-anac-text">
+            Veuillez signer le document transmis puis le retourner selon le circuit convenu avec l&apos;ANAC.
+          </p>
+          <p className="mt-1 text-xs text-anac-muted">{bundle.closureMeetingCrToSign.originalName}</p>
+          <div className="mt-3">
+            <FileLink address={bundle.closureMeetingCrToSign.fileUrl} download className="btn-secondary rounded px-3 py-2 text-xs">
+              Télécharger le CR à signer
+            </FileLink>
+          </div>
+        </SectionCard>
+      )}
+
+      {bundle.resultDossier && (
+        <SectionCard icon={ClipboardCheck} title="Résultat de l’inspection" className="border-anac-success/30">
+          <p className="mt-3 text-sm text-anac-text">Le dossier de résultat complet est disponible. La phase demeure en cours.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-md border border-anac-border p-3">
+              <p className="text-sm font-semibold text-anac-navy">Rapport de supervision</p>
+              <p className="mt-1 text-xs text-anac-muted">{bundle.resultDossier.supervisionReport.originalName}</p>
+              <FileLink address={bundle.resultDossier.supervisionReport.fileUrl} download className="mt-2 text-sm text-anac-blue underline">Télécharger le rapport</FileLink>
+            </div>
+            <div className="rounded-md border border-anac-border p-3">
+              <p className="text-sm font-semibold text-anac-navy">CR de clôture final signé</p>
+              <p className="mt-1 text-xs text-anac-muted">{bundle.resultDossier.closureMeetingReport.originalName}</p>
+              <FileLink address={bundle.resultDossier.closureMeetingReport.fileUrl} download className="mt-2 text-sm text-anac-blue underline">Télécharger le CR final signé</FileLink>
+            </div>
+          </div>
+          <div className="mt-4">
+            <p className="text-sm font-semibold text-anac-navy">Fiches de non-conformité</p>
+            {bundle.resultDossier.fncs.length === 0 ? (
+              <p className="mt-2 rounded-md bg-anac-success/5 px-3 py-2 text-sm text-anac-text">0 FNC : Aucune non-conformité relevée</p>
+            ) : (
+              <div className="mt-2 space-y-2">
+                {bundle.resultDossier.fncs.map((fnc, index) => (
+                  <article key={fnc.id} className="rounded-md border border-anac-border p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-anac-muted">FNC {index + 1}</p>
+                    {fnc.businessReference && <p className="mt-1 text-sm font-semibold text-anac-navy">{fnc.businessReference}</p>}
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-anac-text">{fnc.description}</p>
+                    <FileLink address={fnc.file.fileUrl} download className="mt-2 text-sm text-anac-blue underline">Télécharger le PDF FNC {index + 1}</FileLink>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </SectionCard>
       )}
 
       <SectionCard icon={MapPinned} title="Visite sur site">

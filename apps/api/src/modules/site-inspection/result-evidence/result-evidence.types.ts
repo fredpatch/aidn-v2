@@ -31,6 +31,9 @@ export interface ResultEvidenceCapabilities {
   canEditFnc: boolean;
   canUploadFncDocument: boolean;
   canReplaceFncDocument: boolean;
+  canUploadClosurePreparedCr: boolean;
+  canReplaceClosurePreparedCr: boolean;
+  canRecordClosureSignedReturn: boolean;
 }
 
 export interface InspectionResultEvidenceView {
@@ -49,6 +52,17 @@ export interface InspectionResultEvidenceView {
   fncIncompleteCount: number;
   incompleteFncIds: number[];
   evidenceStage: ResultEvidenceStage;
+  closureMeetingReport: {
+    prepared: { present: boolean; documentVersionId: number | null; document: ResultEvidenceFileView | null };
+    signed: { present: boolean; documentVersionId: number | null; document: ResultEvidenceFileView | null };
+    final: ResultEvidenceFileView | null;
+  };
+  completeness: {
+    complete: boolean;
+    blockers: string[];
+    incompleteFncIds: number[];
+  };
+  completedAt: Date | null;
   capabilities: ResultEvidenceCapabilities;
 }
 

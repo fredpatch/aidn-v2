@@ -2,11 +2,11 @@
   "project": "AIDN v2 - Application Informatique de la Direction de la Navigabilite",
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
-  "branch": "codex/inspection-v2d-d2",
+  "branch": "codex/inspection-v2d-d3",
   "lastUpdated": "2026-11-30T00:00:00+01:00",
-  "currentSprint": "INSPECTION-V2D-D2",
-  "currentSprintFocus": "Protected supervision and individual-FNC evidence, exact package revision/replay, internal read model and Admin UI; no D3 closure/completion/publication.",
-  "status": "D2 verified: API1244/Admin616/Portal227 =2087 passing tests, real Chrome 5/5, typecheck/build/lint/diff/drift and disposable replay0024 pass. Zero/two/incomplete/repair FNC cases pass; M6 remains open and completed_at null. No demo DB write, D3 behavior, push or merge.",
+  "currentSprint": "INSPECTION-V2D-D3",
+  "currentSprintFocus": "Closure CR transmission and signed return, cross-D2/D3 completion, freeze and integrity-gated applicant publication; M6 stays open.",
+  "status": "D3 verified: API1261/Admin620/Portal230 =2111 passing tests, real Chrome 5/5, typecheck/build/lint/diff/drift and disposable replay0025 pass. Zero/two/incomplete/repair FNC cases pass; M6 remains open, M7 absent. No demo DB write, push or merge.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -14,9 +14,9 @@
     "status": "Sprints 0-6 complete end-to-end. D3c adds the Non lues view, default last-activity sorting, delayed read marking, row flags, and a reading-pane activity date."
   },
   "activeSession": {
-    "task": "INSPECTION-V2D-D1 execution/final team/legacy neutralization.",
-    "startedAt": "2026-11-26",
-    "nextAction": "Review dedicated local D1 commit and QA evidence. Stop after D1; FB21 foundation only and FB22-25 remain outside scope. No migration0023 on demo DB without explicit request. Preserve dossier28/assets and prior untracked artifacts; no push/merge.",
+    "task": "INSPECTION-V2D-D3 closure CR, completion, freeze and applicant publication.",
+    "startedAt": "2026-11-30",
+    "nextAction": "Review the dedicated local D3 commit and QA evidence. Stop after D3; FB22-25 remain outside scope. Do not apply migration0025 to the demonstration DB without an explicit request; no push or merge.",
     "taskRecord": "tasks/current-task.md",
     "previousSession": {
       "acceptedAudit": "FORMAL-V2A, b06fddc, docs/technical/formal-v2a-audit.md; bounded Option C roadmap.",
@@ -39,6 +39,12 @@
     }
   },
   "index": [
+    {
+      "path": "06-workflows/INSPECTION_V2D_D3_CLOSURE_PUBLICATION.md",
+      "type": "workflow",
+      "tags": ["m6", "inspection-v2d-d3", "closure-cr", "completion", "publication"],
+      "summary": "Prepared and signed closure CR, authoritative cross-slice completion, immutable package and integrity-gated owning-applicant result publication; M6 remains open"
+    },
     {
       "path": "06-workflows/INSPECTION_V2D_D2_RESULT_EVIDENCE.md",
       "type": "workflow",

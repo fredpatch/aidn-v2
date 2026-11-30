@@ -66,9 +66,17 @@ export interface InspectionResultEvidenceView {
   fncs: InspectionFncView[]; fncCount: number; fncFullyDocumentedCount: number;
   fncIncompleteCount: number; incompleteFncIds: number[];
   evidenceStage: 'awaiting_result_evidence' | 'result_evidence_in_progress' | 'result_evidence_ready_for_closure_cr';
+  closureMeetingReport: {
+    prepared: { present: boolean; documentVersionId: number | null; document: ResultEvidenceFileView | null };
+    signed: { present: boolean; documentVersionId: number | null; document: ResultEvidenceFileView | null };
+    final: ResultEvidenceFileView | null;
+  };
+  completeness: { complete: boolean; blockers: string[]; incompleteFncIds: number[] };
+  completedAt: string | null;
   capabilities: {
     canUploadSupervisionReport: boolean; canReplaceSupervisionReport: boolean; canCreateFnc: boolean;
     canEditFnc: boolean; canUploadFncDocument: boolean; canReplaceFncDocument: boolean;
+    canUploadClosurePreparedCr: boolean; canReplaceClosurePreparedCr: boolean; canRecordClosureSignedReturn: boolean;
   };
 }
 export interface MarkInspectionPerformedCommand {

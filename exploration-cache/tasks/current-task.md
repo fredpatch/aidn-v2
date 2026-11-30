@@ -1,3 +1,19 @@
+# Current task — INSPECTION-V2D-D3 closure publication
+
+30 November 2026. Baseline `76b9f91f5ca92bafb63068a8a88683618227b291`.
+Branch `codex/inspection-v2d-d3`. Prepared/transmitted closure CR, signed return
+as final CR, authoritative cross-D2/D3 completeness, one-time `completed_at`,
+automatic freeze and integrity-gated applicant publication. Only active final
+dossier-team membership grants mutation. M6 remains open, `closed_at` remains
+null, M7 remains absent and the legacy verdict remains forbidden.
+
+Report `docs/technical/inspection-v2d-d3.md`; browser evidence and cleanup
+`docs/qa/inspection-v2d-d3/`; mapping
+`exploration-cache/06-workflows/INSPECTION_V2D_D3_CLOSURE_PUBLICATION.md`.
+No demonstration DB write, push, merge or amend. Stop after D3.
+
+## Previous task notes (historical)
+
 # Current task — INSPECTION-V2D-D2 result evidence
 
 30 November 2026. Baseline `5a4dbbe285e2a7cff609639d50d1e64fe958b725`.

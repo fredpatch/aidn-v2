@@ -2,6 +2,8 @@ export const UPLOAD_OWNER_TYPES = [
   'inspection_audit_plan',
   'inspection_supervision_report',
   'inspection_fnc',
+  'inspection_closure_meeting_cr',
+  'inspection_closure_meeting_cr_signed',
   'dg_circuit_document',
   'formal_request_document',
   'preliminary_evaluation_form',
@@ -23,6 +25,8 @@ export type UploadOwnerType = (typeof UPLOAD_OWNER_TYPES)[number];
 export const INSPECTION_RESULT_EVIDENCE_OWNER_TYPES = [
   'inspection_supervision_report',
   'inspection_fnc',
+  'inspection_closure_meeting_cr',
+  'inspection_closure_meeting_cr_signed',
 ] as const;
 
 export type InspectionResultEvidenceOwnerType = (typeof INSPECTION_RESULT_EVIDENCE_OWNER_TYPES)[number];

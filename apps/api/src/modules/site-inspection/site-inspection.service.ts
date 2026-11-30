@@ -137,7 +137,9 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
   if (planning) planning.capabilities.canUploadPlan = planning.capabilities.canUploadPlan && viewerRoles.some(role => ['dn_agent','dn_supervisor','SU'].includes(role));
   if (planning) planning.capabilities.canSendInvoice = planning.capabilities.canSendInvoice && viewerRoles.some(role => role === 's5_agent' || role === 'SU');
   const execution = audience !== 'applicant' ? await loadInspectionExecutionDecision(db, phase.id, { userId: viewerId ?? 0 }) : null;
-  const resultEvidence = audience === 'dn' && execution?.resultPackageId
+  // Applicants need the same authoritative facts as input to the explicit
+  // applicant whitelist; the controller immediately strips all internal data.
+  const resultEvidence = (audience === 'applicant' || (audience === 'dn' && execution?.resultPackageId))
     ? toInspectionResultEvidenceView(await loadInspectionResultFacts(db, phase.id, { userId: viewerId ?? 0 }))
     : null;
   return {

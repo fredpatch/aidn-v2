@@ -234,3 +234,29 @@ export async function recordInspectionFncDocument(req: Request, res: Response): 
     handleSiteInspectionError(res, error);
   }
 }
+
+export async function recordClosureMeetingPreparedCr(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await resultEvidenceService.recordClosureMeetingPreparedCr(
+      positiveRouteId(req.params.phaseId),
+      { userId: req.user!.userId },
+      req.body
+    );
+    res.json(result);
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+export async function recordClosureMeetingSignedReturn(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await resultEvidenceService.recordClosureMeetingSignedReturn(
+      positiveRouteId(req.params.phaseId),
+      { userId: req.user!.userId },
+      req.body
+    );
+    res.json(result);
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}

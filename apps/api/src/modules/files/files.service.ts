@@ -11,6 +11,11 @@ import { createDbFileContextStore, resolveAssetContext } from './file-context.js
 import { resolveStoragePath } from './file-delivery.js';
 import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
 import { isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
+import { validateFileContent } from '../uploads/file-content-validation.js';
+import {
+  loadInspectionResultFacts,
+  toInspectionResultEvidenceView,
+} from '../site-inspection/result-evidence/result-evidence.facts.js';
 
 export type StoredAsset = typeof uploadAssets.$inferSelect;
 
@@ -32,7 +37,27 @@ export async function authorizeFile(actor: FileActor, id: number): Promise<Store
     && context.kind === 'dossier' && actor.kind === 'staff'
     ? { ...context, resultEvidenceMember: await isAssignedDossierTeamMember(db, context.requestId, actor.userId) }
     : context;
-  return canAccessFile(actor, authorizedContext) ? asset : null;
+  if (!canAccessFile(actor, authorizedContext)) return null;
+  if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)
+    && authorizedContext.kind === 'dossier'
+    && actor.kind === 'applicant'
+    && authorizedContext.resultEvidenceCompleted === true) {
+    if (!authorizedContext.resultEvidencePhaseId) return null;
+    const packageView = toInspectionResultEvidenceView(
+      await loadInspectionResultFacts(db, authorizedContext.resultEvidencePhaseId, { userId: 0 })
+    );
+    if (!packageView?.completedAt || !packageView.completeness.complete) return null;
+  }
+  if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)) {
+    const file = await locateAssetFile(asset);
+    if (!file || file.sizeBytes !== asset.sizeBytes || asset.mimeType !== 'application/pdf') return null;
+    try {
+      await validateFileContent({ filePath: file.path, originalName: asset.originalName, declaredMime: asset.mimeType });
+    } catch {
+      return null;
+    }
+  }
+  return asset;
 }
 
 /** Native plan grants recheck their signed identity and the current plan policy.

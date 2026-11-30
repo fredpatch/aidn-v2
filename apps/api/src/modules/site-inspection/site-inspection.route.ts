@@ -88,6 +88,8 @@ router.post('/phases/:phaseId/supervision-report', authenticate, inspectionContr
 router.post('/phases/:phaseId/fncs', authenticate, inspectionController.createInspectionFnc);
 router.patch('/fncs/:fncId', authenticate, inspectionController.updateInspectionFnc);
 router.post('/fncs/:fncId/document', authenticate, inspectionController.recordInspectionFncDocument);
+router.post('/phases/:phaseId/closure-meeting-cr/report', authenticate, inspectionController.recordClosureMeetingPreparedCr);
+router.post('/phases/:phaseId/closure-meeting-cr/signed-report', authenticate, inspectionController.recordClosureMeetingSignedReturn);
 
 // R3 verdict - R3 only, auto-closes the phase
 router.post(

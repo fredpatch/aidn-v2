@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   decideResultEvidenceMutation,
   deriveResultEvidenceState,
+  isInspectionResultPackageComplete,
+  parseClosurePreparedInput,
+  parseClosureSignedInput,
   parseCreateFncInput,
   parseFncDocumentInput,
   parseSupervisionInput,
@@ -100,5 +103,53 @@ describe('strict D2 command inputs', () => {
       () => parseUpdateFncInput({ description: 'x', expectedRevision: 0, status: 'accepted' }),
     ];
     for (const parse of invalid) assert.throws(parse, /RESULT_EVIDENCE_INPUT_INVALID/);
+  });
+});
+
+describe('D3 package completeness', () => {
+  it('accepts zero FNC only with held inspection, coherent package, supervision and both valid closure CR versions', () => {
+    assert.equal(isInspectionResultPackageComplete({
+      inspectionHeld: true,
+      packageCoherent: true,
+      supervisionValid: true,
+      closurePreparedValid: true,
+      closureSignedValid: true,
+      fncs: [],
+    }).complete, true);
+  });
+
+  it('identifies every incomplete FNC and every missing result component', () => {
+    assert.deepEqual(isInspectionResultPackageComplete({
+      inspectionHeld: true,
+      packageCoherent: true,
+      supervisionValid: false,
+      closurePreparedValid: true,
+      closureSignedValid: false,
+      fncs: [{ id: 14, documentValid: true }, { id: 15, documentValid: false }],
+    }), {
+      complete: false,
+      blockers: ['supervision_report_missing', 'closure_signed_cr_missing', 'fnc_document_missing:15'],
+      incompleteFncIds: [15],
+    });
+  });
+});
+
+describe('strict D3 closure CR inputs', () => {
+  it('pins prepared replacement and signed return to exact authoritative versions', () => {
+    assert.deepEqual(parseClosurePreparedInput({ uploadAssetId: 8, expectedRevision: 4, expectedDocumentVersionId: null }), {
+      uploadAssetId: 8, expectedRevision: 4, expectedDocumentVersionId: null,
+    });
+    assert.deepEqual(parseClosureSignedInput({ uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22 }), {
+      uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22,
+    });
+  });
+
+  it('rejects client-controlled authorship and completion fields', () => {
+    assert.throws(() => parseClosureSignedInput({
+      uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22, completedAt: new Date().toISOString(),
+    }), /RESULT_EVIDENCE_INPUT_INVALID/);
+    assert.throws(() => parseClosureSignedInput({
+      uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22, applicantId: 3,
+    }), /RESULT_EVIDENCE_INPUT_INVALID/);
   });
 });

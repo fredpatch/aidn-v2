@@ -205,9 +205,12 @@ it('refuses the generic replacement/trash primitive for transmitted inspection p
   await assert.rejects(trashCurrentVersions(undefined as never, 'inspection_audit_plan', 1), /INSPECTION_AUDIT_PLAN_IMMUTABLE/);
 });
 
-it('refuses generic result-evidence mutation primitives for both D2 owners', async () => {
+it('refuses generic result-evidence mutation primitives for every D2/D3 owner', async () => {
   const { assertGenericUploadMutationAllowed, trashCurrentVersions } = await import('./upload-attachment.js');
-  for (const owner of ['inspection_supervision_report', 'inspection_fnc'] as const) {
+  for (const owner of [
+    'inspection_supervision_report', 'inspection_fnc',
+    'inspection_closure_meeting_cr', 'inspection_closure_meeting_cr_signed',
+  ] as const) {
     assert.throws(() => assertGenericUploadMutationAllowed(owner), /INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED/);
     await assert.rejects(trashCurrentVersions(undefined as never, owner, 1), /INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED/);
   }

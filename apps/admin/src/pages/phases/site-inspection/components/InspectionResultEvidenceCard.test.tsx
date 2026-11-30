@@ -3,12 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../../test/render';
 import type { InspectionResultEvidenceView } from '../../../../lib/api/site-inspection.types';
 import { uploadFile } from '../../../../lib/uploads';
-import { createInspectionFnc, recordSupervisionReport } from '../../../../lib/api/site-inspection.api';
+import {
+  createInspectionFnc,
+  recordClosureMeetingPreparedCr,
+  recordClosureMeetingSignedReturn,
+  recordSupervisionReport,
+} from '../../../../lib/api/site-inspection.api';
 import InspectionResultEvidenceCard from './InspectionResultEvidenceCard';
 
 vi.mock('../../../../lib/uploads', () => ({ uploadFile: vi.fn() }));
 vi.mock('../../../../lib/api/site-inspection.api', () => ({
   createInspectionFnc: vi.fn(), recordSupervisionReport: vi.fn(), updateInspectionFnc: vi.fn(), recordInspectionFncDocument: vi.fn(),
+  recordClosureMeetingPreparedCr: vi.fn(), recordClosureMeetingSignedReturn: vi.fn(),
 }));
 
 const base = (overrides: Partial<InspectionResultEvidenceView> = {}): InspectionResultEvidenceView => ({
@@ -16,7 +22,18 @@ const base = (overrides: Partial<InspectionResultEvidenceView> = {}): Inspection
   supervisionReport: { present: true, documentVersionId: 80, document: { documentVersionId: 80, assetId: 90, fileUrl: '/api/files/90', originalName: 'supervision.pdf', mimeType: 'application/pdf', sizeBytes: 120 } },
   fncs: [], fncCount: 0, fncFullyDocumentedCount: 0, fncIncompleteCount: 0, incompleteFncIds: [],
   evidenceStage: 'result_evidence_ready_for_closure_cr',
-  capabilities: { canUploadSupervisionReport: false, canReplaceSupervisionReport: true, canCreateFnc: true, canEditFnc: true, canUploadFncDocument: true, canReplaceFncDocument: true },
+  closureMeetingReport: {
+    prepared: { present: false, documentVersionId: null, document: null },
+    signed: { present: false, documentVersionId: null, document: null },
+    final: null,
+  },
+  completeness: { complete: false, blockers: ['closure_prepared_cr_missing', 'closure_signed_cr_missing'], incompleteFncIds: [] },
+  completedAt: null,
+  capabilities: {
+    canUploadSupervisionReport: false, canReplaceSupervisionReport: true, canCreateFnc: true,
+    canEditFnc: true, canUploadFncDocument: true, canReplaceFncDocument: true,
+    canUploadClosurePreparedCr: true, canReplaceClosurePreparedCr: false, canRecordClosureSignedReturn: false,
+  },
   ...overrides,
 });
 
@@ -34,9 +51,21 @@ describe('InspectionResultEvidenceCard', () => {
     renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({
       fncs: [{ id: 11, clientCreationId: '11111111-1111-4111-8111-111111111111', businessReference: 'FNC-1', description: 'Écart un', hasDocument: false, documentVersionId: null, document: null, createdAt: '2026-11-30T09:00:00Z' }],
       fncCount: 1, fncIncompleteCount: 1, incompleteFncIds: [11], evidenceStage: 'result_evidence_in_progress',
+      completeness: { complete: false, blockers: ['fnc_document_missing:11', 'closure_signed_cr_missing'], incompleteFncIds: [11] },
     })} />);
     expect(screen.getByText('PDF individuel manquant')).toBeInTheDocument();
+    expect(screen.getByText('PDF individuel manquant : FNC FNC-1')).toBeInTheDocument();
     expect(screen.getByLabelText('PDF de la FNC 1')).toBeInTheDocument();
+  });
+
+  it('shows the authoritative missing-evidence blockers', () => {
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({
+      supervisionReport: { present: false, documentVersionId: null, document: null },
+      completeness: { complete: false, blockers: ['supervision_report_missing', 'closure_prepared_cr_missing', 'closure_signed_cr_missing'], incompleteFncIds: [] },
+    })} />);
+    expect(screen.getByText('Rapport de supervision manquant')).toBeInTheDocument();
+    expect(screen.getByText('CR de clôture préparé manquant')).toBeInTheDocument();
+    expect(screen.getByText('CR de clôture signé manquant')).toBeInTheDocument();
   });
 
   it('renders two independent FNC identities and two independent downloads', () => {
@@ -71,5 +100,59 @@ describe('InspectionResultEvidenceCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Créer la FNC' }));
     await waitFor(() => expect(createInspectionFnc).toHaveBeenCalledWith(6, expect.objectContaining({ description: 'Écart sans PDF', expectedRevision: 3 })));
     expect(vi.mocked(createInspectionFnc).mock.calls[0][1]).not.toHaveProperty('uploadAssetId');
+  });
+
+  it('uploads the validated prepared CR and transmits it with exact revision and document pin', async () => {
+    const evidence = base();
+    vi.mocked(uploadFile).mockResolvedValue({ uploadAssetId: 601, originalName: 'prepare.pdf', mimeType: 'application/pdf', sizeBytes: 10 });
+    vi.mocked(recordClosureMeetingPreparedCr).mockResolvedValue({ resultEvidence: { ...evidence, revision: 4 } });
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={evidence} />);
+    expect(screen.getByText('Aucun CR transmis')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('PDF du CR de réunion de clôture validé'), {
+      target: { files: [new File(['pdf'], 'prepare.pdf', { type: 'application/pdf' })] },
+    });
+    await waitFor(() => expect(recordClosureMeetingPreparedCr).toHaveBeenCalledWith(6, {
+      uploadAssetId: 601, expectedRevision: 3, expectedDocumentVersionId: null,
+    }));
+  });
+
+  it('shows transmitted prepared CR, completion warning and records the signed return against it', async () => {
+    const document = { documentVersionId: 201, assetId: 202, fileUrl: '/api/files/202', originalName: 'prepare.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
+    const evidence = base({
+      closureMeetingReport: {
+        prepared: { present: true, documentVersionId: 201, document },
+        signed: { present: false, documentVersionId: null, document: null }, final: null,
+      },
+      completeness: { complete: false, blockers: ['closure_signed_cr_missing'], incompleteFncIds: [] },
+      capabilities: { ...base().capabilities, canUploadClosurePreparedCr: false, canReplaceClosurePreparedCr: true, canRecordClosureSignedReturn: true },
+    });
+    vi.mocked(uploadFile).mockResolvedValue({ uploadAssetId: 603, originalName: 'signe.pdf', mimeType: 'application/pdf', sizeBytes: 10 });
+    vi.mocked(recordClosureMeetingSignedReturn).mockResolvedValue({ resultEvidence: { ...evidence, revision: 4 } });
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={evidence} />);
+    expect(screen.getByText('CR transmis au postulant')).toBeInTheDocument();
+    expect(screen.getByText(/Cette action peut rendre le dossier de résultat complet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('PDF du retour signé du CR de clôture'), {
+      target: { files: [new File(['pdf'], 'signe.pdf', { type: 'application/pdf' })] },
+    });
+    await waitFor(() => expect(recordClosureMeetingSignedReturn).toHaveBeenCalledWith(6, {
+      uploadAssetId: 603, expectedRevision: 3, expectedPreparedDocumentVersionId: 201,
+    }));
+  });
+
+  it('renders the completed frozen package as phase in progress with no mutation or approval controls', () => {
+    const final = { documentVersionId: 301, assetId: 302, fileUrl: '/api/files/302', originalName: 'signe.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
+    const capabilities = Object.fromEntries(Object.keys(base().capabilities).map(key => [key, false])) as InspectionResultEvidenceView['capabilities'];
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({
+      completedAt: '2026-11-30T12:00:00Z', completeness: { complete: true, blockers: [], incompleteFncIds: [] },
+      closureMeetingReport: {
+        prepared: { present: true, documentVersionId: 201, document: { ...final, documentVersionId: 201, assetId: 202, fileUrl: '/api/files/202', originalName: 'prepare.pdf' } },
+        signed: { present: true, documentVersionId: 301, document: final }, final,
+      }, capabilities,
+    })} />);
+    expect(screen.getByText('Dossier de résultat complet : phase en cours')).toBeInTheDocument();
+    expect(screen.getByText('CR signé retourné et final')).toBeInTheDocument();
+    expect(screen.queryByText(/Valider le dossier|Publier le dossier|Approuver/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('PDF du retour signé du CR de clôture')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ajouter une FNC' })).not.toBeInTheDocument();
   });
 });

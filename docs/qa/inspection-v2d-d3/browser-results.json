@@ -1,0 +1,151 @@
+{
+  "startedAt": "2026-11-30T11:11:58.616Z",
+  "database": "inspection_d3_browser_1796037097755",
+  "viewport": {
+    "width": 1440,
+    "height": 1200
+  },
+  "checks": [
+    {
+      "name": "Scenario A - zero FNC completes, freezes and publishes while M6 stays open",
+      "status": "PASS",
+      "detail": {
+        "state": {
+          "revision": 3,
+          "completed_at": "2026-11-30T10:12:26.962Z"
+        },
+        "phase": {
+          "status": "open",
+          "closed_at": null
+        },
+        "fncCount": 0
+      }
+    },
+    {
+      "name": "Scenario B - two independent FNC PDFs are published separately",
+      "status": "PASS",
+      "detail": [
+        {
+          "id": 1,
+          "document_version_id": 13,
+          "owner_id": 1,
+          "asset_id": 9,
+          "linked_owner_id": 1,
+          "storage_key": "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/1/a5d8e08f-6860-440b-bdf4-0a69cc804769.pdf"
+        },
+        {
+          "id": 2,
+          "document_version_id": 14,
+          "owner_id": 2,
+          "asset_id": 10,
+          "linked_owner_id": 2,
+          "storage_key": "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/2/6c244b41-661b-4b2a-b6b1-02790849f144.pdf"
+        }
+      ]
+    },
+    {
+      "name": "Scenario C - incomplete FNC blocks publication until its own PDF arrives",
+      "status": "PASS",
+      "detail": {
+        "revision": 5,
+        "completed_at": "2026-11-30T10:12:36.965Z"
+      }
+    },
+    {
+      "name": "Scenario D - stale prepared replacement loses to signed finalization without retargeting",
+      "status": "PASS",
+      "detail": {
+        "revision": 2,
+        "closure_prepared_document_version_id": 21,
+        "closure_signed_document_version_id": 22
+      }
+    },
+    {
+      "name": "Scenario E - completion freeze and audience boundaries remain enforced",
+      "status": "PASS",
+      "detail": {
+        "teamMutation": {
+          "status": 409,
+          "data": {
+            "message": "Le paquet de résultats est déjà finalisé.",
+            "code": "RESULT_EVIDENCE_PACKAGE_COMPLETED"
+          }
+        },
+        "r3Verdict": {
+          "status": 409,
+          "data": {
+            "message": "Le verdict historique est indisponible pour cette inspection gérée par un plan.",
+            "code": "INSPECTION_LEGACY_VERDICT_NOT_ALLOWED"
+          }
+        },
+        "m7": {
+          "status": 409,
+          "data": {
+            "message": "La démonstration/inspection doit être clôturée avant d'ouvrir la délivrance.",
+            "code": "M6_NOT_CLOSED"
+          }
+        },
+        "generic": {
+          "upload": 201,
+          "link": 409
+        },
+        "phase": {
+          "status": "open",
+          "closed_at": null
+        }
+      }
+    }
+  ],
+  "dossiers": {
+    "A": {
+      "reference": "D3-A-TEST-ONLY",
+      "organisation": 2,
+      "applicant": 2,
+      "applicantEmail": "d3_owner_a@example.test",
+      "request": 1,
+      "phase": 4,
+      "team": 1,
+      "visit": 1,
+      "plan": 1,
+      "resultPackage": 1
+    },
+    "B": {
+      "reference": "D3-B-TEST-ONLY",
+      "organisation": 3,
+      "applicant": 3,
+      "applicantEmail": "d3_owner_b@example.test",
+      "request": 2,
+      "phase": 8,
+      "team": 2,
+      "visit": 2,
+      "plan": 2,
+      "resultPackage": 2
+    },
+    "C": {
+      "reference": "D3-C-TEST-ONLY",
+      "organisation": 4,
+      "applicant": 4,
+      "applicantEmail": "d3_owner_c@example.test",
+      "request": 3,
+      "phase": 12,
+      "team": 3,
+      "visit": 3,
+      "plan": 3,
+      "resultPackage": 3
+    },
+    "D": {
+      "reference": "D3-D-TEST-ONLY",
+      "organisation": 5,
+      "applicant": 5,
+      "applicantEmail": "d3_owner_d@example.test",
+      "request": 4,
+      "phase": 16,
+      "team": 4,
+      "visit": 4,
+      "plan": 4,
+      "resultPackage": 4
+    }
+  },
+  "chrome": "Chrome/151.0.7922.47",
+  "finishedAt": "2026-11-30T11:12:44.893Z"
+}

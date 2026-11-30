@@ -94,6 +94,10 @@ describe('inspection result evidence errors', () => {
       RESULT_EVIDENCE_DOCUMENT_STALE: 409,
       RESULT_EVIDENCE_CREATION_REPLAY_CONFLICT: 409,
       RESULT_EVIDENCE_DOCUMENT_INVALID: 409,
+      RESULT_EVIDENCE_CLOSURE_CR_FROZEN: 409,
+      RESULT_EVIDENCE_CLOSURE_CR_FINAL: 409,
+      RESULT_EVIDENCE_CLOSURE_PREPARED_REQUIRED: 409,
+      RESULT_EVIDENCE_CLOSURE_CR_DISTINCT_REQUIRED: 409,
     };
     for (const [code, status] of Object.entries(expected)) {
       const response = capture(handleSiteInspectionError, code);

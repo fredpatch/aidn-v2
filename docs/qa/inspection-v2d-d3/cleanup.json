@@ -1,0 +1,58 @@
+{
+  "database": "inspection_d3_browser_1796037097755",
+  "ports": [
+    4253,
+    5283,
+    5284
+  ],
+  "processes": [
+    {
+      "pid": 28216,
+      "killed": false,
+      "exitCode": 0
+    },
+    {
+      "pid": 11756,
+      "killed": true,
+      "exitCode": null
+    },
+    {
+      "pid": 19668,
+      "killed": true,
+      "exitCode": null
+    },
+    {
+      "pid": 540,
+      "killed": true,
+      "exitCode": null
+    }
+  ],
+  "uploadKeysRemoved": [
+    "reference/document-templates/preliminary_evaluation_declaration/de105c8e-cde7-4263-a1ab-a1881a4944ab.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_010/5665257d-561b-4569-b4ae-daaef8970563.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_011/f5ec48ad-d253-415f-8e33-03ecb36433b4.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_012/9ed8c2fa-08d9-41f3-bb23-8df701a9946c.docx",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/supervision-reports/617017f7-8f5a-4736-accc-55b4f3af37dd.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/supervision-reports/d308b422-0aa1-4d8b-880c-e0d3aa248daf.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/bdbba2e8-7f19-47e0-9183-a2536591e2fb.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/3eaea18d-0e6d-46c2-b59a-84c6bb7bbc4b.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/10875c63-9a55-41b6-9564-697d6af23748.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/1/a5d8e08f-6860-440b-bdf4-0a69cc804769.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/supervision-reports/2cd3ec2f-229a-4276-a392-d0647325b778.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/2/6c244b41-661b-4b2a-b6b1-02790849f144.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/9fc5b7c4-50a5-4ca8-9143-50b5781b6a8c.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/4fe0635b-570b-4245-8543-55f6f9f88e88.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/81f4566a-2ace-4568-843a-129174b09493.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/fncs/3/7f1ed7c4-4b8d-41b9-890e-f6bd92edba82.pdf",
+    "dossiers/D3-D-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/98fce612-67fc-44f2-8ee7-c5e72c4ac7fe.pdf",
+    "dossiers/D3-D-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/ae0dacdd-5086-4e48-bc0a-d02b54965f2b.pdf",
+    "staging/2026/11/30/18a14cd2-5dd1-4d15-8ec1-69aafd193b34.pdf",
+    "staging/2026/11/30/33e7aa0e-12e7-49bc-9e42-caf94a4b147e.pdf"
+  ],
+  "at": "2026-11-30T11:13:01.569Z",
+  "databaseDropped": true,
+  "privateConfigurationRemoved": true,
+  "verificationAt": "2026-11-30T11:13:02.195Z",
+  "ownDatabaseAbsenceVerified": true,
+  "ownedPortsStoppedVerified": true
+}

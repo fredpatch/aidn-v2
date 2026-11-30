@@ -57,6 +57,8 @@ export const RELOCATABLE_OWNER_TYPES_LIST: readonly UploadOwnerType[] = [
   'inspection_audit_plan',
   'inspection_supervision_report',
   'inspection_fnc',
+  'inspection_closure_meeting_cr',
+  'inspection_closure_meeting_cr_signed',
   'legal_decision',
   'orientation_report_final',
   'dossier_team_proposal',
@@ -207,6 +209,17 @@ export async function resolveStorageContext(
     case 'inspection_fnc': {
       const row = await deps.inspectionFnc(ownerId);
       return row ? { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M6, categorySlug: `fncs/${row.fncId}` } : null;
+    }
+    case 'inspection_closure_meeting_cr':
+    case 'inspection_closure_meeting_cr_signed': {
+      const row = await deps.inspectionResultPackage(ownerId);
+      return row ? {
+        requestReference: row.reference,
+        phaseFolder: PHASE_FOLDERS.M6,
+        categorySlug: ownerType === 'inspection_closure_meeting_cr'
+          ? 'closure-meeting-cr/prepared'
+          : 'closure-meeting-cr/signed',
+      } : null;
     }
     case 'dossier_team_proposal': {const row=await deps.dossierTeamProposal(ownerId);return row?{requestReference:row.reference,phaseFolder:PHASE_FOLDERS.M3,categorySlug:'team-proposals'}:null;}
     case 'orientation_report_final': {

@@ -112,6 +112,8 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'site-inspection POST /phases/:phaseId/fncs': 'D2 shared result-evidence policy checks closed dossier under lock',
   'site-inspection PATCH /fncs/:fncId': 'D2 shared result-evidence policy checks closed dossier under lock',
   'site-inspection POST /fncs/:fncId/document': 'D2 shared result-evidence policy checks closed dossier under lock',
+  'site-inspection POST /phases/:phaseId/closure-meeting-cr/report': 'D3 shared result-evidence policy checks closed dossier under lock',
+  'site-inspection POST /phases/:phaseId/closure-meeting-cr/signed-report': 'D3 shared result-evidence policy checks closed dossier under lock',
 };
 
 function writeRoutes(): string[] {

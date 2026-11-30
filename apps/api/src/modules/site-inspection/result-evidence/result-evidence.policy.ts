@@ -35,6 +35,35 @@ export function deriveResultEvidenceState(hasSupervisionReport: boolean, fncDocu
   return 'awaiting_result_evidence';
 }
 
+export interface InspectionResultCompletenessFacts {
+  inspectionHeld: boolean;
+  packageCoherent: boolean;
+  supervisionValid: boolean;
+  closurePreparedValid: boolean;
+  closureSignedValid: boolean;
+  fncs: Array<{ id: number; documentValid: boolean }>;
+}
+
+export interface InspectionResultCompletenessDecision {
+  complete: boolean;
+  blockers: string[];
+  incompleteFncIds: number[];
+}
+
+export function isInspectionResultPackageComplete(
+  facts: InspectionResultCompletenessFacts
+): InspectionResultCompletenessDecision {
+  const blockers: string[] = [];
+  if (!facts.inspectionHeld) blockers.push('inspection_not_held');
+  if (!facts.packageCoherent) blockers.push('result_package_incoherent');
+  if (!facts.supervisionValid) blockers.push('supervision_report_missing');
+  if (!facts.closurePreparedValid) blockers.push('closure_prepared_cr_missing');
+  if (!facts.closureSignedValid) blockers.push('closure_signed_cr_missing');
+  const incompleteFncIds = facts.fncs.filter(fnc => !fnc.documentValid).map(fnc => fnc.id);
+  blockers.push(...incompleteFncIds.map(id => `fnc_document_missing:${id}`));
+  return { complete: blockers.length === 0, blockers, incompleteFncIds };
+}
+
 const positiveId = z.number().int().positive().safe();
 const revision = z.number().int().min(0).safe();
 const expectedDocumentVersionId = positiveId.nullable();
@@ -64,6 +93,13 @@ const updateFncSchema = z.object({
 
 const fncDocumentSchema = supervisionSchema;
 
+const closurePreparedSchema = supervisionSchema;
+const closureSignedSchema = z.object({
+  uploadAssetId: positiveId,
+  expectedRevision: revision,
+  expectedPreparedDocumentVersionId: positiveId,
+}).strict();
+
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw new Error('RESULT_EVIDENCE_INPUT_INVALID');
@@ -74,8 +110,12 @@ export type SupervisionInput = z.infer<typeof supervisionSchema>;
 export type CreateFncInput = z.infer<typeof createFncSchema>;
 export type UpdateFncInput = z.infer<typeof updateFncSchema>;
 export type FncDocumentInput = z.infer<typeof fncDocumentSchema>;
+export type ClosurePreparedInput = z.infer<typeof closurePreparedSchema>;
+export type ClosureSignedInput = z.infer<typeof closureSignedSchema>;
 
 export const parseSupervisionInput = (input: unknown): SupervisionInput => parse(supervisionSchema, input);
 export const parseCreateFncInput = (input: unknown): CreateFncInput => parse(createFncSchema, input);
 export const parseUpdateFncInput = (input: unknown): UpdateFncInput => parse(updateFncSchema, input);
 export const parseFncDocumentInput = (input: unknown): FncDocumentInput => parse(fncDocumentSchema, input);
+export const parseClosurePreparedInput = (input: unknown): ClosurePreparedInput => parse(closurePreparedSchema, input);
+export const parseClosureSignedInput = (input: unknown): ClosureSignedInput => parse(closureSignedSchema, input);

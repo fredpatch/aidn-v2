@@ -28,6 +28,14 @@ export type FileContext =
       currentResultEvidence?: boolean;
       /** Live final-team membership for the requesting staff user. */
       resultEvidenceMember?: boolean;
+      /** The package has its immutable completion receipt. */
+      resultEvidenceCompleted?: boolean;
+      /** Exact M6 phase used for package-wide delivery integrity checks. */
+      resultEvidencePhaseId?: number;
+      /** Exact current prepared closure CR offered for external signature. */
+      preparedClosureForSignature?: boolean;
+      /** Exact current signed-return CR, authoritative after completion. */
+      finalClosureCr?: boolean;
     }
   | { kind: 'template'; active: boolean; isCurrent: boolean }
   | { kind: 'report' }
@@ -85,8 +93,21 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
           ? context.applicantId === actor.applicantId && context.currentAuditPlan === true
           : hasRole(actor, DN);
       }
-      if (context.ownerType === 'inspection_supervision_report' || context.ownerType === 'inspection_fnc') {
-        if (context.currentResultEvidence !== true || actor.kind === 'applicant') return false;
+      if ([
+        'inspection_supervision_report', 'inspection_fnc',
+        'inspection_closure_meeting_cr', 'inspection_closure_meeting_cr_signed',
+      ].includes(context.ownerType)) {
+        if (context.currentResultEvidence !== true) return false;
+        if (actor.kind === 'applicant') {
+          if (context.applicantId !== actor.applicantId) return false;
+          if (context.ownerType === 'inspection_closure_meeting_cr') {
+            return context.preparedClosureForSignature === true && context.resultEvidenceCompleted !== true;
+          }
+          if (context.ownerType === 'inspection_closure_meeting_cr_signed') {
+            return context.finalClosureCr === true && context.resultEvidenceCompleted === true;
+          }
+          return context.resultEvidenceCompleted === true;
+        }
         return context.resultEvidenceMember === true || hasRole(actor, DN);
       }
       if (actor.kind === 'applicant') {

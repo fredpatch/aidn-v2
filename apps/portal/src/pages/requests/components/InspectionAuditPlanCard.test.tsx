@@ -11,7 +11,7 @@ import { SiteInspectionSection, buildSiteInspectionPresentation } from './SiteIn
 vi.mock('../../../lib/axios', () => ({ api: { post: vi.fn(), get: vi.fn() }, apiErrorMessage: () => 'Impossible de répondre au plan d’audit.' }));
 vi.mock('../../../lib/notify', () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
 const plan: ApplicantAuditPlan = { planId: 801, documentVersionId: 9002, versionNumber: 1, documentAddress: '/api/files/995', plannedStartAt: '2026-12-01T09:00:00Z', plannedEndAt: null, location: 'Hangar A', scope: 'Maintenance', uploadedAt: '2026-11-25T12:00:00Z', applicantStatus: 'pending_response' as const, applicantComment: null as string | null, respondedAt: null as string | null };
-const initial: SiteInspectionBundle = { phase: { id: 6, status: 'open' }, payment: null, siteVisit: null, currentAuditPlan: plan, planningStage: 'awaiting_applicant_response', capabilities: { canConfirmPlan: true, canRequestRevision: true } };
+const initial: SiteInspectionBundle = { phase: { id: 6, status: 'open' }, payment: null, siteVisit: null, currentAuditPlan: plan, planningStage: 'awaiting_applicant_response', capabilities: { canConfirmPlan: true, canRequestRevision: true }, closureMeetingCrToSign: null, resultDossier: null };
 function show(bundle = initial) {
   return renderWithProviders(<SiteInspectionSection requestId={41} />, { seed: [[queryKeys.requests.phase(41, 'M6'), bundle]] });
 }

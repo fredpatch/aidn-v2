@@ -33,7 +33,7 @@ const full = (): SiteInspectionBundle => ({
 });
 
 describe('toApplicantSiteInspectionBundle', () => {
-  it('explicitly excludes every D2 result-evidence fact', () => {
+  it('before completion exposes only the current prepared closure CR for signature', () => {
     const source = full();
     source.resultEvidence = {
       packageId: 77, revision: 4, performedAt: AT, recordedAt: AT,
@@ -41,9 +41,62 @@ describe('toApplicantSiteInspectionBundle', () => {
       fncs: [{ id: 12, clientCreationId: '88888888-8888-4888-8888-888888888888', businessReference: 'FNC-SECRET', description: 'internal finding', hasDocument: false, documentVersionId: null, document: null, createdAt: AT }],
       fncCount: 1, fncFullyDocumentedCount: 0, fncIncompleteCount: 1, incompleteFncIds: [12],
       evidenceStage: 'result_evidence_in_progress',
-      capabilities: { canUploadSupervisionReport: false, canReplaceSupervisionReport: true, canCreateFnc: true, canEditFnc: true, canUploadFncDocument: true, canReplaceFncDocument: true },
+      closureMeetingReport: {
+        prepared: { present: true, documentVersionId: 101, document: { documentVersionId: 101, assetId: 102, fileUrl: 'prepared-current', originalName: 'cr-prepare.pdf', mimeType: 'application/pdf', sizeBytes: 200 } },
+        signed: { present: false, documentVersionId: null, document: null },
+        final: null,
+      },
+      completeness: { complete: false, blockers: ['closure_signed_cr_missing'], incompleteFncIds: [12] },
+      completedAt: null,
+      capabilities: {
+        canUploadSupervisionReport: false, canReplaceSupervisionReport: true, canCreateFnc: true,
+        canEditFnc: true, canUploadFncDocument: true, canReplaceFncDocument: true,
+        canUploadClosurePreparedCr: true, canReplaceClosurePreparedCr: false, canRecordClosureSignedReturn: false,
+      },
     };
-    assert.doesNotMatch(JSON.stringify(toApplicantSiteInspectionBundle(source)), /resultEvidence|FNC-SECRET|secret-pdf|internal finding/);
+    const out = toApplicantSiteInspectionBundle(source);
+    assert.deepEqual(out.closureMeetingCrToSign, {
+      fileUrl: 'prepared-current', originalName: 'cr-prepare.pdf', mimeType: 'application/pdf', sizeBytes: 200,
+    });
+    assert.equal(out.resultDossier, null);
+    assert.doesNotMatch(JSON.stringify(out), /resultEvidence|FNC-SECRET|secret-pdf|internal finding|packageId|revision|documentVersionId|assetId/);
+  });
+
+  it('after completion publishes the integrity-valid result dossier without internal metadata', () => {
+    const source = full();
+    const document = (documentVersionId: number, assetId: number, fileUrl: string, originalName: string) => ({
+      documentVersionId, assetId, fileUrl, originalName, mimeType: 'application/pdf' as const, sizeBytes: 200,
+    });
+    source.resultEvidence = {
+      packageId: 77, revision: 9, performedAt: AT, recordedAt: AT,
+      supervisionReport: { present: true, documentVersionId: 88, document: document(88, 89, 'supervision-final', 'supervision.pdf') },
+      fncs: [
+        { id: 12, clientCreationId: '88888888-8888-4888-8888-888888888888', businessReference: 'FNC-12', description: 'Écart douze', hasDocument: true, documentVersionId: 90, document: document(90, 91, 'fnc-12', 'fnc-12.pdf'), createdAt: AT },
+        { id: 13, clientCreationId: '99999999-9999-4999-8999-999999999999', businessReference: null, description: 'Écart treize', hasDocument: true, documentVersionId: 92, document: document(92, 93, 'fnc-13', 'fnc-13.pdf'), createdAt: AT },
+      ],
+      fncCount: 2, fncFullyDocumentedCount: 2, fncIncompleteCount: 0, incompleteFncIds: [],
+      evidenceStage: 'result_evidence_ready_for_closure_cr',
+      closureMeetingReport: {
+        prepared: { present: true, documentVersionId: 94, document: document(94, 95, 'prepared-old', 'prepare.pdf') },
+        signed: { present: true, documentVersionId: 96, document: document(96, 97, 'signed-final', 'signe.pdf') },
+        final: document(96, 97, 'signed-final', 'signe.pdf'),
+      },
+      completeness: { complete: true, blockers: [], incompleteFncIds: [] },
+      completedAt: AT,
+      capabilities: {
+        canUploadSupervisionReport: false, canReplaceSupervisionReport: false, canCreateFnc: false,
+        canEditFnc: false, canUploadFncDocument: false, canReplaceFncDocument: false,
+        canUploadClosurePreparedCr: false, canReplaceClosurePreparedCr: false, canRecordClosureSignedReturn: false,
+      },
+    };
+    const out = toApplicantSiteInspectionBundle(source);
+    assert.equal(out.closureMeetingCrToSign, null);
+    assert.equal(out.resultDossier?.completedAt, AT);
+    assert.equal(out.resultDossier?.supervisionReport.fileUrl, 'supervision-final');
+    assert.deepEqual(out.resultDossier?.fncs.map(fnc => [fnc.id, fnc.file.fileUrl]), [[12, 'fnc-12'], [13, 'fnc-13']]);
+    assert.equal(out.resultDossier?.closureMeetingReport.fileUrl, 'signed-final');
+    const json = JSON.stringify(out);
+    assert.doesNotMatch(json, /prepared-old|packageId|revision|clientCreationId|documentVersionId|assetId|createdAt|createdBy|teamId|storageKey|blockers/);
   });
 
   it('never carries the avis R3, even when one exists', () => {
@@ -85,7 +138,10 @@ describe('toApplicantSiteInspectionBundle', () => {
         siteVisit: null,
         inspection: null,
       }),
-      { phase: null, payment: null, siteVisit: null, inspection: null }
+      {
+        phase: null, payment: null, siteVisit: null, inspection: null,
+        closureMeetingCrToSign: null, resultDossier: null,
+      }
     );
   });
 

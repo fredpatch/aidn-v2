@@ -729,6 +729,10 @@ export const handleSiteInspectionError = createErrorHandler(
     RESULT_EVIDENCE_DOCUMENT_STALE: { status: 409, message: 'Le document a changé. Actualisez le dossier avant de réessayer.' },
     RESULT_EVIDENCE_CREATION_REPLAY_CONFLICT: { status: 409, message: 'Cette clé de création FNC est déjà utilisée avec un contenu différent.' },
     RESULT_EVIDENCE_DOCUMENT_INVALID: { status: 409, message: 'Le PDF de preuve ne peut pas être retenu comme preuve valide.' },
+    RESULT_EVIDENCE_CLOSURE_CR_FROZEN: { status: 409, message: 'Le CR transmis est figé depuis l’enregistrement du retour signé.' },
+    RESULT_EVIDENCE_CLOSURE_CR_FINAL: { status: 409, message: 'Le retour signé du CR de clôture est déjà final.' },
+    RESULT_EVIDENCE_CLOSURE_PREPARED_REQUIRED: { status: 409, message: 'Le CR préparé transmis au postulant est requis.' },
+    RESULT_EVIDENCE_CLOSURE_CR_DISTINCT_REQUIRED: { status: 409, message: 'Le retour signé doit être un PDF distinct du CR transmis.' },
     REQUEST_NOT_FOUND: { status: 404, message: 'Demande introuvable.' },
     M5_NOT_CLOSED: {
       status: 409,

@@ -56,6 +56,10 @@ export async function link(req: Request, res: Response): Promise<void> {
       res.status(409).json({ message: 'Ce fichier upload est déjà lié.', code });
       return;
     }
+    if (code === 'INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED') {
+      res.status(409).json({ message: 'Cette preuve est gérée exclusivement par le workflow d’inspection.', code });
+      return;
+    }
 
     console.error('[uploads/link]', error);
     res.status(500).json({ message: 'Erreur interne.' });

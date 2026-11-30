@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { Request, Response } from 'express';
 import {
   createInspectionFnc,
+  recordClosureMeetingPreparedCr,
+  recordClosureMeetingSignedReturn,
   recordInspectionFncDocument,
   recordSupervisionReport,
   updateInspectionFnc,
@@ -29,6 +31,8 @@ describe('D2 result-evidence HTTP boundary', () => {
       [createInspectionFnc, { phaseId: 'NaN' }],
       [updateInspectionFnc, { fncId: '-4' }],
       [recordInspectionFncDocument, { fncId: '2.5' }],
+      [recordClosureMeetingPreparedCr, { phaseId: '0' }],
+      [recordClosureMeetingSignedReturn, { phaseId: '-1' }],
     ] as const) {
       const target = response();
       await handler(request(params, {}), target.res);
@@ -42,6 +46,8 @@ describe('D2 result-evidence HTTP boundary', () => {
       [createInspectionFnc, { phaseId: '1' }, { clientCreationId: '11111111-1111-4111-8111-111111111111', description: 'x', expectedRevision: 0, actorUserId: 2 }],
       [updateInspectionFnc, { fncId: '1' }, { description: 'x', expectedRevision: 0, completedAt: new Date().toISOString() }],
       [recordInspectionFncDocument, { fncId: '1' }, { uploadAssetId: 1, expectedRevision: 0, expectedDocumentVersionId: null, status: 'published' }],
+      [recordClosureMeetingPreparedCr, { phaseId: '1' }, { uploadAssetId: 1, expectedRevision: 0, expectedDocumentVersionId: null, publishedAt: new Date().toISOString() }],
+      [recordClosureMeetingSignedReturn, { phaseId: '1' }, { uploadAssetId: 2, expectedRevision: 1, expectedPreparedDocumentVersionId: 3, signedBy: 4 }],
     ] as const;
     for (const [handler, params, body] of cases) {
       const target = response();

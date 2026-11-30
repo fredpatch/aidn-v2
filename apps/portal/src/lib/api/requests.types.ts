@@ -120,6 +120,27 @@ export interface SiteInspectionBundle {
     location: string | null;
     status: string;
   } | null;
+  closureMeetingCrToSign: ApplicantInspectionResultFile | null;
+  resultDossier: ApplicantInspectionResultDossier | null;
+}
+
+export interface ApplicantInspectionResultFile {
+  fileUrl: string;
+  originalName: string;
+  mimeType: 'application/pdf';
+  sizeBytes: number;
+}
+
+export interface ApplicantInspectionResultDossier {
+  completedAt: string;
+  supervisionReport: ApplicantInspectionResultFile;
+  fncs: Array<{
+    id: number;
+    businessReference: string | null;
+    description: string;
+    file: ApplicantInspectionResultFile;
+  }>;
+  closureMeetingReport: ApplicantInspectionResultFile;
 }
 
 export interface CertificatesBundle {

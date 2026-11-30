@@ -5,11 +5,14 @@ import path from 'node:path';
 import pg from 'pg';
 import {
   createInspectionFnc,
+  recordClosureMeetingPreparedCr,
+  recordClosureMeetingSignedReturn,
   recordInspectionFncDocument,
   recordSupervisionReport,
   updateInspectionFnc,
 } from './result-evidence.service.js';
 import * as siteInspectionService from '../site-inspection.service.js';
+import { toApplicantSiteInspectionBundle } from '../applicant-view.js';
 
 describe('D2 atomic result-evidence commands', { skip: !process.env.DATABASE_URL }, () => {
   let pool: pg.Pool;
@@ -296,5 +299,289 @@ describe('D2 atomic result-evidence commands', { skip: !process.env.DATABASE_URL
     const asset = await upload(data.actor, 'completed');
     await assert.rejects(recordSupervisionReport(data.phase, { userId: data.actor }, { uploadAssetId: asset, expectedRevision: 0, expectedDocumentVersionId: null }), /RESULT_EVIDENCE_PACKAGE_COMPLETED/);
     assert.equal((await one('SELECT revision FROM inspection_result_packages WHERE id=$1', [data.resultPackage])).revision, 0);
+  });
+
+  it('completes and freezes a zero-FNC package when the signed closure CR is the last evidence', async () => {
+    const data = await fixture();
+    const supervisionAsset = await upload(data.actor, 'd3-zero-supervision');
+    const preparedAsset = await upload(data.secondMember, 'd3-zero-prepared');
+    const signedAsset = await upload(data.secondMember, 'd3-zero-signed');
+
+    const supervision = await recordSupervisionReport(data.phase, { userId: data.actor }, {
+      uploadAssetId: supervisionAsset, expectedRevision: 0, expectedDocumentVersionId: null,
+    });
+    const prepared = await recordClosureMeetingPreparedCr(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: preparedAsset, expectedRevision: 1, expectedDocumentVersionId: null,
+    });
+    assert.equal(prepared.resultEvidence.revision, 2);
+    assert.equal(prepared.resultEvidence.completedAt, null);
+    assert.equal(prepared.resultEvidence.closureMeetingReport.prepared.present, true);
+
+    const signed = await recordClosureMeetingSignedReturn(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: signedAsset,
+      expectedRevision: 2,
+      expectedPreparedDocumentVersionId: prepared.resultEvidence.closureMeetingReport.prepared.documentVersionId,
+    });
+    assert.equal(signed.resultEvidence.revision, 3);
+    assert.ok(signed.resultEvidence.completedAt);
+    assert.equal(signed.resultEvidence.completeness.complete, true);
+    assert.equal(signed.resultEvidence.fncCount, 0);
+    assert.equal(signed.resultEvidence.closureMeetingReport.final?.assetId, signedAsset);
+
+    const retry = await recordClosureMeetingSignedReturn(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: signedAsset,
+      expectedRevision: 2,
+      expectedPreparedDocumentVersionId: prepared.resultEvidence.closureMeetingReport.prepared.documentVersionId,
+    });
+    assert.equal(retry.resultEvidence.revision, 3);
+    assert.equal(retry.resultEvidence.completedAt?.getTime(), signed.resultEvidence.completedAt?.getTime());
+    assert.equal(Number((await one("SELECT count(*) FROM audit_logs WHERE request_id=$1 AND action='INSPECTION_RESULT_PACKAGE_COMPLETED'", [data.request])).count), 1);
+    assert.deepEqual(await one('SELECT status,closed_at FROM phases WHERE id=$1', [data.phase]), { status: 'open', closed_at: null });
+    assert.equal(Number((await one("SELECT count(*) FROM phases WHERE request_id=$1 AND phase_code='M7'", [data.request])).count), 0);
+
+    const applicantBundle = toApplicantSiteInspectionBundle(
+      await siteInspectionService.getBundleForRequest(data.request, 'applicant')
+    );
+    assert.equal(applicantBundle.closureMeetingCrToSign, null);
+    assert.ok(applicantBundle.resultDossier);
+    assert.equal(applicantBundle.resultDossier?.fncs.length, 0);
+    assert.equal(applicantBundle.resultDossier?.closureMeetingReport.fileUrl, signed.resultEvidence.closureMeetingReport.final?.fileUrl);
+
+    await assert.rejects(createInspectionFnc(data.phase, { userId: data.actor }, {
+      clientCreationId: crypto.randomUUID(), description: 'Frozen', expectedRevision: 3,
+    }), /RESULT_EVIDENCE_PACKAGE_COMPLETED/);
+    assert.equal((await one('SELECT revision FROM inspection_result_packages WHERE id=$1', [data.resultPackage])).revision, 3);
+    assert.equal(supervision.resultEvidence.completedAt, null);
+
+    const signedStorage = (await one('SELECT storage_key FROM upload_assets WHERE id=$1', [signedAsset])).storage_key;
+    await fs.unlink(path.join(uploadsRoot, signedStorage));
+    const broken = await siteInspectionService.getBundleForRequest(data.request, 'dn', ['dn_agent'], data.actor);
+    assert.ok(broken.resultEvidence?.completedAt);
+    assert.equal(broken.resultEvidence?.completeness.complete, false);
+    assert.ok(broken.resultEvidence?.completeness.blockers.includes('closure_signed_cr_missing'));
+    assert.ok(Object.values(broken.resultEvidence!.capabilities).every(value => value === false));
+    assert.equal((await one('SELECT revision FROM inspection_result_packages WHERE id=$1', [data.resultPackage])).revision, 3);
+  });
+
+  it('keeps an exact FNC blocker until its own PDF atomically triggers completion', async () => {
+    const data = await fixture();
+    const supervisionAsset = await upload(data.actor, 'd3-block-supervision');
+    const preparedAsset = await upload(data.actor, 'd3-block-prepared');
+    const signedAsset = await upload(data.actor, 'd3-block-signed');
+    const fncPdf = await upload(data.secondMember, 'd3-block-fnc');
+
+    let result = await recordSupervisionReport(data.phase, { userId: data.actor }, {
+      uploadAssetId: supervisionAsset, expectedRevision: 0, expectedDocumentVersionId: null,
+    });
+    result = await createInspectionFnc(data.phase, { userId: data.actor }, {
+      clientCreationId: crypto.randomUUID(), description: 'FNC B sans PDF', expectedRevision: 1,
+    });
+    const fnc = result.resultEvidence.fncs[0];
+    result = await recordClosureMeetingPreparedCr(data.phase, { userId: data.actor }, {
+      uploadAssetId: preparedAsset, expectedRevision: 2, expectedDocumentVersionId: null,
+    });
+    result = await recordClosureMeetingSignedReturn(data.phase, { userId: data.actor }, {
+      uploadAssetId: signedAsset, expectedRevision: 3,
+      expectedPreparedDocumentVersionId: result.resultEvidence.closureMeetingReport.prepared.documentVersionId,
+    });
+    assert.equal(result.resultEvidence.completedAt, null);
+    assert.deepEqual(result.resultEvidence.completeness.incompleteFncIds, [fnc.id]);
+    assert.ok(result.resultEvidence.completeness.blockers.includes(`fnc_document_missing:${fnc.id}`));
+
+    result = await recordInspectionFncDocument(fnc.id, { userId: data.secondMember }, {
+      uploadAssetId: fncPdf, expectedRevision: 4, expectedDocumentVersionId: null,
+    });
+    assert.ok(result.resultEvidence.completedAt);
+    assert.equal(result.resultEvidence.revision, 5);
+    assert.deepEqual(result.resultEvidence.completeness.blockers, []);
+    assert.equal(Number((await one("SELECT count(*) FROM audit_logs WHERE request_id=$1 AND action='INSPECTION_RESULT_PACKAGE_COMPLETED'", [data.request])).count), 1);
+  });
+
+  it('pins prepared replacement and signed return, supports exact replay, and rejects stale or unauthorized mutations', async () => {
+    const data = await fixture();
+    const preparedA = await upload(data.actor, 'd3-prepared-a');
+    const preparedB = await upload(data.secondMember, 'd3-prepared-b');
+    const staleSigned = await upload(data.actor, 'd3-signed-stale');
+    const signed = await upload(data.secondMember, 'd3-signed');
+    const differentSigned = await upload(data.actor, 'd3-signed-different');
+
+    const first = await recordClosureMeetingPreparedCr(data.phase, { userId: data.actor }, {
+      uploadAssetId: preparedA, expectedRevision: 0, expectedDocumentVersionId: null,
+    });
+    const firstVersion = first.resultEvidence.closureMeetingReport.prepared.documentVersionId;
+    const signatureView = toApplicantSiteInspectionBundle(
+      await siteInspectionService.getBundleForRequest(data.request, 'applicant')
+    );
+    assert.equal(signatureView.closureMeetingCrToSign?.fileUrl, first.resultEvidence.closureMeetingReport.prepared.document?.fileUrl);
+    assert.equal(signatureView.resultDossier, null);
+    const firstReplay = await recordClosureMeetingPreparedCr(data.phase, { userId: data.actor }, {
+      uploadAssetId: preparedA, expectedRevision: 0, expectedDocumentVersionId: null,
+    });
+    assert.equal(firstReplay.resultEvidence.revision, 1);
+
+    await assert.rejects(recordClosureMeetingPreparedCr(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: preparedB, expectedRevision: 0, expectedDocumentVersionId: firstVersion,
+    }), /RESULT_EVIDENCE_STALE/);
+    const replacement = await recordClosureMeetingPreparedCr(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: preparedB, expectedRevision: 1, expectedDocumentVersionId: firstVersion,
+    });
+    const replacementVersion = replacement.resultEvidence.closureMeetingReport.prepared.documentVersionId;
+    assert.equal(replacement.resultEvidence.revision, 2);
+    assert.notEqual(replacementVersion, firstVersion);
+
+    await assert.rejects(recordClosureMeetingSignedReturn(data.phase, { userId: data.actor }, {
+      uploadAssetId: staleSigned, expectedRevision: 2, expectedPreparedDocumentVersionId: firstVersion!,
+    }), /RESULT_EVIDENCE_DOCUMENT_STALE/);
+    await assert.rejects(recordClosureMeetingSignedReturn(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: preparedB, expectedRevision: 2, expectedPreparedDocumentVersionId: replacementVersion!,
+    }), /RESULT_EVIDENCE_CLOSURE_CR_DISTINCT_REQUIRED|UPLOAD_ASSET_ALREADY_LINKED/);
+    const finalized = await recordClosureMeetingSignedReturn(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: signed, expectedRevision: 2, expectedPreparedDocumentVersionId: replacementVersion!,
+    });
+    assert.equal(finalized.resultEvidence.revision, 3);
+    assert.equal(finalized.resultEvidence.completedAt, null);
+    const signedReplay = await recordClosureMeetingSignedReturn(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: signed, expectedRevision: 2, expectedPreparedDocumentVersionId: replacementVersion!,
+    });
+    assert.equal(signedReplay.resultEvidence.revision, 3);
+    await assert.rejects(recordClosureMeetingSignedReturn(data.phase, { userId: data.actor }, {
+      uploadAssetId: differentSigned, expectedRevision: 3, expectedPreparedDocumentVersionId: replacementVersion!,
+    }), /RESULT_EVIDENCE_CLOSURE_CR_FINAL/);
+    await assert.rejects(recordClosureMeetingPreparedCr(data.phase, { userId: data.actor }, {
+      uploadAssetId: differentSigned, expectedRevision: 3, expectedDocumentVersionId: replacementVersion,
+    }), /RESULT_EVIDENCE_CLOSURE_CR_FROZEN/);
+
+    for (const label of ['dn-nonmember', 'ci-nonmember', 'su-nonmember']) {
+      const nonmember = await user();
+      const asset = await upload(nonmember, label);
+      await assert.rejects(recordClosureMeetingPreparedCr(data.phase, { userId: nonmember }, {
+        uploadAssetId: asset, expectedRevision: 3, expectedDocumentVersionId: replacementVersion,
+      }), /INSPECTION_TEAM_MEMBERSHIP_REQUIRED/);
+    }
+    assert.equal((await one('SELECT revision FROM inspection_result_packages WHERE id=$1', [data.resultPackage])).revision, 3);
+    assert.equal(Number((await one("SELECT count(*) FROM audit_logs WHERE request_id=$1 AND action='INSPECTION_CLOSURE_CR_TRANSMITTED'", [data.request])).count), 2);
+    assert.equal(Number((await one("SELECT count(*) FROM audit_logs WHERE request_id=$1 AND action='INSPECTION_CLOSURE_CR_SIGNED_RETURN_RECORDED'", [data.request])).count), 1);
+    assert.equal(Number((await one("SELECT count(*) FROM audit_logs WHERE request_id=$1 AND action='INSPECTION_CLOSURE_CR_FINALIZED'", [data.request])).count), 1);
+  });
+
+  it('completes a two-FNC package when supervision is last and freezes every business mutation', async () => {
+    const data = await fixture();
+    const fncAAsset = await upload(data.actor, 'd3-multi-fnc-a');
+    const fncBAsset = await upload(data.secondMember, 'd3-multi-fnc-b');
+    const preparedAsset = await upload(data.actor, 'd3-multi-prepared');
+    const signedAsset = await upload(data.actor, 'd3-multi-signed');
+    const supervisionAsset = await upload(data.secondMember, 'd3-multi-supervision-last');
+
+    let result = await createInspectionFnc(data.phase, { userId: data.actor }, {
+      clientCreationId: crypto.randomUUID(), businessReference: 'FNC-A', description: 'Écart A', uploadAssetId: fncAAsset, expectedRevision: 0,
+    });
+    result = await createInspectionFnc(data.phase, { userId: data.secondMember }, {
+      clientCreationId: crypto.randomUUID(), businessReference: 'FNC-B', description: 'Écart B', uploadAssetId: fncBAsset, expectedRevision: 1,
+    });
+    const fncs = result.resultEvidence.fncs;
+    assert.equal(fncs.length, 2);
+    assert.notEqual(fncs[0].documentVersionId, fncs[1].documentVersionId);
+    assert.notEqual(fncs[0].document?.assetId, fncs[1].document?.assetId);
+    result = await recordClosureMeetingPreparedCr(data.phase, { userId: data.actor }, {
+      uploadAssetId: preparedAsset, expectedRevision: 2, expectedDocumentVersionId: null,
+    });
+    result = await recordClosureMeetingSignedReturn(data.phase, { userId: data.actor }, {
+      uploadAssetId: signedAsset, expectedRevision: 3,
+      expectedPreparedDocumentVersionId: result.resultEvidence.closureMeetingReport.prepared.documentVersionId!,
+    });
+    assert.equal(result.resultEvidence.completedAt, null);
+    assert.ok(result.resultEvidence.completeness.blockers.includes('supervision_report_missing'));
+
+    result = await recordSupervisionReport(data.phase, { userId: data.secondMember }, {
+      uploadAssetId: supervisionAsset, expectedRevision: 4, expectedDocumentVersionId: null,
+    });
+    assert.equal(result.resultEvidence.revision, 5);
+    assert.ok(result.resultEvidence.completedAt);
+    assert.equal(result.resultEvidence.completeness.complete, true);
+    const receipt = (await one('SELECT completed_at FROM inspection_result_packages WHERE id=$1', [data.resultPackage])).completed_at;
+    const frozenRevision = result.resultEvidence.revision;
+    const frozenFncDocument = await upload(data.actor, 'd3-frozen-fnc-document');
+    const frozenPrepared = await upload(data.actor, 'd3-frozen-prepared');
+
+    const attempts = [
+      () => createInspectionFnc(data.phase, { userId: data.actor }, { clientCreationId: crypto.randomUUID(), description: 'Frozen', expectedRevision: frozenRevision }),
+      () => updateInspectionFnc(fncs[0].id, { userId: data.actor }, { description: 'Frozen edit', expectedRevision: frozenRevision }),
+      () => recordInspectionFncDocument(fncs[0].id, { userId: data.actor }, { uploadAssetId: frozenFncDocument, expectedRevision: frozenRevision, expectedDocumentVersionId: fncs[0].documentVersionId }),
+      () => recordClosureMeetingPreparedCr(data.phase, { userId: data.actor }, { uploadAssetId: frozenPrepared, expectedRevision: frozenRevision, expectedDocumentVersionId: result.resultEvidence.closureMeetingReport.prepared.documentVersionId }),
+    ];
+    for (const attempt of attempts) await assert.rejects(attempt(), /RESULT_EVIDENCE_PACKAGE_COMPLETED/);
+    const row = await one('SELECT revision,completed_at FROM inspection_result_packages WHERE id=$1', [data.resultPackage]);
+    assert.equal(row.revision, frozenRevision);
+    assert.equal(new Date(row.completed_at).getTime(), new Date(receipt).getTime());
+    assert.equal(Number((await one("SELECT count(*) FROM audit_logs WHERE request_id=$1 AND action='INSPECTION_RESULT_PACKAGE_COMPLETED'", [data.request])).count), 1);
+  });
+
+  it('serializes prepared replacement against signed return without retargeting either command', async () => {
+    const data = await fixture();
+    const preparedA = await upload(data.actor, 'd3-race-prepared-a');
+    const preparedB = await upload(data.secondMember, 'd3-race-prepared-b');
+    const signed = await upload(data.actor, 'd3-race-signed');
+    const first = await recordClosureMeetingPreparedCr(data.phase, { userId: data.actor }, {
+      uploadAssetId: preparedA, expectedRevision: 0, expectedDocumentVersionId: null,
+    });
+    const versionA = first.resultEvidence.closureMeetingReport.prepared.documentVersionId!;
+    const race = await Promise.allSettled([
+      recordClosureMeetingPreparedCr(data.phase, { userId: data.secondMember }, {
+        uploadAssetId: preparedB, expectedRevision: 1, expectedDocumentVersionId: versionA,
+      }),
+      recordClosureMeetingSignedReturn(data.phase, { userId: data.actor }, {
+        uploadAssetId: signed, expectedRevision: 1, expectedPreparedDocumentVersionId: versionA,
+      }),
+    ]);
+    assert.equal(race.filter(item => item.status === 'fulfilled').length, 1);
+    assert.equal(race.filter(item => item.status === 'rejected').length, 1);
+    assert.equal((await one('SELECT revision FROM inspection_result_packages WHERE id=$1', [data.resultPackage])).revision, 2);
+  });
+
+  it('serializes FNC documentation against signed return and writes one completion receipt', async () => {
+    const data = await fixture();
+    const supervision = await upload(data.actor, 'd3-last-race-supervision');
+    const prepared = await upload(data.actor, 'd3-last-race-prepared');
+    const signed = await upload(data.actor, 'd3-last-race-signed');
+    const fncPdf = await upload(data.secondMember, 'd3-last-race-fnc');
+    let result = await recordSupervisionReport(data.phase, { userId: data.actor }, {
+      uploadAssetId: supervision, expectedRevision: 0, expectedDocumentVersionId: null,
+    });
+    result = await createInspectionFnc(data.phase, { userId: data.actor }, {
+      clientCreationId: crypto.randomUUID(), description: 'Last race', expectedRevision: 1,
+    });
+    const fnc = result.resultEvidence.fncs[0];
+    result = await recordClosureMeetingPreparedCr(data.phase, { userId: data.actor }, {
+      uploadAssetId: prepared, expectedRevision: 2, expectedDocumentVersionId: null,
+    });
+    const preparedVersion = result.resultEvidence.closureMeetingReport.prepared.documentVersionId!;
+
+    const race = await Promise.allSettled([
+      recordInspectionFncDocument(fnc.id, { userId: data.secondMember }, {
+        uploadAssetId: fncPdf, expectedRevision: 3, expectedDocumentVersionId: null,
+      }),
+      recordClosureMeetingSignedReturn(data.phase, { userId: data.actor }, {
+        uploadAssetId: signed, expectedRevision: 3, expectedPreparedDocumentVersionId: preparedVersion,
+      }),
+    ]);
+    assert.equal(race.filter(item => item.status === 'fulfilled').length, 1);
+    assert.equal(race.filter(item => item.status === 'rejected').length, 1);
+    const winner = race.find(item => item.status === 'fulfilled')!;
+    const revision4 = winner.status === 'fulfilled' ? winner.value.resultEvidence : null;
+    assert.equal(revision4?.revision, 4);
+
+    if (revision4?.fncs[0].hasDocument) {
+      result = await recordClosureMeetingSignedReturn(data.phase, { userId: data.actor }, {
+        uploadAssetId: signed, expectedRevision: 4, expectedPreparedDocumentVersionId: preparedVersion,
+      });
+    } else {
+      result = await recordInspectionFncDocument(fnc.id, { userId: data.secondMember }, {
+        uploadAssetId: fncPdf, expectedRevision: 4, expectedDocumentVersionId: null,
+      });
+    }
+    assert.equal(result.resultEvidence.revision, 5);
+    assert.ok(result.resultEvidence.completedAt);
+    assert.equal(result.resultEvidence.completeness.complete, true);
+    assert.equal(Number((await one("SELECT count(*) FROM audit_logs WHERE request_id=$1 AND action='INSPECTION_RESULT_PACKAGE_COMPLETED'", [data.request])).count), 1);
   });
 });

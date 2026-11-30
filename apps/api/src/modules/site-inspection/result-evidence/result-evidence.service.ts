@@ -29,6 +29,8 @@ import {
 } from './result-evidence.facts.js';
 import {
   parseCreateFncInput,
+  parseClosurePreparedInput,
+  parseClosureSignedInput,
   parseFncDocumentInput,
   parseSupervisionInput,
   parseUpdateFncInput,
@@ -39,7 +41,11 @@ import type { InspectionResultEvidenceView, ResultEvidenceCommandResult } from '
 
 const PDF_ONLY = { acceptedMimeTypes: ['application/pdf'] as const };
 type Actor = { userId: number };
-type ResultOwner = 'inspection_supervision_report' | 'inspection_fnc';
+type ResultOwner =
+  | 'inspection_supervision_report'
+  | 'inspection_fnc'
+  | 'inspection_closure_meeting_cr'
+  | 'inspection_closure_meeting_cr_signed';
 
 async function initialPhaseForFnc(fncId: number): Promise<number> {
   const [row] = await db.select({ phaseId: inspectionResultPackages.phaseId }).from(inspectionFncs)
@@ -61,7 +67,12 @@ async function lockOwnerEvidence(tx: DbTx, ownerType: ResultOwner, ownerId: numb
   return rows;
 }
 
-async function lockContext(tx: DbTx, phaseId: number, actor: Actor): Promise<InspectionResultFacts> {
+async function lockContext(
+  tx: DbTx,
+  phaseId: number,
+  actor: Actor,
+  options: { allowCompletedReplay?: boolean } = {}
+): Promise<InspectionResultFacts> {
   const [context] = await tx.select({ phase: phases, request: requests }).from(phases)
     .innerJoin(requests, eq(requests.id, phases.requestId))
     .where(eq(phases.id, phaseId)).for('share', { of: requests });
@@ -74,10 +85,15 @@ async function lockContext(tx: DbTx, phaseId: number, actor: Actor): Promise<Ins
     await tx.select().from(inspectionAuditPlans).where(eq(inspectionAuditPlans.id, resultPackage.auditPlanId)).for('share');
     await tx.select().from(meetings).where(eq(meetings.id, resultPackage.siteVisitId)).for('share');
     await lockOwnerEvidence(tx, 'inspection_supervision_report', resultPackage.id);
+    await lockOwnerEvidence(tx, 'inspection_closure_meeting_cr', resultPackage.id);
+    await lockOwnerEvidence(tx, 'inspection_closure_meeting_cr_signed', resultPackage.id);
   }
   const facts = await loadInspectionResultFacts(tx, phaseId, actor);
   if (!facts) throw new Error('RESULT_EVIDENCE_PHASE_NOT_FOUND');
-  if (facts.mutationBlocker) throw new Error(facts.mutationBlocker);
+  if (facts.mutationBlocker
+    && !(options.allowCompletedReplay && facts.mutationBlocker === 'RESULT_EVIDENCE_PACKAGE_COMPLETED')) {
+    throw new Error(facts.mutationBlocker);
+  }
   return facts;
 }
 
@@ -98,6 +114,36 @@ async function resultView(tx: DbTx, phaseId: number, actor: Actor): Promise<Insp
   const view = toInspectionResultEvidenceView(await loadInspectionResultFacts(tx, phaseId, actor));
   if (!view) throw new Error('RESULT_EVIDENCE_PACKAGE_REQUIRED');
   return view;
+}
+
+async function completePackageIfReady(tx: DbTx, phaseId: number, actor: Actor): Promise<void> {
+  const facts = await loadInspectionResultFacts(tx, phaseId, actor);
+  const view = toInspectionResultEvidenceView(facts);
+  if (!facts?.resultPackage || !view || facts.resultPackage.completedAt !== null || !view.completeness.complete) return;
+  const [completed] = await tx.update(inspectionResultPackages)
+    .set({ completedAt: sql`CURRENT_TIMESTAMP` })
+    .where(and(
+      eq(inspectionResultPackages.id, facts.resultPackage.id),
+      isNull(inspectionResultPackages.completedAt),
+    ))
+    .returning({ completedAt: inspectionResultPackages.completedAt });
+  if (!completed) return;
+  await logAudit({
+    userId: actor.userId,
+    requestId: facts.request.id,
+    module: 'M6',
+    action: 'INSPECTION_RESULT_PACKAGE_COMPLETED',
+    entityId: facts.resultPackage.id,
+    details: {
+      packageId: facts.resultPackage.id,
+      revision: facts.resultPackage.revision,
+      supervisionDocumentVersionId: view.supervisionReport.documentVersionId,
+      closurePreparedVersionId: view.closureMeetingReport.prepared.documentVersionId,
+      closureSignedVersionId: view.closureMeetingReport.signed.documentVersionId,
+      fncs: view.fncs.map(fnc => ({ id: fnc.id, documentVersionId: fnc.documentVersionId })),
+      completedAt: completed.completedAt,
+    },
+  }, tx);
 }
 
 async function auditDetails(tx: DbTx, action: string, entityId: number): Promise<Array<Record<string, unknown>>> {
@@ -165,6 +211,7 @@ export async function recordSupervisionReport(phaseId: number, actor: Actor, raw
       entityId: resultPackage.id,
       details: { ...replayDetails, packageId: resultPackage.id, documentVersionId: document.id, revision: nextRevision },
     }, tx);
+    await completePackageIfReady(tx, phaseId, actor);
     const view = await resultView(tx, phaseId, actor);
     if (!view.supervisionReport.present || view.supervisionReport.documentVersionId !== document.id) throw new Error('RESULT_EVIDENCE_DOCUMENT_INVALID');
     return { view, changed: true };
@@ -234,6 +281,7 @@ export async function createInspectionFnc(phaseId: number, actor: Actor, rawInpu
       entityId: fnc.id,
       details: { ...replayAudit, fncId: fnc.id, packageId: resultPackage.id, documentVersionId, revision: nextRevision },
     }, tx);
+    await completePackageIfReady(tx, phaseId, actor);
     const view = await resultView(tx, phaseId, actor);
     const created = view.fncs.find(row => row.id === fnc.id);
     if (!created || (attachment && !created.hasDocument)) throw new Error('RESULT_EVIDENCE_DOCUMENT_INVALID');
@@ -263,6 +311,7 @@ export async function updateInspectionFnc(fncId: number, actor: Actor, rawInput:
       userId: actor.userId, requestId: facts.request.id, module: 'M6', action: 'INSPECTION_FNC_UPDATED', entityId: fnc.id,
       details: { fncId: fnc.id, packageId: facts.resultPackage!.id, expectedRevision: input.expectedRevision, businessReference: input.businessReference ?? null, revision: nextRevision },
     }, tx);
+    await completePackageIfReady(tx, phaseId, actor);
     return { resultEvidence: await resultView(tx, phaseId, actor) };
   });
 }
@@ -301,10 +350,133 @@ export async function recordInspectionFncDocument(fncId: number, actor: Actor, r
       entityId: fnc.id,
       details: { ...replayDetails, fncId: fnc.id, packageId: facts.resultPackage!.id, documentVersionId: document.id, revision: nextRevision },
     }, tx);
+    await completePackageIfReady(tx, phaseId, actor);
     const view = await resultView(tx, phaseId, actor);
     if (view.fncs.find(row => row.id === fnc.id)?.document?.documentVersionId !== document.id) throw new Error('RESULT_EVIDENCE_DOCUMENT_INVALID');
     return { view, changed: true };
   });
   if (command.changed) await relocateDossierAssetAfterCommit(attachment.assetId, { ownerType: 'inspection_fnc', ownerId: fncId });
+  return { resultEvidence: command.view };
+}
+
+export async function recordClosureMeetingPreparedCr(
+  phaseId: number,
+  actor: Actor,
+  rawInput: unknown
+): Promise<ResultEvidenceCommandResult> {
+  const input = parseClosurePreparedInput(rawInput);
+  const attachment = await prepareUploadAttachment(input.uploadAssetId, { kind: 'staff', userId: actor.userId }, PDF_ONLY);
+  const command = await db.transaction(async tx => {
+    const facts = await lockContext(tx, phaseId, actor, { allowCompletedReplay: true });
+    const resultPackage = facts.resultPackage!;
+    const current = await currentOwnerDocument(tx, 'inspection_closure_meeting_cr', resultPackage.id);
+    const replayDetails = {
+      uploadAssetId: input.uploadAssetId,
+      expectedRevision: input.expectedRevision,
+      expectedDocumentVersionId: input.expectedDocumentVersionId,
+    };
+    if (current?.asset?.id === attachment.assetId
+      && resultPackage.closurePreparedDocumentVersionId === current.document.id) {
+      const events = await auditDetails(tx, 'INSPECTION_CLOSURE_CR_TRANSMITTED', resultPackage.id);
+      if (events.some(details => exactCommand(details, replayDetails))) {
+        return { view: await resultView(tx, phaseId, actor), changed: false };
+      }
+      throw new Error('RESULT_EVIDENCE_STALE');
+    }
+    if (facts.mutationBlocker) throw new Error(facts.mutationBlocker);
+    if (resultPackage.closureSignedDocumentVersionId !== null) throw new Error('RESULT_EVIDENCE_CLOSURE_CR_FROZEN');
+    assertRevision(facts, input.expectedRevision);
+    if ((current?.document.id ?? null) !== input.expectedDocumentVersionId
+      || resultPackage.closurePreparedDocumentVersionId !== input.expectedDocumentVersionId) {
+      throw new Error('RESULT_EVIDENCE_DOCUMENT_STALE');
+    }
+    const document = await attachDocument(tx, 'inspection_closure_meeting_cr', resultPackage.id, attachment);
+    await tx.update(inspectionResultPackages)
+      .set({ closurePreparedDocumentVersionId: document.id })
+      .where(eq(inspectionResultPackages.id, resultPackage.id));
+    const nextRevision = await incrementRevision(tx, resultPackage.id, input.expectedRevision);
+    await logAudit({
+      userId: actor.userId,
+      requestId: facts.request.id,
+      module: 'M6',
+      action: 'INSPECTION_CLOSURE_CR_TRANSMITTED',
+      entityId: resultPackage.id,
+      details: { ...replayDetails, packageId: resultPackage.id, preparedDocumentVersionId: document.id, revision: nextRevision },
+    }, tx);
+    await completePackageIfReady(tx, phaseId, actor);
+    const view = await resultView(tx, phaseId, actor);
+    if (view.closureMeetingReport.prepared.documentVersionId !== document.id
+      || !view.closureMeetingReport.prepared.present) throw new Error('RESULT_EVIDENCE_DOCUMENT_INVALID');
+    return { view, changed: true };
+  });
+  if (command.changed) await relocateDossierAssetAfterCommit(attachment.assetId, {
+    ownerType: 'inspection_closure_meeting_cr', ownerId: command.view.packageId,
+  });
+  return { resultEvidence: command.view };
+}
+
+export async function recordClosureMeetingSignedReturn(
+  phaseId: number,
+  actor: Actor,
+  rawInput: unknown
+): Promise<ResultEvidenceCommandResult> {
+  const input = parseClosureSignedInput(rawInput);
+  const attachment = await prepareUploadAttachment(input.uploadAssetId, { kind: 'staff', userId: actor.userId }, PDF_ONLY);
+  const command = await db.transaction(async tx => {
+    const facts = await lockContext(tx, phaseId, actor, { allowCompletedReplay: true });
+    const resultPackage = facts.resultPackage!;
+    const current = await currentOwnerDocument(tx, 'inspection_closure_meeting_cr_signed', resultPackage.id);
+    const replayDetails = {
+      uploadAssetId: input.uploadAssetId,
+      expectedRevision: input.expectedRevision,
+      expectedPreparedDocumentVersionId: input.expectedPreparedDocumentVersionId,
+    };
+    if (current?.asset?.id === attachment.assetId
+      && resultPackage.closureSignedDocumentVersionId === current.document.id) {
+      const events = await auditDetails(tx, 'INSPECTION_CLOSURE_CR_SIGNED_RETURN_RECORDED', resultPackage.id);
+      if (events.some(details => exactCommand(details, replayDetails))) {
+        return { view: await resultView(tx, phaseId, actor), changed: false };
+      }
+      throw new Error('RESULT_EVIDENCE_CLOSURE_CR_FINAL');
+    }
+    if (facts.mutationBlocker) throw new Error(facts.mutationBlocker);
+    if (resultPackage.closureSignedDocumentVersionId !== null) throw new Error('RESULT_EVIDENCE_CLOSURE_CR_FINAL');
+    assertRevision(facts, input.expectedRevision);
+    if (resultPackage.closurePreparedDocumentVersionId === null) throw new Error('RESULT_EVIDENCE_CLOSURE_PREPARED_REQUIRED');
+    if (resultPackage.closurePreparedDocumentVersionId !== input.expectedPreparedDocumentVersionId) {
+      throw new Error('RESULT_EVIDENCE_DOCUMENT_STALE');
+    }
+    if (!facts.closurePreparedDocument) throw new Error('RESULT_EVIDENCE_DOCUMENT_INVALID');
+    if (facts.closurePreparedDocument.assetId === attachment.assetId) {
+      throw new Error('RESULT_EVIDENCE_CLOSURE_CR_DISTINCT_REQUIRED');
+    }
+    const document = await attachDocument(tx, 'inspection_closure_meeting_cr_signed', resultPackage.id, attachment);
+    await tx.update(inspectionResultPackages)
+      .set({ closureSignedDocumentVersionId: document.id })
+      .where(eq(inspectionResultPackages.id, resultPackage.id));
+    const nextRevision = await incrementRevision(tx, resultPackage.id, input.expectedRevision);
+    const details = {
+      ...replayDetails,
+      packageId: resultPackage.id,
+      signedDocumentVersionId: document.id,
+      revision: nextRevision,
+    };
+    await logAudit({
+      userId: actor.userId, requestId: facts.request.id, module: 'M6',
+      action: 'INSPECTION_CLOSURE_CR_SIGNED_RETURN_RECORDED', entityId: resultPackage.id, details,
+    }, tx);
+    await logAudit({
+      userId: actor.userId, requestId: facts.request.id, module: 'M6',
+      action: 'INSPECTION_CLOSURE_CR_FINALIZED', entityId: resultPackage.id, details,
+    }, tx);
+    await completePackageIfReady(tx, phaseId, actor);
+    const view = await resultView(tx, phaseId, actor);
+    if (view.closureMeetingReport.signed.documentVersionId !== document.id
+      || !view.closureMeetingReport.signed.present) throw new Error('RESULT_EVIDENCE_DOCUMENT_INVALID');
+    return { view, changed: true };
+  });
+  if (command.changed) await relocateDossierAssetAfterCommit(attachment.assetId, {
+    ownerType: 'inspection_closure_meeting_cr_signed', ownerId: command.view.packageId,
+  });
   return { resultEvidence: command.view };
 }

@@ -185,6 +185,8 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'inspection_audit_plan',
   'inspection_supervision_report',
   'inspection_fnc',
+  'inspection_closure_meeting_cr',
+  'inspection_closure_meeting_cr_signed',
 ]);
 
 /** M3/M4 - blank template forms DN makes available for applicants to download
@@ -930,6 +932,10 @@ export const inspectionResultPackages = pgTable('inspection_result_packages', {
   createdByUserId: integer('created_by_user_id').notNull().references(() => users.id),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   completedAt: timestamp('completed_at'),
+  closurePreparedDocumentVersionId: integer('closure_prepared_document_version_id')
+    .references(() => documentVersions.id, { onDelete: 'restrict' }),
+  closureSignedDocumentVersionId: integer('closure_signed_document_version_id')
+    .references(() => documentVersions.id, { onDelete: 'restrict' }),
 }, t => [
   uniqueIndex('inspection_result_packages_phase_idx').on(t.phaseId),
   uniqueIndex('inspection_result_packages_plan_idx').on(t.auditPlanId),
@@ -939,6 +945,13 @@ export const inspectionResultPackages = pgTable('inspection_result_packages', {
   foreignKey({ name: 'inspection_result_packages_visit_context_fk', columns: [t.siteVisitId, t.phaseId],
     foreignColumns: [meetings.id, meetings.phaseId] }),
   check('inspection_result_packages_revision_chk', sql`${t.revision} >= 0`),
+  uniqueIndex('inspection_result_packages_closure_prepared_document_idx').on(t.closurePreparedDocumentVersionId),
+  uniqueIndex('inspection_result_packages_closure_signed_document_idx').on(t.closureSignedDocumentVersionId),
+  check('inspection_result_packages_closure_documents_chk', sql`(
+    ${t.closureSignedDocumentVersionId} IS NULL
+    OR (${t.closurePreparedDocumentVersionId} IS NOT NULL
+      AND ${t.closureSignedDocumentVersionId} <> ${t.closurePreparedDocumentVersionId})
+  )`),
 ]);
 
 /** D2: one stable finding identity per individual FNC form. */

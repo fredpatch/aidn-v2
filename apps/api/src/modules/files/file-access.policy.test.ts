@@ -183,4 +183,34 @@ describe('canAccessFile', () => {
       assert.equal(canAccessFile(staff('dn_agent'), { ...current, currentResultEvidence: false } as FileContext), false);
     }
   });
+
+  it('gives the owning applicant only the current prepared CR before completion', () => {
+    const prepared = {
+      ...dossier('M6', 'inspection_closure_meeting_cr'),
+      currentResultEvidence: true,
+      preparedClosureForSignature: true,
+      resultEvidenceCompleted: false,
+    } as FileContext;
+    assert.equal(canAccessFile(applicant(7), prepared), true);
+    assert.equal(canAccessFile(applicant(8), prepared), false);
+    assert.equal(canAccessFile(applicant(7), { ...prepared, currentResultEvidence: false } as FileContext), false);
+    assert.equal(canAccessFile(applicant(7), { ...prepared, resultEvidenceCompleted: true } as FileContext), false);
+    assert.equal(canAccessFile(applicant(7), {
+      ...prepared, ownerType: 'inspection_closure_meeting_cr_signed', preparedClosureForSignature: false,
+    } as FileContext), false);
+  });
+
+  it('publishes only current D2 evidence and the final signed CR after completion', () => {
+    for (const ownerType of [
+      'inspection_supervision_report', 'inspection_fnc', 'inspection_closure_meeting_cr_signed',
+    ]) {
+      const published = {
+        ...dossier('M6', ownerType), currentResultEvidence: true, resultEvidenceCompleted: true,
+        finalClosureCr: ownerType === 'inspection_closure_meeting_cr_signed',
+      } as FileContext;
+      assert.equal(canAccessFile(applicant(7), published), true, ownerType);
+      assert.equal(canAccessFile(applicant(8), published), false, ownerType);
+      assert.equal(canAccessFile(applicant(7), { ...published, resultEvidenceCompleted: false } as FileContext), false, ownerType);
+    }
+  });
 });

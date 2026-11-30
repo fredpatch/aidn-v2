@@ -158,6 +158,21 @@ describe('resolveStorageContext', () => {
       requestReference: 'DEM-D2', phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'fncs/73',
     });
   });
+
+  it('places prepared and signed closure CRs in distinct package-owned M6 folders', async () => {
+    const prepared = await resolveStorageContext('inspection_closure_meeting_cr', 41, deps({
+      inspectionResultPackage: async () => ({ reference: 'DEM-D3' }),
+    }));
+    const signed = await resolveStorageContext('inspection_closure_meeting_cr_signed', 41, deps({
+      inspectionResultPackage: async () => ({ reference: 'DEM-D3' }),
+    }));
+    assert.deepEqual(prepared, {
+      requestReference: 'DEM-D3', phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'closure-meeting-cr/prepared',
+    });
+    assert.deepEqual(signed, {
+      requestReference: 'DEM-D3', phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'closure-meeting-cr/signed',
+    });
+  });
 });
 
 describe('isRelocatableOwnerType', () => {
@@ -176,6 +191,8 @@ describe('isRelocatableOwnerType', () => {
       'certificate_document',
       'inspection_supervision_report',
       'inspection_fnc',
+      'inspection_closure_meeting_cr',
+      'inspection_closure_meeting_cr_signed',
     ]) {
       assert.equal(isRelocatableOwnerType(t), true, t);
     }

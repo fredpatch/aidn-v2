@@ -95,6 +95,16 @@ export async function recordInspectionFncDocument(fncId: number, command: { uplo
   return data;
 }
 
+export async function recordClosureMeetingPreparedCr(phaseId: number, command: { uploadAssetId: number; expectedRevision: number; expectedDocumentVersionId: number | null }): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/phases/${phaseId}/closure-meeting-cr/report`, command);
+  return data;
+}
+
+export async function recordClosureMeetingSignedReturn(phaseId: number, command: { uploadAssetId: number; expectedRevision: number; expectedPreparedDocumentVersionId: number }): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/phases/${phaseId}/closure-meeting-cr/signed-report`, command);
+  return data;
+}
+
 export async function fetchUsersByRole(
   role: string
 ): Promise<{ id: number; fullName: string; employeeCode: string }[]> {

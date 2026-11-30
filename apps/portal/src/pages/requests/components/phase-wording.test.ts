@@ -141,6 +141,8 @@ function m6(
         ? payment({ status: 'validated', proofFileUrl: 'u/p' })
         : over.payment,
     siteVisit: over.visit ? { id: 2, scheduledAt: DAY, location: null, status: over.visit } : null,
+    closureMeetingCrToSign: null,
+    resultDossier: null,
   };
 }
 

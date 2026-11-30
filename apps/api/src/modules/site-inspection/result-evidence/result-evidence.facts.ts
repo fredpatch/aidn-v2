@@ -16,7 +16,7 @@ import { UPLOADS_ROOT } from '../../../shared/uploads-root.js';
 import { loadAssignedDossierTeamRequestIds } from '../../dossier-teams/dossier-team-membership.js';
 import { resolveStoragePath } from '../../files/file-delivery.js';
 import { validateFileContent } from '../../uploads/file-content-validation.js';
-import { decideResultEvidenceMutation, deriveResultEvidenceState } from './result-evidence.policy.js';
+import { decideResultEvidenceMutation, deriveResultEvidenceState, isInspectionResultPackageComplete } from './result-evidence.policy.js';
 import type {
   InspectionFncView,
   InspectionResultEvidenceView,
@@ -43,6 +43,10 @@ export interface InspectionResultFacts {
   mutationBlocker: string | null;
   supervisionCurrentDocumentVersionId: number | null;
   supervisionDocument: ResultEvidenceFileView | null;
+  closurePreparedCurrentDocumentVersionId: number | null;
+  closurePreparedDocument: ResultEvidenceFileView | null;
+  closureSignedCurrentDocumentVersionId: number | null;
+  closureSignedDocument: ResultEvidenceFileView | null;
   fncs: Array<{ row: FncRow; document: ResultEvidenceFileView | null; currentDocumentVersionId: number | null }>;
 }
 
@@ -98,9 +102,17 @@ export async function loadInspectionResultFactsByPhase(
   const memberships = await loadAssignedDossierTeamRequestIds(executor, requestIds, actor.userId);
 
   const fncDocumentIds = fncRows.flatMap(fnc => fnc.documentVersionId === null ? [] : [fnc.documentVersionId]);
-  const evidenceOwners = packageIds.length || fncDocumentIds.length ? or(
+  const closureDocumentIds = packages.flatMap(row => [
+    row.closurePreparedDocumentVersionId,
+    row.closureSignedDocumentVersionId,
+  ].filter((id): id is number => id !== null));
+  const evidenceOwners = packageIds.length || fncDocumentIds.length || closureDocumentIds.length ? or(
     packageIds.length ? and(eq(documentVersions.ownerType, 'inspection_supervision_report'), inArray(documentVersions.ownerId, packageIds)) : undefined,
     fncDocumentIds.length ? and(eq(documentVersions.ownerType, 'inspection_fnc'), inArray(documentVersions.id, fncDocumentIds)) : undefined,
+    closureDocumentIds.length ? and(inArray(documentVersions.id, closureDocumentIds), or(
+      eq(documentVersions.ownerType, 'inspection_closure_meeting_cr'),
+      eq(documentVersions.ownerType, 'inspection_closure_meeting_cr_signed'),
+    )) : undefined,
   ) : sql`false`;
   const currentDocuments = await executor.select().from(documentVersions).where(and(
     eq(documentVersions.isCurrent, true),
@@ -143,6 +155,22 @@ export async function loadInspectionResultFactsByPhase(
       row.ownerType === 'inspection_supervision_report' && row.ownerId === resultPackage.id
     ) : undefined;
     const supervisionDocument = supervisionCandidate ? validated.get(supervisionCandidate.document.id) ?? null : null;
+    const closurePreparedCandidate = resultPackage?.closurePreparedDocumentVersionId ? rawEvidence.find(row =>
+      row.document.id === resultPackage.closurePreparedDocumentVersionId
+      && row.document.ownerType === 'inspection_closure_meeting_cr'
+      && row.document.ownerId === resultPackage.id
+      && row.asset.linkedOwnerType === 'inspection_closure_meeting_cr'
+      && row.asset.linkedOwnerId === resultPackage.id
+    ) : undefined;
+    const closureSignedCandidate = resultPackage?.closureSignedDocumentVersionId ? rawEvidence.find(row =>
+      row.document.id === resultPackage.closureSignedDocumentVersionId
+      && row.document.ownerType === 'inspection_closure_meeting_cr_signed'
+      && row.document.ownerId === resultPackage.id
+      && row.asset.linkedOwnerType === 'inspection_closure_meeting_cr_signed'
+      && row.asset.linkedOwnerId === resultPackage.id
+    ) : undefined;
+    const closurePreparedDocument = closurePreparedCandidate ? validated.get(closurePreparedCandidate.document.id) ?? null : null;
+    const closureSignedDocument = closureSignedCandidate ? validated.get(closureSignedCandidate.document.id) ?? null : null;
     const fncs = packageFncs.map(row => {
       if (row.documentVersionId === null) return { row, document: null, currentDocumentVersionId: null };
       const candidate = rawEvidence.find(item => item.document.id === row.documentVersionId
@@ -175,6 +203,10 @@ export async function loadInspectionResultFactsByPhase(
       mutationBlocker,
       supervisionCurrentDocumentVersionId: supervisionCurrent?.id ?? null,
       supervisionDocument,
+      closurePreparedCurrentDocumentVersionId: resultPackage?.closurePreparedDocumentVersionId ?? null,
+      closurePreparedDocument,
+      closureSignedCurrentDocumentVersionId: resultPackage?.closureSignedDocumentVersionId ?? null,
+      closureSignedDocument,
       fncs,
     });
   }
@@ -191,6 +223,7 @@ export async function loadInspectionResultFacts(
 
 function capabilities(facts: InspectionResultFacts): ResultEvidenceCapabilities {
   const mutable = facts.mutationBlocker === null;
+  const signedRecorded = facts.closureSignedCurrentDocumentVersionId !== null;
   return {
     canUploadSupervisionReport: mutable && facts.supervisionDocument === null,
     canReplaceSupervisionReport: mutable && facts.supervisionDocument !== null,
@@ -198,6 +231,9 @@ function capabilities(facts: InspectionResultFacts): ResultEvidenceCapabilities 
     canEditFnc: mutable,
     canUploadFncDocument: mutable,
     canReplaceFncDocument: mutable,
+    canUploadClosurePreparedCr: mutable && facts.closurePreparedCurrentDocumentVersionId === null && !signedRecorded,
+    canReplaceClosurePreparedCr: mutable && facts.closurePreparedCurrentDocumentVersionId !== null && !signedRecorded,
+    canRecordClosureSignedReturn: mutable && facts.closurePreparedDocument !== null && !signedRecorded,
   };
 }
 
@@ -214,6 +250,14 @@ export function toInspectionResultEvidenceView(facts: InspectionResultFacts | nu
     createdAt: row.createdAt,
   }));
   const incompleteFncIds = fncs.filter(fnc => !fnc.hasDocument).map(fnc => fnc.id);
+  const completeness = isInspectionResultPackageComplete({
+    inspectionHeld: facts.visit?.status === 'held',
+    packageCoherent: facts.packageCoherent,
+    supervisionValid: facts.supervisionDocument !== null,
+    closurePreparedValid: facts.closurePreparedDocument !== null,
+    closureSignedValid: facts.closureSignedDocument !== null,
+    fncs: fncs.map(fnc => ({ id: fnc.id, documentValid: fnc.hasDocument })),
+  });
   return {
     packageId: facts.resultPackage.id,
     revision: facts.resultPackage.revision,
@@ -230,6 +274,21 @@ export function toInspectionResultEvidenceView(facts: InspectionResultFacts | nu
     fncIncompleteCount: incompleteFncIds.length,
     incompleteFncIds,
     evidenceStage: deriveResultEvidenceState(facts.supervisionDocument !== null, fncs.map(fnc => fnc.hasDocument)),
+    closureMeetingReport: {
+      prepared: {
+        present: facts.closurePreparedDocument !== null,
+        documentVersionId: facts.closurePreparedCurrentDocumentVersionId,
+        document: facts.closurePreparedDocument,
+      },
+      signed: {
+        present: facts.closureSignedDocument !== null,
+        documentVersionId: facts.closureSignedCurrentDocumentVersionId,
+        document: facts.closureSignedDocument,
+      },
+      final: facts.closureSignedDocument,
+    },
+    completeness,
+    completedAt: facts.resultPackage.completedAt,
     capabilities: capabilities(facts),
   };
 }
