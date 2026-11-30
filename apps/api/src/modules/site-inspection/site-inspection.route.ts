@@ -82,6 +82,13 @@ router.patch(
   inspectionController.markAssignedSiteVisitHeld
 );
 
+// D2 result evidence. Authorization is deliberately enforced by the business
+// service from current final dossier-team membership, not from role labels.
+router.post('/phases/:phaseId/supervision-report', authenticate, inspectionController.recordSupervisionReport);
+router.post('/phases/:phaseId/fncs', authenticate, inspectionController.createInspectionFnc);
+router.patch('/fncs/:fncId', authenticate, inspectionController.updateInspectionFnc);
+router.post('/fncs/:fncId/document', authenticate, inspectionController.recordInspectionFncDocument);
+
 // R3 verdict - R3 only, auto-closes the phase
 router.post(
   '/phases/:phaseId/verdict',

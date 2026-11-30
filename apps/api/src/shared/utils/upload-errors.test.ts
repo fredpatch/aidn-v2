@@ -75,3 +75,30 @@ describe('upload attachment errors', () => {
     }
   });
 });
+
+describe('inspection result evidence errors', () => {
+  it('maps strict input, concurrency and identity failures without leaking internals', () => {
+    const expected: Record<string, number> = {
+      RESULT_EVIDENCE_INPUT_INVALID: 400,
+      RESULT_EVIDENCE_PHASE_NOT_FOUND: 404,
+      INSPECTION_FNC_NOT_FOUND: 404,
+      INSPECTION_TEAM_MEMBERSHIP_REQUIRED: 403,
+      RESULT_EVIDENCE_PHASE_NOT_OPEN: 409,
+      RESULT_EVIDENCE_PHASE_PASSED: 409,
+      RESULT_EVIDENCE_MANAGED_INSPECTION_REQUIRED: 409,
+      RESULT_EVIDENCE_PACKAGE_REQUIRED: 409,
+      RESULT_EVIDENCE_PACKAGE_INTEGRITY_CONFLICT: 409,
+      RESULT_EVIDENCE_VISIT_NOT_HELD: 409,
+      RESULT_EVIDENCE_PACKAGE_COMPLETED: 409,
+      RESULT_EVIDENCE_STALE: 409,
+      RESULT_EVIDENCE_DOCUMENT_STALE: 409,
+      RESULT_EVIDENCE_CREATION_REPLAY_CONFLICT: 409,
+      RESULT_EVIDENCE_DOCUMENT_INVALID: 409,
+    };
+    for (const [code, status] of Object.entries(expected)) {
+      const response = capture(handleSiteInspectionError, code);
+      assert.equal(response.status, status, code);
+      assert.equal((response.body as { code: string }).code, code, code);
+    }
+  });
+});

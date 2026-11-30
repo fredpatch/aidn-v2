@@ -1,0 +1,127 @@
+import { useState, type FormEvent } from 'react';
+import { AlertTriangle, CheckCircle2, FileText, Plus } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Button } from '../../../../components/ui/button';
+import FileLink from '../../../../components/files/FileLink';
+import { apiErrorMessage } from '../../../../lib/axios';
+import {
+  createInspectionFnc,
+  recordInspectionFncDocument,
+  recordSupervisionReport,
+  updateInspectionFnc,
+} from '../../../../lib/api/site-inspection.api';
+import type { InspectionFncView, InspectionQueueResponse, InspectionResultEvidenceView, SiteInspectionBundle } from '../../../../lib/api/site-inspection.types';
+import type { ResultEvidenceResult } from '../../../../lib/api/site-inspection.api';
+import { uploadFile } from '../../../../lib/uploads';
+import { queryKeys } from '../../../../lib/react-query/queryKeys';
+import { useDossierReadOnly } from '../../components/DossierReadOnly';
+
+export default function InspectionResultEvidenceCard({ phaseId, requestId, evidence }: { phaseId: number; requestId?: string; evidence: InspectionResultEvidenceView }) {
+  const client = useQueryClient();
+  const readOnly = useDossierReadOnly();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
+
+  async function refresh() {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: queryKeys.siteInspection.all }),
+      client.invalidateQueries({ queryKey: queryKeys.siteInspection.myQueue() }),
+    ]);
+  }
+  function retainAuthoritative(result: ResultEvidenceResult) {
+    if (requestId) client.setQueryData<SiteInspectionBundle>(queryKeys.siteInspection.bundle(requestId), old => old ? { ...old, resultEvidence: result.resultEvidence } : old);
+    client.setQueryData<InspectionQueueResponse>(queryKeys.siteInspection.myQueue(), old => old ? {
+      ...old,
+      items: old.items.map(item => item.phaseId === phaseId ? { ...item, resultEvidence: result.resultEvidence } : item),
+    } : old);
+  }
+  async function run(action: () => Promise<ResultEvidenceResult>) {
+    setBusy(true); setError(null);
+    try { retainAuthoritative(await action()); await refresh(); }
+    catch (cause) { setError(apiErrorMessage(cause, 'Impossible d’enregistrer la preuve de résultat.')); await refresh(); }
+    finally { setBusy(false); }
+  }
+  async function supervision(file: File | undefined) {
+    if (!file) return;
+    await run(async () => {
+      const asset = await uploadFile(file, 'site-inspection');
+      return recordSupervisionReport(phaseId, { uploadAssetId: asset.uploadAssetId, expectedRevision: evidence.revision, expectedDocumentVersionId: evidence.supervisionReport.documentVersionId });
+    });
+  }
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const description = String(form.get('description') ?? '').trim();
+    if (!description) return;
+    await run(async () => {
+      const file = form.get('pdf');
+      const uploadAssetId = file instanceof File && file.size ? (await uploadFile(file, 'site-inspection')).uploadAssetId : undefined;
+      const result = await createInspectionFnc(phaseId, {
+        clientCreationId: crypto.randomUUID(),
+        businessReference: String(form.get('reference') ?? '').trim() || null,
+        description, ...(uploadAssetId ? { uploadAssetId } : {}), expectedRevision: evidence.revision,
+      });
+      setAdding(false);
+      return result;
+    });
+  }
+  async function update(event: FormEvent<HTMLFormElement>, fnc: InspectionFncView) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const description = String(form.get('description') ?? '').trim();
+    if (!description) return;
+    await run(async () => {
+      const result = await updateInspectionFnc(fnc.id, { businessReference: String(form.get('reference') ?? '').trim() || null, description, expectedRevision: evidence.revision });
+      setEditing(null);
+      return result;
+    });
+  }
+  async function fncPdf(fnc: InspectionFncView, file: File | undefined) {
+    if (!file) return;
+    await run(async () => {
+      const asset = await uploadFile(file, 'site-inspection');
+      return recordInspectionFncDocument(fnc.id, { uploadAssetId: asset.uploadAssetId, expectedRevision: evidence.revision, expectedDocumentVersionId: fnc.documentVersionId });
+    });
+  }
+
+  const ready = evidence.evidenceStage === 'result_evidence_ready_for_closure_cr';
+  return <section className="card space-y-4" aria-label="Preuves de résultat de l’inspection" data-request-id={requestId}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 className="text-sm font-semibold text-anac-navy">Preuves de résultat</h2><p className="mt-1 text-xs text-anac-muted">Rapport de supervision et fiches de non-conformité individuelles</p></div>
+      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${ready ? 'bg-anac-success/10 text-anac-success' : 'bg-amber-50 text-amber-800'}`}>
+        {ready ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}{ready ? 'Prêtes pour le CR de clôture' : 'Preuves incomplètes'}
+      </span>
+    </div>
+    {error && <p role="alert" className="rounded border border-anac-danger/20 bg-anac-danger/5 px-3 py-2 text-sm text-anac-danger">{error}</p>}
+    <div className="rounded-lg border border-anac-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-medium">Rapport de supervision</h3><p className="text-xs text-anac-muted">{evidence.supervisionReport.present ? evidence.supervisionReport.document?.originalName : 'PDF obligatoire manquant'}</p></div>
+        <div className="flex items-center gap-2">{evidence.supervisionReport.document && <FileLink address={evidence.supervisionReport.document.fileUrl} download>Télécharger</FileLink>}
+          {!readOnly && (evidence.capabilities.canUploadSupervisionReport || evidence.capabilities.canReplaceSupervisionReport) && <label className="cursor-pointer text-sm font-medium text-anac-blue underline">{evidence.supervisionReport.present ? 'Remplacer le PDF' : 'Ajouter le PDF'}<input className="sr-only" aria-label="PDF du rapport de supervision" type="file" accept="application/pdf" disabled={busy} onChange={event => void supervision(event.target.files?.[0])} /></label>}
+        </div></div>
+    </div>
+    <div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold text-anac-navy">FNC individuelles</h3><p className="text-xs text-anac-muted">{evidence.fncCount} FNC · {evidence.fncIncompleteCount} sans PDF</p></div>
+      {!readOnly && evidence.capabilities.canCreateFnc && <Button size="sm" variant="secondary" disabled={busy} onClick={() => setAdding(value => !value)}><Plus size={14} />Ajouter une FNC</Button>}
+    </div>
+    {adding && <FncForm busy={busy} onSubmit={create} onCancel={() => setAdding(false)} />}
+    {evidence.fncs.length === 0 ? <p className="rounded-lg border border-dashed border-anac-border px-3 py-4 text-center text-sm text-anac-muted">Aucune FNC déclarée : zéro FNC est un résultat valide.</p> : <div className="space-y-3">{evidence.fncs.map((fnc, index) => <article key={fnc.id} className="rounded-lg border border-anac-border p-3" aria-label={`FNC ${index + 1}`}>
+      {editing === fnc.id ? <FncForm fnc={fnc} busy={busy} onSubmit={event => update(event, fnc)} onCancel={() => setEditing(null)} /> : <>
+        <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-anac-muted">FNC {index + 1}{fnc.businessReference ? ` · ${fnc.businessReference}` : ''}</p><p className="mt-1 whitespace-pre-wrap text-sm text-anac-text">{fnc.description}</p></div><span className={`text-xs font-medium ${fnc.hasDocument ? 'text-anac-success' : 'text-amber-800'}`}>{fnc.hasDocument ? 'PDF documenté' : 'PDF individuel manquant'}</span></div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">{fnc.document && <FileLink address={fnc.document.fileUrl} download>Télécharger le PDF FNC {index + 1}</FileLink>}
+          {!readOnly && evidence.capabilities.canEditFnc && <button type="button" className="text-sm text-anac-blue underline" disabled={busy} onClick={() => setEditing(fnc.id)}>Corriger les métadonnées</button>}
+          {!readOnly && (fnc.hasDocument ? evidence.capabilities.canReplaceFncDocument : evidence.capabilities.canUploadFncDocument) && <label className="cursor-pointer text-sm text-anac-blue underline">{fnc.hasDocument ? 'Remplacer son PDF' : 'Joindre son PDF'}<input className="sr-only" aria-label={`PDF de la FNC ${index + 1}`} type="file" accept="application/pdf" disabled={busy} onChange={event => void fncPdf(fnc, event.target.files?.[0])} /></label>}
+        </div></>}
+    </article>)}</div>}
+    <p className="text-xs text-anac-muted"><FileText size={12} className="mr-1 inline" />Chaque FNC conserve sa propre identité et son propre PDF. Cette préparation ne clôture pas M6.</p>
+  </section>;
+}
+
+function FncForm({ fnc, busy, onSubmit, onCancel }: { fnc?: InspectionFncView; busy: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) {
+  return <form onSubmit={onSubmit} className="space-y-3 rounded-lg border border-anac-blue/20 bg-anac-blue/5 p-3">
+    <label className="block text-xs font-semibold text-anac-muted">Référence métier (facultative)<input name="reference" defaultValue={fnc?.businessReference ?? ''} maxLength={100} className="input mt-1" /></label>
+    <label className="block text-xs font-semibold text-anac-muted">Description<textarea name="description" defaultValue={fnc?.description ?? ''} maxLength={4000} rows={3} required className="input mt-1 h-auto py-2" /></label>
+    {!fnc && <label className="block text-xs font-semibold text-anac-muted">PDF individuel (facultatif à la création)<input name="pdf" type="file" accept="application/pdf" className="mt-1 block text-sm" /></label>}
+    <div className="flex gap-2"><Button size="sm" type="submit" disabled={busy}>{fnc ? 'Enregistrer la correction' : 'Créer la FNC'}</Button><Button size="sm" type="button" variant="secondary" disabled={busy} onClick={onCancel}>Annuler</Button></div>
+  </form>;
+}

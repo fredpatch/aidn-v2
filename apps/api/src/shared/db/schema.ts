@@ -6,6 +6,7 @@ import {
   boolean,
   timestamp,
   integer,
+  uuid,
   pgEnum,
   jsonb,
   index,
@@ -182,6 +183,8 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'orientation_report_final',
   'dossier_team_proposal',
   'inspection_audit_plan',
+  'inspection_supervision_report',
+  'inspection_fnc',
 ]);
 
 /** M3/M4 - blank template forms DN makes available for applicants to download
@@ -936,6 +939,25 @@ export const inspectionResultPackages = pgTable('inspection_result_packages', {
   foreignKey({ name: 'inspection_result_packages_visit_context_fk', columns: [t.siteVisitId, t.phaseId],
     foreignColumns: [meetings.id, meetings.phaseId] }),
   check('inspection_result_packages_revision_chk', sql`${t.revision} >= 0`),
+]);
+
+/** D2: one stable finding identity per individual FNC form. */
+export const inspectionFncs = pgTable('inspection_fncs', {
+  id: serial('id').primaryKey(),
+  resultPackageId: integer('result_package_id').notNull()
+    .references(() => inspectionResultPackages.id, { onDelete: 'restrict' }),
+  clientCreationId: uuid('client_creation_id').notNull(),
+  businessReference: varchar('business_reference', { length: 100 }),
+  description: text('description').notNull(),
+  documentVersionId: integer('document_version_id').references(() => documentVersions.id, { onDelete: 'restrict' }),
+  createdByUserId: integer('created_by_user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, t => [
+  unique('inspection_fncs_package_creation_key').on(t.resultPackageId, t.clientCreationId),
+  uniqueIndex('inspection_fncs_document_version_idx').on(t.documentVersionId),
+  index('inspection_fncs_package_idx').on(t.resultPackageId),
+  check('inspection_fncs_business_reference_chk', sql`${t.businessReference} IS NULL OR (${t.businessReference} = btrim(${t.businessReference}) AND ${t.businessReference} ~ '[^[:space:]]' AND char_length(${t.businessReference}) <= 100)`),
+  check('inspection_fncs_description_chk', sql`${t.description} = btrim(${t.description}) AND ${t.description} ~ '[^[:space:]]' AND char_length(${t.description}) <= 4000`),
 ]);
 
 export const notifications = pgTable(

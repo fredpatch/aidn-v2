@@ -17,6 +17,7 @@ import { canAct } from '../../lib/next-action-owner';
 import { cn } from '../../lib/utils';
 import { inspectionCallout } from './inspectionCopy';
 import InspectionExecutionCard from '../phases/site-inspection/components/InspectionExecutionCard';
+import InspectionResultEvidenceCard from '../phases/site-inspection/components/InspectionResultEvidenceCard';
 
 type VerdictValue = 'compliant' | 'non_compliant' | 'compliant_with_reserves';
 
@@ -179,6 +180,7 @@ export function InspectionPane({
       }}
     >
       {managed && <InspectionExecutionCard execution={item} siteVisit={item.siteVisit} requestId={String(item.requestId)} planId={item.executionPlanId} documentVersionId={item.executionDocumentVersionId} canMarkPerformed={item.capabilities?.canMarkInspectionPerformed === true && !item.dossierClosed} />}
+      {item.resultEvidence && <InspectionResultEvidenceCard key={`${item.requestId}:${item.resultEvidence.packageId}`} phaseId={item.phaseId} requestId={String(item.requestId)} evidence={item.resultEvidence} />}
       <PanelBlock title="Détails de la mission" icon={ClipboardList}>
         <Info label="Type de demande" value={REQUEST_TYPE_LABELS[item.requestType] ?? item.requestType} />
         <Info label="Paiement" value={paymentLabel(item.payment?.status)} />

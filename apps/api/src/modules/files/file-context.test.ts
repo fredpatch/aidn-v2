@@ -14,6 +14,7 @@ const phases: Record<number, { requestId: number; phaseCode: string }> = {
 
 const store: FileContextStore = {
   async findInspectionAuditPlan() { return null; },
+  async findInspectionResultEvidence() { return null; },
   async isFormalGateCircuitSource() { return false; },
   async findSignedPreliminaryClosure() { return null; },
   async findProposalRequest(id){return id===96?1:null;},

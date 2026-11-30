@@ -1,0 +1,133 @@
+{
+  "startedAt": "2026-11-30T09:04:31.452Z",
+  "database": "inspection_d2_browser_1796029378597",
+  "viewport": {
+    "width": 1440,
+    "height": 1100
+  },
+  "checks": [
+    {
+      "name": "Scenario A - supervision plus zero FNC is ready without completion",
+      "status": "PASS",
+      "detail": {
+        "state": {
+          "revision": 1,
+          "completed_at": null
+        },
+        "phase": {
+          "status": "open",
+          "closed_at": null
+        },
+        "fncCount": 0
+      }
+    },
+    {
+      "name": "Scenario B - two FNC identities own two independent PDFs",
+      "status": "PASS",
+      "detail": [
+        {
+          "id": 1,
+          "document_version_id": 7,
+          "owner_id": 1,
+          "asset_id": 6,
+          "linked_owner_id": 1,
+          "storage_key": "dossiers/D2-TEST-ONLY/M6-demonstration-inspection/fncs/1/ac96177d-36c9-4a46-801e-37038153306d.pdf"
+        },
+        {
+          "id": 2,
+          "document_version_id": 8,
+          "owner_id": 2,
+          "asset_id": 7,
+          "linked_owner_id": 2,
+          "storage_key": "dossiers/D2-TEST-ONLY/M6-demonstration-inspection/fncs/2/454ef2de-3674-4f7c-9c42-158b65deb755.pdf"
+        }
+      ]
+    },
+    {
+      "name": "Scenario C - exact incomplete blocker disappears after its own PDF",
+      "status": "PASS",
+      "detail": {
+        "id": 3,
+        "document_version_id": 9
+      }
+    },
+    {
+      "name": "Scenario D - audience and mutation authority remain distinct",
+      "status": "PASS",
+      "detail": {
+        "dn": {
+          "readHasEvidence": true,
+          "mutation": {
+            "status": 403,
+            "data": {
+              "message": "Seule l’équipe dossier finale peut modifier ces preuves.",
+              "code": "INSPECTION_TEAM_MEMBERSHIP_REQUIRED"
+            }
+          }
+        },
+        "r3": {
+          "readHasEvidence": false,
+          "mutation": {
+            "status": 403,
+            "data": {
+              "message": "Seule l’équipe dossier finale peut modifier ces preuves.",
+              "code": "INSPECTION_TEAM_MEMBERSHIP_REQUIRED"
+            }
+          }
+        },
+        "su": {
+          "readHasEvidence": true,
+          "mutation": {
+            "status": 403,
+            "data": {
+              "message": "Seule l’équipe dossier finale peut modifier ces preuves.",
+              "code": "INSPECTION_TEAM_MEMBERSHIP_REQUIRED"
+            }
+          }
+        },
+        "finance": {
+          "readHasEvidence": false,
+          "mutation": {
+            "status": 403,
+            "data": {
+              "message": "Seule l’équipe dossier finale peut modifier ces preuves.",
+              "code": "INSPECTION_TEAM_MEMBERSHIP_REQUIRED"
+            }
+          }
+        },
+        "owner": {
+          "readHasEvidence": false
+        }
+      }
+    },
+    {
+      "name": "D2 never completes M6 and never opens M7",
+      "status": "PASS",
+      "detail": {
+        "packageState": {
+          "revision": 5,
+          "completed_at": null
+        },
+        "phase": {
+          "status": "open",
+          "closed_at": null
+        },
+        "m7": 0,
+        "verdicts": 0
+      }
+    }
+  ],
+  "fixture": {
+    "organisation": 1,
+    "applicant": 1,
+    "applicantEmail": "d2_owner@example.test",
+    "request": 1,
+    "phase": 2,
+    "team": 1,
+    "visit": 1,
+    "plan": 1,
+    "resultPackage": 1
+  },
+  "chrome": "Chrome/151.0.7922.47",
+  "finishedAt": "2026-11-30T09:04:48.504Z"
+}

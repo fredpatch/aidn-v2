@@ -1,5 +1,6 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
+import { getTableName } from 'drizzle-orm';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import * as schema from './schema.js';
 
@@ -15,4 +16,43 @@ it('pins the execution package to both exact plan and same-phase visit using rel
   assert.ok(config.columns.some(c => c.name === 'performed_at' && c.notNull));
   assert.ok(config.columns.some(c => c.name === 'created_at' && c.notNull));
   assert.ok(!config.columns.some(c => c.name.startsWith('validated_')));
+});
+
+it('models each FNC as one stable package identity with at most one independent document', () => {
+  const table = (schema as unknown as Record<string, PgTable>).inspectionFncs;
+  assert.ok(table, 'inspection FNC schema must exist');
+  const config = getTableConfig(table);
+  const columns = Object.fromEntries(config.columns.map(column => [column.name, column]));
+
+  assert.equal(columns.result_package_id.notNull, true);
+  assert.equal(columns.client_creation_id.notNull, true);
+  assert.equal(columns.client_creation_id.columnType, 'PgUUID');
+  assert.equal(columns.business_reference.notNull, false);
+  assert.equal(columns.description.notNull, true);
+  assert.equal(columns.document_version_id.notNull, false);
+  assert.equal(columns.created_by_user_id.notNull, true);
+  assert.equal(columns.created_at.notNull, true);
+
+  const packageKey = config.foreignKeys.find(key =>
+    key.reference().columns.map(column => column.name).join(',') === 'result_package_id'
+  );
+  const packageReference = packageKey?.reference();
+  assert.equal(packageReference?.foreignColumns.map(column => column.name).join(','), 'id');
+  assert.equal(packageReference ? getTableName(packageReference.foreignTable) : null, 'inspection_result_packages');
+  assert.equal(packageKey?.onDelete, 'restrict');
+
+  assert.ok(config.uniqueConstraints.some(constraint =>
+    constraint.columns.map(column => column.name).join(',') === 'result_package_id,client_creation_id'
+  ));
+  assert.ok(config.indexes.some(index => index.config.unique
+    && index.config.columns.some(column => 'name' in column && column.name === 'document_version_id')));
+  assert.ok(config.checks.some(check => check.name === 'inspection_fncs_business_reference_chk'));
+  assert.ok(config.checks.some(check => check.name === 'inspection_fncs_description_chk'));
+  assert.ok(!config.columns.some(column => ['status', 'accepted', 'rejected', 'closed', 'corrective_action', 'validated_at', 'validated_by'].includes(column.name)));
+});
+
+it('registers D2 evidence owners without adding a closure-CR owner', () => {
+  assert.ok(schema.documentOwnerTypeEnum.enumValues.includes('inspection_supervision_report' as never));
+  assert.ok(schema.documentOwnerTypeEnum.enumValues.includes('inspection_fnc' as never));
+  assert.equal(schema.documentOwnerTypeEnum.enumValues.some(value => value.includes('inspection_closure')), false);
 });

@@ -161,4 +161,26 @@ describe('canAccessFile', () => {
   it('refuses an unknown stage rather than guessing', () => {
     assert.equal(canAccessFile(staff('dn_agent'), dossier('M9')), false);
   });
+
+  it('keeps D2 evidence internal to current evidence, final-team members and DN readers', () => {
+    for (const ownerType of ['inspection_supervision_report', 'inspection_fnc']) {
+      const current: FileContext = {
+        ...dossier('M6', ownerType),
+        currentResultEvidence: true,
+        resultEvidenceMember: false,
+      } as FileContext;
+      const member: FileContext = { ...current, resultEvidenceMember: true } as FileContext;
+      assert.equal(canAccessFile({ kind: 'staff', userId: 10, roles: ['reception'] }, member), true);
+      assert.equal(canAccessFile(staff('dn_agent'), current), true);
+      assert.equal(canAccessFile(staff('dn_supervisor'), current), true);
+      assert.equal(canAccessFile(staff('s5_agent'), current), false);
+      assert.equal(canAccessFile(staff('r3_agent'), current), false);
+      assert.equal(canAccessFile({ kind: 'staff', userId: 10, roles: ['assistant_dn'] }, current), false);
+      assert.equal(canAccessFile(applicant(7), member), false);
+      assert.equal(canAccessFile(applicant(8), member), false);
+      assert.equal(canAccessFile({ kind: 'staff', userId: 11, roles: ['reception'] }, { ...member, resultEvidenceMember: false } as FileContext), false);
+      assert.equal(canAccessFile(staff('SU'), current), true, 'existing SU read support remains read-only');
+      assert.equal(canAccessFile(staff('dn_agent'), { ...current, currentResultEvidence: false } as FileContext), false);
+    }
+  });
 });

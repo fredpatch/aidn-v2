@@ -27,6 +27,8 @@ import { assertDossierOpen, assertMeetingDossierOpen, assertPhaseDossierOpen, do
 import { isAssignedDossierTeamMember, loadAssignedDossierTeamRequestIds } from '../dossier-teams/dossier-team-membership.js';
 import { isManagedInspection, recordInspectionPerformed, loadInspectionExecutionDecision, loadInspectionExecutionDecisions } from './execution/execution.service.js';
 import { loadAuditPlanReadModel } from './audit-plan/audit-plan.service.js';
+import { loadInspectionResultFacts, loadInspectionResultFactsByPhase, toInspectionResultEvidenceView } from './result-evidence/result-evidence.facts.js';
+import type { InspectionResultEvidenceView } from './result-evidence/result-evidence.types.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
   return {
@@ -135,11 +137,15 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
   if (planning) planning.capabilities.canUploadPlan = planning.capabilities.canUploadPlan && viewerRoles.some(role => ['dn_agent','dn_supervisor','SU'].includes(role));
   if (planning) planning.capabilities.canSendInvoice = planning.capabilities.canSendInvoice && viewerRoles.some(role => role === 's5_agent' || role === 'SU');
   const execution = audience !== 'applicant' ? await loadInspectionExecutionDecision(db, phase.id, { userId: viewerId ?? 0 }) : null;
+  const resultEvidence = audience === 'dn' && execution?.resultPackageId
+    ? toInspectionResultEvidenceView(await loadInspectionResultFacts(db, phase.id, { userId: viewerId ?? 0 }))
+    : null;
   return {
     ...(execution?.managedInspection ? { managedInspection: true, executionStage: execution.executionStage, performedAt: execution.performedAt, recordedAt: execution.recordedAt, performedBy: execution.performedBy, resultPackageId: execution.resultPackageId, executionPlanId: execution.planId, executionDocumentVersionId: execution.documentVersionId, executionBlocker: execution.blockerCode } : {}),
     ...(planning ? audience === 'finance' ? { planningStage: planning.planningStage, planningBlocker: planning.planningBlocker,
       capabilities: { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: planning.capabilities.canSendInvoice } } : planning : {}),
     ...(execution?.managedInspection ? { capabilities: { ...(planning?.capabilities ?? { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: false }), canMarkInspectionPerformed: execution.allowed, canSubmitLegacyVerdict: false } } : {}),
+    ...(resultEvidence ? { resultEvidence } : {}),
     phase: {
       id: phase.id,
       status: phase.status,
@@ -384,6 +390,7 @@ type QueueRow = {
   phaseId: number; phaseStatus: string; requestId: number; requestReference: string; requestType: string;
   requestStatus: string; organisationName: string; agentName: string | null;
   execution?: Awaited<ReturnType<typeof loadInspectionExecutionDecision>>; member?: boolean;
+  resultEvidence?: InspectionResultEvidenceView | null;
   payment: typeof payments.$inferSelect | null; siteVisit: typeof meetings.$inferSelect; inspection: typeof siteInspections.$inferSelect | null;
 };
 type Op = Pick<InspectionQueueItem, 'bucket' | 'state' | 'owner' | 'actionKey' | 'blockReason' | 'urgency' | 'dueAt'>;
@@ -427,6 +434,7 @@ export function buildInspectionItem(row: QueueRow, viewerId: number, now: Date):
     siteVisit: toSiteVisitView(row.siteVisit),
     inspection: row.inspection ? toInspectionView(row.inspection) : null,
     ...(row.execution?.managedInspection ? { managedInspection: true, executionStage: row.execution.executionStage, performedAt: row.execution.performedAt, recordedAt: row.execution.recordedAt, performedBy: row.execution.performedBy, resultPackageId: row.execution.resultPackageId, executionPlanId: row.execution.planId, executionDocumentVersionId: row.execution.documentVersionId, capabilities: { canMarkInspectionPerformed: row.execution.allowed, canSubmitLegacyVerdict: false } } : {}),
+    ...(row.resultEvidence ? { resultEvidence: row.resultEvidence } : {}),
     assignedToViewer: row.execution?.managedInspection ? !!row.member : row.siteVisit.dnAgentId === viewerId,
     assignedAgentName: row.agentName,
   };
@@ -469,6 +477,16 @@ export async function getMyQueue(viewer: { userId: number; roles: readonly strin
     .orderBy(desc(meetings.scheduledAt));
   const membership = await loadAssignedDossierTeamRequestIds(db, rows.map(row => row.requestId), viewer.userId);
   const decisions = await loadInspectionExecutionDecisions(db, rows.map(row => row.phaseId), viewer);
-  const items = rows.filter(row => seeAll || (decisions.get(row.phaseId)?.managedInspection ? membership.has(row.requestId) : viewer.roles.some(role => ['r3_agent','SU'].includes(role)) && row.siteVisit.dnAgentId === viewer.userId)).map(row => buildInspectionItem({ ...row, member: membership.has(row.requestId), execution: decisions.get(row.phaseId) }, viewer.userId, now));
+  const visible = rows.filter(row => seeAll || (decisions.get(row.phaseId)?.managedInspection ? membership.has(row.requestId) : viewer.roles.some(role => ['r3_agent','SU'].includes(role)) && row.siteVisit.dnAgentId === viewer.userId));
+  // Keep the queue query shape constant whether zero, one or many result
+  // packages exist. The facts loader batches every table and never queries per
+  // mission or FNC.
+  const resultFacts = await loadInspectionResultFactsByPhase(db, visible.map(row => row.phaseId), viewer);
+  const items = visible.map(row => buildInspectionItem({
+    ...row,
+    member: membership.has(row.requestId),
+    execution: decisions.get(row.phaseId),
+    resultEvidence: toInspectionResultEvidenceView(resultFacts.get(row.phaseId) ?? null),
+  }, viewer.userId, now));
   return { items, counts: countBuckets(INSPECTION_BUCKETS, items) };
 }

@@ -6,7 +6,7 @@ import { toApplicantAuditPlanView } from './audit-plan/audit-plan.view.js';
  *  internal user id, not applicant data. */
 export type ApplicantSiteVisitView = Omit<SiteVisitView, 'r3AgentId'>;
 
-export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle, 'siteVisit' | 'inspection' | 'currentAuditPlan' | 'auditPlanHistory' | 'capabilities' | 'planningBlocker' | 'managedInspection' | 'executionStage' | 'performedAt' | 'recordedAt' | 'performedBy' | 'resultPackageId' | 'executionPlanId' | 'executionDocumentVersionId' | 'executionBlocker'> {
+export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle, 'siteVisit' | 'inspection' | 'currentAuditPlan' | 'auditPlanHistory' | 'capabilities' | 'planningBlocker' | 'managedInspection' | 'executionStage' | 'performedAt' | 'recordedAt' | 'performedBy' | 'resultPackageId' | 'executionPlanId' | 'executionDocumentVersionId' | 'executionBlocker' | 'resultEvidence'> {
   currentAuditPlan?: ApplicantAuditPlanView | null;
   capabilities?: { canConfirmPlan: boolean; canRequestRevision: boolean };
   siteVisit: ApplicantSiteVisitView | null;

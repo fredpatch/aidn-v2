@@ -12,11 +12,19 @@ import {
 import { toApplicantSiteInspectionBundle } from './applicant-view.js';
 import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
 import { parsePaymentRejection } from '../payments/payment-rejection-input.js';
+import * as resultEvidenceService from './result-evidence/result-evidence.service.js';
 
 async function checkApplicantOwnership(req: Request, requestId: number): Promise<boolean> {
   if (!req.applicant) return true;
   const [request] = await db.select().from(requests).where(eq(requests.id, requestId));
   return !!request && request.applicantId === req.applicant.applicantId;
+}
+
+function positiveRouteId(value: unknown): number {
+  if (typeof value !== 'string') throw new Error('RESULT_EVIDENCE_INPUT_INVALID');
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('RESULT_EVIDENCE_INPUT_INVALID');
+  return id;
 }
 
 export async function openPhase(req: Request, res: Response): Promise<void> {
@@ -170,6 +178,58 @@ export async function getMyQueue(req: Request, res: Response): Promise<void> {
   try {
     const queue = await inspectionService.getMyQueue({ userId: req.user!.userId, roles: req.user!.roles });
     res.json(queue);
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+export async function recordSupervisionReport(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await resultEvidenceService.recordSupervisionReport(
+      positiveRouteId(req.params.phaseId),
+      { userId: req.user!.userId },
+      req.body
+    );
+    res.json(result);
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+export async function createInspectionFnc(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await resultEvidenceService.createInspectionFnc(
+      positiveRouteId(req.params.phaseId),
+      { userId: req.user!.userId },
+      req.body
+    );
+    res.status(201).json(result);
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+export async function updateInspectionFnc(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await resultEvidenceService.updateInspectionFnc(
+      positiveRouteId(req.params.fncId),
+      { userId: req.user!.userId },
+      req.body
+    );
+    res.json(result);
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+export async function recordInspectionFncDocument(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await resultEvidenceService.recordInspectionFncDocument(
+      positiveRouteId(req.params.fncId),
+      { userId: req.user!.userId },
+      req.body
+    );
+    res.json(result);
   } catch (error) {
     handleSiteInspectionError(res, error);
   }

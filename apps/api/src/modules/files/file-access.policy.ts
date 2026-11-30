@@ -24,6 +24,10 @@ export type FileContext =
       formalGateCircuitSource?: boolean;
       /** Exact pinned audit-plan document and asset; false for superseded plans. */
       currentAuditPlan?: boolean;
+      /** Exact current D2 evidence document and asset. */
+      currentResultEvidence?: boolean;
+      /** Live final-team membership for the requesting staff user. */
+      resultEvidenceMember?: boolean;
     }
   | { kind: 'template'; active: boolean; isCurrent: boolean }
   | { kind: 'report' }
@@ -80,6 +84,10 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
         return actor.kind === 'applicant'
           ? context.applicantId === actor.applicantId && context.currentAuditPlan === true
           : hasRole(actor, DN);
+      }
+      if (context.ownerType === 'inspection_supervision_report' || context.ownerType === 'inspection_fnc') {
+        if (context.currentResultEvidence !== true || actor.kind === 'applicant') return false;
+        return context.resultEvidenceMember === true || hasRole(actor, DN);
       }
       if (actor.kind === 'applicant') {
         if (context.ownerType === 'phase_closure_document') {

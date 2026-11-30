@@ -9,6 +9,8 @@ import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { canAccessFile, type FileActor } from './file-access.policy.js';
 import { createDbFileContextStore, resolveAssetContext } from './file-context.js';
 import { resolveStoragePath } from './file-delivery.js';
+import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
+import { isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
 
 export type StoredAsset = typeof uploadAssets.$inferSelect;
 
@@ -25,12 +27,17 @@ export async function authorizeFile(actor: FileActor, id: number): Promise<Store
   const context = await resolveAssetContext(asset, createDbFileContextStore(db));
   // Transmitted plans fail closed on broken evidence even for maintenance SU.
   if (asset.linkedOwnerType === 'inspection_audit_plan' && context.kind !== 'dossier') return null;
-  return canAccessFile(actor, context) ? asset : null;
+  if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType) && context.kind !== 'dossier') return null;
+  const authorizedContext = isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)
+    && context.kind === 'dossier' && actor.kind === 'staff'
+    ? { ...context, resultEvidenceMember: await isAssignedDossierTeamMember(db, context.requestId, actor.userId) }
+    : context;
+  return canAccessFile(actor, authorizedContext) ? asset : null;
 }
 
 /** Native plan grants recheck their signed identity and the current plan policy.
  * Other owners keep the existing five-minute grant behavior. */
-export async function authorizeAuditPlanGrant(subject: FileGrantSubject, id: number): Promise<StoredAsset | null> {
+export async function authorizeProtectedEvidenceGrant(subject: FileGrantSubject, id: number): Promise<StoredAsset | null> {
   if (subject.kind === 'applicant') {
     const [account] = await db.select({ id: applicants.id }).from(applicants).where(and(
       eq(applicants.id, subject.applicantId), eq(applicants.active, true), eq(applicants.mustChangePassword, false)
@@ -42,6 +49,8 @@ export async function authorizeAuditPlanGrant(subject: FileGrantSubject, id: num
     .where(and(eq(users.id, subject.userId), eq(users.active, true)));
   return authorizeFile({ ...subject, roles: roles.map(row => row.role) }, id);
 }
+
+export const authorizeAuditPlanGrant = authorizeProtectedEvidenceGrant;
 
 /** Absolute path and size of the asset's file, or null if it is missing
  *  on disk or its storage key is unsafe. */

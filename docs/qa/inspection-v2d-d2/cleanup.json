@@ -1,0 +1,45 @@
+{
+  "database": "inspection_d2_browser_1796029378597",
+  "ports": [
+    4153,
+    5183,
+    5184
+  ],
+  "processes": [
+    {
+      "pid": 27100,
+      "killed": false,
+      "exitCode": 0
+    },
+    {
+      "pid": 13300,
+      "killed": true,
+      "exitCode": null
+    },
+    {
+      "pid": 23548,
+      "killed": true,
+      "exitCode": null
+    },
+    {
+      "pid": 19848,
+      "killed": true,
+      "exitCode": null
+    }
+  ],
+  "uploadKeysRemoved": [
+    "reference/document-templates/preliminary_evaluation_declaration/3b948ca5-05f7-415c-9d30-5636d816e009.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_010/4f71e45a-8585-4298-b665-fec11c64c6b9.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_011/b6fe0084-701e-44ee-a838-61d3f233150d.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_012/a6a164ad-7872-4163-bc25-b0ccbc525f65.docx",
+    "dossiers/D2-TEST-ONLY/M6-demonstration-inspection/supervision-reports/9fdbe026-d86e-433e-b7f4-58939fe2b83a.pdf",
+    "dossiers/D2-TEST-ONLY/M6-demonstration-inspection/fncs/3/632b6541-3542-4389-81f2-5fc3e718750f.pdf",
+    "dossiers/D2-TEST-ONLY/M6-demonstration-inspection/fncs/1/ac96177d-36c9-4a46-801e-37038153306d.pdf",
+    "dossiers/D2-TEST-ONLY/M6-demonstration-inspection/fncs/2/454ef2de-3674-4f7c-9c42-158b65deb755.pdf"
+  ],
+  "at": "2026-11-30T09:05:01.981Z",
+  "databaseDropped": true,
+  "privateConfigurationRemoved": true,
+  "verificationAt": "2026-11-30T09:05:02.796Z",
+  "ownDatabaseAbsenceVerified": true
+}

@@ -108,6 +108,10 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'site-inspection POST /phases/:phaseId/audit-plans': 'payment-root transaction checks closed dossier and phase; C1 HTTP matrix',
   'site-inspection POST /audit-plans/:planId/confirm': 'payment-root transaction and closed dossier/phase C2 HTTP matrix',
   'site-inspection POST /audit-plans/:planId/request-revision': 'payment-root transaction and closed dossier/phase C2 HTTP matrix',
+  'site-inspection POST /phases/:phaseId/supervision-report': 'D2 shared result-evidence policy checks closed dossier under lock',
+  'site-inspection POST /phases/:phaseId/fncs': 'D2 shared result-evidence policy checks closed dossier under lock',
+  'site-inspection PATCH /fncs/:fncId': 'D2 shared result-evidence policy checks closed dossier under lock',
+  'site-inspection POST /fncs/:fncId/document': 'D2 shared result-evidence policy checks closed dossier under lock',
 };
 
 function writeRoutes(): string[] {

@@ -6,6 +6,7 @@ import type {
   InspectionQueueResponse,
   MarkInspectionPerformedCommand,
   InspectionExecutionResult,
+  InspectionResultEvidenceView,
 } from './site-inspection.types';
 
 export async function fetchSiteInspectionBundle(requestId: string): Promise<SiteInspectionBundle> {
@@ -69,6 +70,28 @@ export async function submitVerdict(
 
 export async function fetchMyQueue(): Promise<InspectionQueueResponse> {
   const { data } = await api.get('/site-inspection/my-queue');
+  return data;
+}
+
+export type ResultEvidenceResult = { resultEvidence: InspectionResultEvidenceView };
+
+export async function recordSupervisionReport(phaseId: number, command: { uploadAssetId: number; expectedRevision: number; expectedDocumentVersionId: number | null }): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/phases/${phaseId}/supervision-report`, command);
+  return data;
+}
+
+export async function createInspectionFnc(phaseId: number, command: { clientCreationId: string; businessReference?: string | null; description: string; uploadAssetId?: number; expectedRevision: number }): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/phases/${phaseId}/fncs`, command);
+  return data;
+}
+
+export async function updateInspectionFnc(fncId: number, command: { businessReference?: string | null; description: string; expectedRevision: number }): Promise<ResultEvidenceResult> {
+  const { data } = await api.patch(`/site-inspection/fncs/${fncId}`, command);
+  return data;
+}
+
+export async function recordInspectionFncDocument(fncId: number, command: { uploadAssetId: number; expectedRevision: number; expectedDocumentVersionId: number | null }): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/fncs/${fncId}/document`, command);
   return data;
 }
 

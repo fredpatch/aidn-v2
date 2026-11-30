@@ -714,6 +714,21 @@ export const handleDeepEvaluationError = createErrorHandler(
 export const handleSiteInspectionError = createErrorHandler(
   {
     ...UPLOAD_ATTACH_ERRORS,
+    RESULT_EVIDENCE_INPUT_INVALID: { status: 400, message: 'Les données de preuve de résultat sont invalides.' },
+    RESULT_EVIDENCE_PHASE_NOT_FOUND: { status: 404, message: 'Phase d’inspection introuvable.' },
+    INSPECTION_FNC_NOT_FOUND: { status: 404, message: 'FNC introuvable.' },
+    INSPECTION_TEAM_MEMBERSHIP_REQUIRED: { status: 403, message: 'Seule l’équipe dossier finale peut modifier ces preuves.' },
+    RESULT_EVIDENCE_PHASE_NOT_OPEN: { status: 409, message: 'La phase M6 doit être ouverte.' },
+    RESULT_EVIDENCE_PHASE_PASSED: { status: 409, message: 'Le dossier a déjà dépassé la phase M6.' },
+    RESULT_EVIDENCE_MANAGED_INSPECTION_REQUIRED: { status: 409, message: 'Le plan d’inspection géré est requis.' },
+    RESULT_EVIDENCE_PACKAGE_REQUIRED: { status: 409, message: 'Le paquet de résultats d’inspection est requis.' },
+    RESULT_EVIDENCE_PACKAGE_INTEGRITY_CONFLICT: { status: 409, message: 'Le paquet de résultats ne correspond plus au plan ou à la visite courants.' },
+    RESULT_EVIDENCE_VISIT_NOT_HELD: { status: 409, message: 'La visite doit être tenue avant la saisie des résultats.' },
+    RESULT_EVIDENCE_PACKAGE_COMPLETED: { status: 409, message: 'Le paquet de résultats est déjà finalisé.' },
+    RESULT_EVIDENCE_STALE: { status: 409, message: 'Les preuves ont changé. Actualisez le dossier avant de réessayer.' },
+    RESULT_EVIDENCE_DOCUMENT_STALE: { status: 409, message: 'Le document a changé. Actualisez le dossier avant de réessayer.' },
+    RESULT_EVIDENCE_CREATION_REPLAY_CONFLICT: { status: 409, message: 'Cette clé de création FNC est déjà utilisée avec un contenu différent.' },
+    RESULT_EVIDENCE_DOCUMENT_INVALID: { status: 409, message: 'Le PDF de preuve ne peut pas être retenu comme preuve valide.' },
     REQUEST_NOT_FOUND: { status: 404, message: 'Demande introuvable.' },
     M5_NOT_CLOSED: {
       status: 409,

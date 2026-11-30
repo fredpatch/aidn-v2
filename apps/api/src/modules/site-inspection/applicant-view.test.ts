@@ -33,6 +33,19 @@ const full = (): SiteInspectionBundle => ({
 });
 
 describe('toApplicantSiteInspectionBundle', () => {
+  it('explicitly excludes every D2 result-evidence fact', () => {
+    const source = full();
+    source.resultEvidence = {
+      packageId: 77, revision: 4, performedAt: AT, recordedAt: AT,
+      supervisionReport: { present: true, documentVersionId: 88, document: { documentVersionId: 88, assetId: 99, fileUrl: 'secret-pdf', originalName: 'supervision.pdf', mimeType: 'application/pdf', sizeBytes: 100 } },
+      fncs: [{ id: 12, clientCreationId: '88888888-8888-4888-8888-888888888888', businessReference: 'FNC-SECRET', description: 'internal finding', hasDocument: false, documentVersionId: null, document: null, createdAt: AT }],
+      fncCount: 1, fncFullyDocumentedCount: 0, fncIncompleteCount: 1, incompleteFncIds: [12],
+      evidenceStage: 'result_evidence_in_progress',
+      capabilities: { canUploadSupervisionReport: false, canReplaceSupervisionReport: true, canCreateFnc: true, canEditFnc: true, canUploadFncDocument: true, canReplaceFncDocument: true },
+    };
+    assert.doesNotMatch(JSON.stringify(toApplicantSiteInspectionBundle(source)), /resultEvidence|FNC-SECRET|secret-pdf|internal finding/);
+  });
+
   it('never carries the avis R3, even when one exists', () => {
     const out = toApplicantSiteInspectionBundle(full());
     assert.equal(out.inspection, null);

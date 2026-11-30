@@ -1,5 +1,7 @@
 export const UPLOAD_OWNER_TYPES = [
   'inspection_audit_plan',
+  'inspection_supervision_report',
+  'inspection_fnc',
   'dg_circuit_document',
   'formal_request_document',
   'preliminary_evaluation_form',
@@ -17,3 +19,14 @@ export const UPLOAD_OWNER_TYPES = [
 ] as const;
 
 export type UploadOwnerType = (typeof UPLOAD_OWNER_TYPES)[number];
+
+export const INSPECTION_RESULT_EVIDENCE_OWNER_TYPES = [
+  'inspection_supervision_report',
+  'inspection_fnc',
+] as const;
+
+export type InspectionResultEvidenceOwnerType = (typeof INSPECTION_RESULT_EVIDENCE_OWNER_TYPES)[number];
+
+export function isInspectionResultEvidenceOwnerType(value: string | null | undefined): value is InspectionResultEvidenceOwnerType {
+  return INSPECTION_RESULT_EVIDENCE_OWNER_TYPES.some(owner => owner === value);
+}

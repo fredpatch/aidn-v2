@@ -13,6 +13,8 @@ import { UPLOAD_OWNER_TYPES } from './uploads.types.js';
 function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
   return {
     inspectionAuditPlan: async () => undefined,
+    inspectionResultPackage: async () => undefined,
+    inspectionFnc: async () => undefined,
     dossierTeamProposal:async()=>undefined,
     legalDecision: async () => undefined,
     dgCircuitDocument: async () => undefined,
@@ -141,6 +143,21 @@ describe('resolveStorageContext', () => {
     assert.equal(await resolveStorageContext('certificate_document', 999, deps()), null);
     assert.equal(await resolveStorageContext('payment_proof', 999, deps()), null);
   });
+
+  it('places D2 supervision and each individual FNC in distinct M6 dossier contexts', async () => {
+    const supervision = await resolveStorageContext('inspection_supervision_report', 41, deps({
+      inspectionResultPackage: async () => ({ reference: 'DEM-D2' }),
+    }));
+    const fnc = await resolveStorageContext('inspection_fnc', 73, deps({
+      inspectionFnc: async () => ({ reference: 'DEM-D2', fncId: 73 }),
+    }));
+    assert.deepEqual(supervision, {
+      requestReference: 'DEM-D2', phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'supervision-reports',
+    });
+    assert.deepEqual(fnc, {
+      requestReference: 'DEM-D2', phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'fncs/73',
+    });
+  });
 });
 
 describe('isRelocatableOwnerType', () => {
@@ -157,6 +174,8 @@ describe('isRelocatableOwnerType', () => {
       'meeting_report_signed',
       'phase_closure_document',
       'certificate_document',
+      'inspection_supervision_report',
+      'inspection_fnc',
     ]) {
       assert.equal(isRelocatableOwnerType(t), true, t);
     }

@@ -169,6 +169,13 @@
       "when": 1795702436350,
       "tag": "0023_inspection_v2d_d1_execution",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796019347256,
+      "tag": "0024_inspection_v2d_d2_result_evidence",
+      "breakpoints": true
     }
   ]
 }

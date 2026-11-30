@@ -1,3 +1,19 @@
+# Current task — INSPECTION-V2D-D2 result evidence
+
+30 November 2026. Baseline `5a4dbbe285e2a7cff609639d50d1e64fe958b725`.
+Branch `codex/inspection-v2d-d2`. Protected supervision and individual FNC
+evidence, package revision/replay, internal read model and Admin evidence UI.
+Only active final-team membership grants mutation. Zero FNC is valid; every
+existing FNC requires its own identity and PDF. M6 remains open, `completed_at`
+remains null and M7 remains absent. No D3 behavior.
+
+Report `docs/technical/inspection-v2d-d2.md`; browser evidence and cleanup
+`docs/qa/inspection-v2d-d2/`; mapping
+`exploration-cache/06-workflows/INSPECTION_V2D_D2_RESULT_EVIDENCE.md`.
+No demonstration DB write, push, merge or amend. Stop after D2.
+
+## Previous task notes (historical)
+
 # Current task — INSPECTION-V2D-D1 execution and final-team authority
 
 26 November 2026. Baseline49c1422622e27b4a93b2e002f6b09f283edc3ac1 (C3).

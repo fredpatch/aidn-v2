@@ -1,6 +1,7 @@
 import type { InspectionActionKey, InspectionBucket, OperationalQueue, OperationalQueueItem } from '@aidn/shared';
 import type { InspectionExecutionDecision } from './execution/execution.service.js';
 import type { AuditPlanReadModel } from './audit-plan/audit-plan.types.js';
+import type { InspectionResultEvidenceView } from './result-evidence/result-evidence.types.js';
 
 export interface PaymentView {
   id: number;
@@ -37,6 +38,8 @@ export interface InspectionExecutionView {
   executionPlanId?: number | null; executionDocumentVersionId?: number | null; executionBlocker?: string | null;
 }
 export interface SiteInspectionBundle extends InspectionExecutionView {
+  /** Internal D2 read model. Applicant/Finance/CI projections never receive it. */
+  resultEvidence?: InspectionResultEvidenceView | null;
   currentAuditPlan?: AuditPlanReadModel['currentAuditPlan'];
   auditPlanHistory?: AuditPlanReadModel['auditPlanHistory'];
   planningStage?: AuditPlanReadModel['planningStage'];
@@ -54,6 +57,7 @@ export interface SiteInspectionBundle extends InspectionExecutionView {
 }
 
 export interface InspectionQueueItem extends OperationalQueueItem<InspectionBucket, InspectionActionKey>, InspectionExecutionView {
+  resultEvidence?: InspectionResultEvidenceView | null;
   capabilities?: { canMarkInspectionPerformed: boolean; canSubmitLegacyVerdict: boolean };
   phaseId: number;
   phaseStatus: string;

@@ -10,6 +10,7 @@ import PaymentCard from './components/PaymentCard';
 import AuditPlanCard from './components/AuditPlanCard';
 import SiteVisitCard from './components/SiteVisitCard';
 import InspectionExecutionCard from './components/InspectionExecutionCard';
+import InspectionResultEvidenceCard from './components/InspectionResultEvidenceCard';
 import VerdictCard from './components/VerdictCard';
 import { buildChecklist, formatDate, siteInspectionWorkflowSummary } from './helpers';
 import { useSiteInspectionBundle } from './hooks/useSiteInspectionBundle';
@@ -240,6 +241,8 @@ export default function SiteInspectionPhasePage() {
               canMarkHeld={canSubmitInspectionOpinion && !canOperateDnWorkflow}
               setActionError={setActionError}
             />}
+
+            {bundle.resultEvidence && <InspectionResultEvidenceCard key={`${requestId}:${bundle.resultEvidence.packageId}`} phaseId={bundle.phase.id} requestId={requestId} evidence={bundle.resultEvidence} />}
 
             {!managed && <VerdictCard
               phaseId={bundle.phase.id}

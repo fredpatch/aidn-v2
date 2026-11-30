@@ -4,7 +4,7 @@ import { db } from '../../shared/db/index.js';
 import { uploadAssets } from '../../shared/db/schema.js';
 import { getIntegerValue } from '../system-parameters/system-parameters.service.js';
 import { logAudit } from '../auth/auth.service.js';
-import type { UploadOwnerType } from './uploads.types.js';
+import { isInspectionResultEvidenceOwnerType, type UploadOwnerType } from './uploads.types.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { resolveStoragePath } from '../files/file-delivery.js';
 import { RELOCATABLE_OWNER_TYPES_LIST } from './storage-context.js';
@@ -21,6 +21,7 @@ export async function linkOrRelinkUploadAsset(params: {
   allowRelink?: boolean;
 }): Promise<void> {
   if (params.ownerType === 'inspection_audit_plan') throw new Error('INSPECTION_AUDIT_PLAN_IMMUTABLE');
+  if (isInspectionResultEvidenceOwnerType(params.ownerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
   const [asset] = await db
     .select()
     .from(uploadAssets)
@@ -28,6 +29,7 @@ export async function linkOrRelinkUploadAsset(params: {
 
   if (!asset) throw new Error('UPLOAD_ASSET_NOT_FOUND');
   if (asset.linkedOwnerType === 'inspection_audit_plan') throw new Error('INSPECTION_AUDIT_PLAN_IMMUTABLE');
+  if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
 
   if (params.expectedFileUrl && asset.fileUrl !== params.expectedFileUrl) {
     throw new Error('UPLOAD_ASSET_FILE_MISMATCH');
@@ -52,7 +54,9 @@ export async function linkOrRelinkUploadAsset(params: {
     // Re-evaluated after an overlapping workflow lock is released: a stale
     // SU preflight can never overwrite a newly transmitted plan binding.
     .where(and(eq(uploadAssets.id, params.uploadAssetId),
-      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_audit_plan'`))
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_audit_plan'`,
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_supervision_report'`,
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_fnc'`))
     .returning({ id: uploadAssets.id });
   if (linked.length !== 1) throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
 

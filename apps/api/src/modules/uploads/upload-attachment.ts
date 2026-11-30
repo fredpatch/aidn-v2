@@ -19,7 +19,7 @@ import { db, type DbTx } from '../../shared/db/index.js';
 import { documentVersions, uploadAssets } from '../../shared/db/schema.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { storedFileExistsIn } from '../files/stored-file.js';
-import type { UploadOwnerType } from './uploads.types.js';
+import { isInspectionResultEvidenceOwnerType, type UploadOwnerType } from './uploads.types.js';
 
 export type AttachActor = { kind: 'staff'; userId: number } | { kind: 'applicant'; applicantId: number };
 
@@ -57,6 +57,10 @@ export interface PreparedAttachment {
 export interface AttachOptions {
   /** MIME types this owner accepts; omitted = every accepted upload type. */
   acceptedMimeTypes?: readonly string[];
+}
+
+export function assertGenericUploadMutationAllowed(ownerType: string): void {
+  if (isInspectionResultEvidenceOwnerType(ownerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
 }
 
 // ── Request parsing ─────────────────────────────────────────────────────────
@@ -218,6 +222,12 @@ export async function claimUploadAsset(
  *  owner types overlap); versions already trashed keep their date. */
 export async function trashCurrentVersions(tx: DbTx, ownerType: UploadOwnerType, ownerId: number): Promise<void> {
   if (ownerType === 'inspection_audit_plan') throw new Error('INSPECTION_AUDIT_PLAN_IMMUTABLE');
+  assertGenericUploadMutationAllowed(ownerType);
+  await trashCurrentVersionsForBusinessService(tx, ownerType, ownerId);
+}
+
+/** Business services call this only after their own policy, locks and revision check. */
+export async function trashCurrentVersionsForBusinessService(tx: DbTx, ownerType: UploadOwnerType, ownerId: number): Promise<void> {
   await tx
     .update(documentVersions)
     .set({ isCurrent: false, trashedAt: new Date() })

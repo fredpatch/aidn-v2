@@ -2,11 +2,11 @@
   "project": "AIDN v2 - Application Informatique de la Direction de la Navigabilite",
   "client": "ANAC Gabon",
   "repo": "fredpatch/aidn-v2",
-  "branch": "codex/inspection-v2d-d1",
+  "branch": "codex/inspection-v2d-d2",
   "lastUpdated": "2026-11-30T00:00:00+01:00",
-  "currentSprint": "INSPECTION-V2D-D1",
-  "currentSprintFocus": "Active final dossier-team execution, primary calendar reference candidates, optional occurrence time, atomic held/package/audit and managed legacy verdict prohibition. FB20 plus FB21 foundation only.",
-  "status": "D1 verified: API1215/Admin611/Portal227 =2053 passing tests, actual Chrome10/10, typecheck/build/scoped lint/diff/drift and disposable replay0023 pass. Report docs/technical/inspection-v2d-d1.md. FB20 execution GREEN, FB21 foundation only. No demo DB write, D2/D3 behavior, push or merge.",
+  "currentSprint": "INSPECTION-V2D-D2",
+  "currentSprintFocus": "Protected supervision and individual-FNC evidence, exact package revision/replay, internal read model and Admin UI; no D3 closure/completion/publication.",
+  "status": "D2 verified: API1244/Admin616/Portal227 =2087 passing tests, real Chrome 5/5, typecheck/build/lint/diff/drift and disposable replay0024 pass. Zero/two/incomplete/repair FNC cases pass; M6 remains open and completed_at null. No demo DB write, D3 behavior, push or merge.",
   "previousOverview": {
     "asOf": "2026-10-09T00:00:00+01:00",
     "currentSprint": "Post-M7 workflow hardening",
@@ -39,6 +39,12 @@
     }
   },
   "index": [
+    {
+      "path": "06-workflows/INSPECTION_V2D_D2_RESULT_EVIDENCE.md",
+      "type": "workflow",
+      "tags": ["m6", "inspection-v2d-d2", "result-evidence", "fnc", "file-security"],
+      "summary": "Supervision plus individual FNC identities/PDFs, final-team-only mutation, exact package revision/replay and internal-only evidence; no D3"
+    },
     {
       "path": "06-workflows/INSPECTION_V2D_D1_EXECUTION.md",
       "type": "workflow",

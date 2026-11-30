@@ -52,6 +52,25 @@ export interface InspectionExecutionView {
   performedBy?: number | null;
   resultPackageId?: number | null;
 }
+export interface ResultEvidenceFileView {
+  documentVersionId: number; assetId: number; fileUrl: string; originalName: string;
+  mimeType: 'application/pdf'; sizeBytes: number;
+}
+export interface InspectionFncView {
+  id: number; clientCreationId: string; businessReference: string | null; description: string;
+  hasDocument: boolean; documentVersionId: number | null; document: ResultEvidenceFileView | null; createdAt: string;
+}
+export interface InspectionResultEvidenceView {
+  packageId: number; revision: number; performedAt: string; recordedAt: string;
+  supervisionReport: { present: boolean; documentVersionId: number | null; document: ResultEvidenceFileView | null };
+  fncs: InspectionFncView[]; fncCount: number; fncFullyDocumentedCount: number;
+  fncIncompleteCount: number; incompleteFncIds: number[];
+  evidenceStage: 'awaiting_result_evidence' | 'result_evidence_in_progress' | 'result_evidence_ready_for_closure_cr';
+  capabilities: {
+    canUploadSupervisionReport: boolean; canReplaceSupervisionReport: boolean; canCreateFnc: boolean;
+    canEditFnc: boolean; canUploadFncDocument: boolean; canReplaceFncDocument: boolean;
+  };
+}
 export interface MarkInspectionPerformedCommand {
   expectedPlanId: number;
   expectedDocumentVersionId: number;
@@ -62,6 +81,7 @@ export interface InspectionExecutionResult extends InspectionExecutionView {
   capabilities?: { canMarkInspectionPerformed: boolean };
 }
 export interface SiteInspectionBundle extends InspectionExecutionView {
+  resultEvidence?: InspectionResultEvidenceView | null;
   currentAuditPlan?: AuditPlanView | null;
   auditPlanHistory?: AuditPlanView[];
   planningStage?: 'plan_required' | 'awaiting_applicant_response' | 'revision_requested' | 'invoice_available' | 'awaiting_payment' | 'proof_pending_validation' | 'payment_validated' | 'historical_continuation' | 'read_only';
@@ -80,6 +100,7 @@ export interface SiteInspectionBundle extends InspectionExecutionView {
 
 /** Mirrors the API's InspectionQueueItem; dates are ISO strings over JSON. */
 export interface InspectionQueueItem extends OperationalQueueItem<InspectionBucket, InspectionActionKey>, InspectionExecutionView {
+  resultEvidence?: InspectionResultEvidenceView | null;
   executionPlanId?: number | null;
   executionDocumentVersionId?: number | null;
   capabilities?: { canMarkInspectionPerformed: boolean };
