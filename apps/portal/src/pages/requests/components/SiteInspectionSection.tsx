@@ -3,7 +3,7 @@ import { ClipboardCheck, FileSignature, MapPinned } from 'lucide-react';
 import { uploadFile } from '../../../lib/uploads';
 import { formatDate, formatDateTime } from '../../../lib/format';
 import type { SiteInspectionBundle } from '../../../lib/api/requests.types';
-import { fetchSiteInspectionBundle, submitSiteInspectionProof } from '../../../lib/api/requests.api';
+import { fetchSiteInspectionBundle, submitInspectionFncPac, submitSiteInspectionProof } from '../../../lib/api/requests.api';
 import { usePhaseBundle } from '../hooks/usePhaseBundle';
 import { PhaseLoadError } from '../../../components/request/PhaseLoadError';
 import { MEETING_STATUS_LABELS, PAYMENT_STATUS_LABELS, labelOf } from '../constants';
@@ -15,6 +15,9 @@ import { useApplicantActions } from '../../../hooks/useApplicantActions';
 import { topPhaseAction } from '../../../lib/actions/selectors';
 import { MeetingDetails } from '../../../components/request/MeetingDetails';
 import FileLink from '../../../components/files/FileLink';
+import { useState } from 'react';
+import { apiErrorMessage } from '../../../lib/axios';
+import type { ApplicantPacView } from '../../../lib/api/requests.types';
 
 export function buildSiteInspectionPresentation(bundle: SiteInspectionBundle) {
   const phaseClosed = bundle.phase?.status === 'closed';
@@ -57,6 +60,46 @@ export function buildSiteInspectionPresentation(bundle: SiteInspectionBundle) {
   }
 
   return { title, description, tone, paymentValidated, visitHeld };
+}
+
+function PacSubmissionBlock({ fncId, initial, invalidate }: { fncId: number; initial?: ApplicantPacView; invalidate: () => Promise<unknown> }) {
+  const empty: ApplicantPacView = { fncId, pacState: 'awaiting_submission', currentSubmission: null, submissionHistory: [], submissionCount: 0, canApplicantSubmitPac: true, integrityBlocker: null };
+  const [pac, setPac] = useState(initial ?? empty);
+  const [pending, setPending] = useState<{ uploadAssetId: number; clientSubmissionId: string; expectedCurrentSubmissionId: number | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function send(command: NonNullable<typeof pending>) {
+    setBusy(true); setError(null);
+    try { setPac(await submitInspectionFncPac(fncId, command)); setPending(null); await invalidate(); }
+    catch (cause) { setPending(command); setError(apiErrorMessage(cause, 'Impossible de soumettre le PAC.')); }
+    finally { setBusy(false); }
+  }
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setBusy(true); setError(null);
+    try {
+      const uploaded = await uploadFile(file, 'site-inspection-pac');
+      const command = { uploadAssetId: uploaded.uploadAssetId, clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: pac.currentSubmission?.id ?? null };
+      setPending(command); await send(command);
+    } catch (cause) { setError(apiErrorMessage(cause, 'Impossible de téléverser le PAC.')); setBusy(false); }
+  }
+  const current = pac.currentSubmission;
+  return <div className="mt-3 border-t border-anac-border pt-3">
+    {pac.pacState === 'awaiting_submission' && <p className="text-sm font-semibold text-amber-800">PAC requis</p>}
+    {pac.pacState === 'submitted' && <p className="text-sm font-semibold text-anac-blue">PAC soumis, en attente d’examen</p>}
+    {pac.pacState === 'revision_requested' && <p className="text-sm font-semibold text-amber-800">Révision demandée</p>}
+    {pac.pacState === 'accepted' && <p className="text-sm font-semibold text-anac-success">PAC accepté</p>}
+    {current && <p className="mt-1 text-xs text-anac-muted">Révision {current.revisionNumber} · {formatDateTime(current.submittedAt)}</p>}
+    {current?.file && <FileLink address={current.file.fileUrl} download className="mt-1 text-sm text-anac-blue underline">Télécharger le PAC révision {current.revisionNumber}</FileLink>}
+    {pac.submissionHistory.length > 0 && <ul className="mt-2 space-y-2 text-xs text-anac-muted" aria-label="Historique des PAC">{pac.submissionHistory.map(item => <li key={item.id}>
+      <p>Révision {item.revisionNumber} · Soumise le {formatDateTime(item.submittedAt)}{item.file && <> · <FileLink address={item.file.fileUrl} download>Télécharger</FileLink></>}</p>
+      <p>{item.reviewDecision === null ? 'Examen en attente' : item.reviewDecision === 'accepted' ? `Acceptée le ${formatDateTime(item.reviewedAt!)}` : `Révision demandée le ${formatDateTime(item.reviewedAt!)}`}</p>
+      {item.reviewReason && <p>Motif: {item.reviewReason}</p>}
+    </li>)}</ul>}
+    {error && <p role="alert" className="mt-2 text-sm text-anac-danger">{error}</p>}
+    {pending && error && <button type="button" className="mt-2 text-sm text-anac-blue underline" disabled={busy} onClick={() => void send(pending)}>Réessayer la soumission</button>}
+    {pac.canApplicantSubmitPac && !pending && <label className="mt-2 inline-block cursor-pointer text-sm font-medium text-anac-blue underline">{pac.pacState === 'revision_requested' ? 'Soumettre une nouvelle version' : 'Soumettre un PAC'}<input className="sr-only" type="file" accept="application/pdf" aria-label={pac.pacState === 'revision_requested' ? 'Nouvelle version du PAC' : 'PDF du PAC'} disabled={busy} onChange={event => void choose(event.target.files?.[0])} /></label>}
+  </div>;
 }
 
 /** One line for the collapsed row of a closed phase. */
@@ -167,6 +210,7 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
                     {fnc.businessReference && <p className="mt-1 text-sm font-semibold text-anac-navy">{fnc.businessReference}</p>}
                     <p className="mt-1 whitespace-pre-wrap text-sm text-anac-text">{fnc.description}</p>
                     <FileLink address={fnc.file.fileUrl} download className="mt-2 text-sm text-anac-blue underline">Télécharger le PDF FNC {index + 1}</FileLink>
+                    <PacSubmissionBlock fncId={fnc.id} initial={fnc.pac} invalidate={invalidate} />
                   </article>
                 ))}
               </div>

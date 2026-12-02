@@ -23,12 +23,13 @@ import type {
   InspectionQueueResponse,
 } from './site-inspection.types.js';
 import { rejectPhasePayment, validatePhasePayment } from '../payments/payment-decisions.js';
-import { assertDossierOpen, assertMeetingDossierOpen, assertPhaseDossierOpen, dossierFlags } from '../requests/dossier-open.js';
+import { assertDossierOpen, assertMeetingDossierOpen, assertPhaseDossierOpen, dossierFlags, isDossierClosed } from '../requests/dossier-open.js';
 import { isAssignedDossierTeamMember, loadAssignedDossierTeamRequestIds } from '../dossier-teams/dossier-team-membership.js';
 import { isManagedInspection, recordInspectionPerformed, loadInspectionExecutionDecision, loadInspectionExecutionDecisions } from './execution/execution.service.js';
 import { loadAuditPlanReadModel } from './audit-plan/audit-plan.service.js';
 import { loadInspectionResultFacts, loadInspectionResultFactsByPhase, toInspectionResultEvidenceView } from './result-evidence/result-evidence.facts.js';
 import type { InspectionResultEvidenceView } from './result-evidence/result-evidence.types.js';
+import { loadPacViewsByFnc } from './pac/pac.facts.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
   return {
@@ -139,9 +140,21 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
   const execution = audience !== 'applicant' ? await loadInspectionExecutionDecision(db, phase.id, { userId: viewerId ?? 0 }) : null;
   // Applicants need the same authoritative facts as input to the explicit
   // applicant whitelist; the controller immediately strips all internal data.
-  const resultEvidence = (audience === 'applicant' || (audience === 'dn' && execution?.resultPackageId))
-    ? toInspectionResultEvidenceView(await loadInspectionResultFacts(db, phase.id, { userId: viewerId ?? 0 }))
+  const resultFacts = (audience === 'applicant' || (audience === 'dn' && execution?.resultPackageId))
+    ? await loadInspectionResultFacts(db, phase.id, { userId: viewerId ?? 0 })
     : null;
+  const resultEvidence = toInspectionResultEvidenceView(resultFacts);
+  if (resultEvidence) {
+    const canApplicantSubmitPac = audience === 'applicant'
+      && phase.status === 'open'
+      && !isDossierClosed(resultFacts!.request.status)
+      && !resultFacts!.hasM7
+      && !!resultEvidence.completedAt
+      && resultEvidence.completeness.complete;
+    const pacs = await loadPacViewsByFnc(db, resultEvidence.fncs.map(fnc => fnc.id),
+      canApplicantSubmitPac);
+    resultEvidence.fncs = resultEvidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
+  }
   return {
     ...(execution?.managedInspection ? { managedInspection: true, executionStage: execution.executionStage, performedAt: execution.performedAt, recordedAt: execution.recordedAt, performedBy: execution.performedBy, resultPackageId: execution.resultPackageId, executionPlanId: execution.planId, executionDocumentVersionId: execution.documentVersionId, executionBlocker: execution.blockerCode } : {}),
     ...(planning ? audience === 'finance' ? { planningStage: planning.planningStage, planningBlocker: planning.planningBlocker,

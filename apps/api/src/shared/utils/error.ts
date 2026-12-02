@@ -714,6 +714,17 @@ export const handleDeepEvaluationError = createErrorHandler(
 export const handleSiteInspectionError = createErrorHandler(
   {
     ...UPLOAD_ATTACH_ERRORS,
+    PAC_SUBMISSION_INPUT_INVALID: { status: 400, message: 'Données de soumission PAC invalides.' },
+    PAC_APPLICANT_INACTIVE: { status: 403, message: 'Le compte postulant ne peut pas soumettre de PAC.' },
+    PAC_PHASE_NOT_OPEN: { status: 409, message: 'La phase M6 doit être ouverte pour soumettre un PAC.' },
+    PAC_M7_EXISTS: { status: 409, message: 'Un PAC ne peut plus être soumis après l’ouverture de M7.' },
+    PAC_RESULT_NOT_COMPLETED: { status: 409, message: 'Le résultat complet doit être publié avant le PAC.' },
+    PAC_RESULT_INTEGRITY_BROKEN: { status: 409, message: 'Le résultat publié ne passe plus les contrôles d’intégrité.' },
+    PAC_SUBMISSION_STALE: { status: 409, message: 'La soumission PAC a changé. Actualisez avant de réessayer.' },
+    PAC_AWAITING_REVIEW: { status: 409, message: 'Le PAC actuel est en attente d’examen.' },
+    PAC_ALREADY_ACCEPTED: { status: 409, message: 'Le PAC a déjà été accepté.' },
+    PAC_SUBMISSION_REPLAY_CONFLICT: { status: 409, message: 'Cette clé PAC est déjà utilisée avec un autre fichier.' },
+    PAC_DOCUMENT_INVALID: { status: 409, message: 'Le PDF du PAC ne peut pas être retenu.' },
     RESULT_EVIDENCE_INPUT_INVALID: { status: 400, message: 'Les données de preuve de résultat sont invalides.' },
     RESULT_EVIDENCE_PHASE_NOT_FOUND: { status: 404, message: 'Phase d’inspection introuvable.' },
     INSPECTION_FNC_NOT_FOUND: { status: 404, message: 'FNC introuvable.' },

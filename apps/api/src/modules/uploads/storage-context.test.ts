@@ -15,6 +15,7 @@ function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
     inspectionAuditPlan: async () => undefined,
     inspectionResultPackage: async () => undefined,
     inspectionFnc: async () => undefined,
+    inspectionFncPac: async () => undefined,
     dossierTeamProposal:async()=>undefined,
     legalDecision: async () => undefined,
     dgCircuitDocument: async () => undefined,
@@ -171,6 +172,12 @@ describe('resolveStorageContext', () => {
     });
     assert.deepEqual(signed, {
       requestReference: 'DEM-D3', phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'closure-meeting-cr/signed',
+    });
+  });
+
+  it('places each immutable PAC submission in its own FNC revision directory', async () => {
+    assert.deepEqual(await resolveStorageContext('inspection_fnc_pac', 91, deps({ inspectionFncPac: async () => ({ reference: 'DEM-PAC', fncId: 73, submissionId: 91 }) })), {
+      requestReference: 'DEM-PAC', phaseFolder: PHASE_FOLDERS.M6, categorySlug: 'fncs/73/pac/91',
     });
   });
 });

@@ -1,0 +1,54 @@
+{
+  "startedAt": "2026-12-01T13:30:01.540Z",
+  "database": "inspection_e1_browser_1796131764303",
+  "checks": [
+    {
+      "name": "A/C - one FNC v1, seeded revision request, and v2 history",
+      "status": "PASS",
+      "detail": {
+        "rows": [
+          {
+            "id": 1,
+            "revision_number": 1,
+            "document_version_id": 13
+          },
+          {
+            "id": 2,
+            "revision_number": 2,
+            "document_version_id": 14
+          }
+        ],
+        "phase": {
+          "status": "open",
+          "closed_at": null
+        }
+      }
+    },
+    {
+      "name": "B - two FNC chains stay independent",
+      "status": "PASS",
+      "detail": [
+        {
+          "id": 2,
+          "state": "submitted"
+        },
+        {
+          "id": 3,
+          "state": "awaiting_submission"
+        }
+      ]
+    },
+    {
+      "name": "D/E - replay, stale pins and audience security fail closed",
+      "status": "PASS",
+      "detail": {
+        "replay": 201,
+        "sameAssetDifferentKey": 409,
+        "stale": 409,
+        "foreign": 404,
+        "generic": 409
+      }
+    }
+  ],
+  "finishedAt": "2026-12-01T13:30:35.563Z"
+}

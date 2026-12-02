@@ -139,8 +139,23 @@ export interface ApplicantInspectionResultDossier {
     businessReference: string | null;
     description: string;
     file: ApplicantInspectionResultFile;
+    pac?: ApplicantPacView;
   }>;
   closureMeetingReport: ApplicantInspectionResultFile;
+}
+
+export interface ApplicantPacSubmissionView {
+  id: number; revisionNumber: number; submittedAt: string;
+  reviewDecision: 'accepted' | 'revision_requested' | null;
+  reviewReason: string | null; reviewedAt: string | null;
+  file: ApplicantInspectionResultFile | null;
+}
+export interface ApplicantPacView {
+  fncId: number;
+  pacState: 'awaiting_submission' | 'submitted' | 'revision_requested' | 'accepted';
+  currentSubmission: ApplicantPacSubmissionView | null;
+  submissionHistory: ApplicantPacSubmissionView[];
+  submissionCount: number; canApplicantSubmitPac: boolean; integrityBlocker: string | null;
 }
 
 export interface CertificatesBundle {

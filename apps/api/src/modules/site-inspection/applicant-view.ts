@@ -1,7 +1,7 @@
 import type { SiteInspectionBundle, SiteVisitView } from './site-inspection.types.js';
 import type { ApplicantAuditPlanView } from './audit-plan/audit-plan.types.js';
 import { toApplicantAuditPlanView } from './audit-plan/audit-plan.view.js';
-import type { ResultEvidenceFileView } from './result-evidence/result-evidence.types.js';
+import type { InspectionFncPacView, ResultEvidenceFileView } from './result-evidence/result-evidence.types.js';
 
 /** What an applicant may see of the site visit: the assigned R3 agent is an
  *  internal user id, not applicant data. */
@@ -20,8 +20,29 @@ export interface ApplicantInspectionResultDossier {
     businessReference: string | null;
     description: string;
     file: ApplicantInspectionResultFile;
+    pac: ApplicantPacView;
   }>;
   closureMeetingReport: ApplicantInspectionResultFile;
+}
+
+export interface ApplicantPacSubmissionView {
+  id: number;
+  revisionNumber: number;
+  submittedAt: Date;
+  reviewDecision: 'accepted' | 'revision_requested' | null;
+  reviewReason: string | null;
+  reviewedAt: Date | null;
+  file: ApplicantInspectionResultFile | null;
+}
+
+export interface ApplicantPacView {
+  fncId: number;
+  pacState: InspectionFncPacView['pacState'];
+  currentSubmission: ApplicantPacSubmissionView | null;
+  submissionHistory: ApplicantPacSubmissionView[];
+  submissionCount: number;
+  canApplicantSubmitPac: boolean;
+  integrityBlocker: string | null;
 }
 
 export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle, 'siteVisit' | 'inspection' | 'currentAuditPlan' | 'auditPlanHistory' | 'capabilities' | 'planningBlocker' | 'managedInspection' | 'executionStage' | 'performedAt' | 'recordedAt' | 'performedBy' | 'resultPackageId' | 'executionPlanId' | 'executionDocumentVersionId' | 'executionBlocker' | 'resultEvidence'> {
@@ -43,6 +64,19 @@ function applicantFile(file: ResultEvidenceFileView | null): ApplicantInspection
   } : null;
 }
 
+export function toApplicantPacView(pac: InspectionFncPacView): ApplicantPacView {
+  const submission = (row: InspectionFncPacView['currentSubmission']): ApplicantPacSubmissionView | null => row ? {
+    id: row.id, revisionNumber: row.revisionNumber, submittedAt: row.submittedAt,
+    reviewDecision: row.reviewDecision, reviewReason: row.reviewReason, reviewedAt: row.reviewedAt,
+    file: applicantFile(row.file),
+  } : null;
+  return {
+    fncId: pac.fncId, pacState: pac.pacState, currentSubmission: submission(pac.currentSubmission),
+    submissionHistory: pac.submissionHistory.map(row => submission(row)!), submissionCount: pac.submissionCount,
+    canApplicantSubmitPac: pac.canApplicantSubmitPac, integrityBlocker: pac.integrityBlocker,
+  };
+}
+
 /** Applicant view of the M6 bundle. Site visit fields are whitelisted, so a
  *  field added to SiteVisitView later stays hidden until listed here. */
 export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): ApplicantSiteInspectionBundle {
@@ -60,6 +94,7 @@ export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): A
           businessReference: fnc.businessReference,
           description: fnc.description,
           file: applicantFile(fnc.document)!,
+          pac: toApplicantPacView(fnc.pac ?? { fncId: fnc.id, pacState: 'awaiting_submission', currentSubmission: null, submissionHistory: [], submissionCount: 0, canApplicantSubmitPac: true, integrityBlocker: null }),
         })),
         closureMeetingReport: applicantFile(result.closureMeetingReport.final)!,
       }

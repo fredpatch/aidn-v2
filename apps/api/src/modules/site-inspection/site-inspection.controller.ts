@@ -13,6 +13,8 @@ import { toApplicantSiteInspectionBundle } from './applicant-view.js';
 import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
 import { parsePaymentRejection } from '../payments/payment-rejection-input.js';
 import * as resultEvidenceService from './result-evidence/result-evidence.service.js';
+import * as pacService from './pac/pac.service.js';
+import { toApplicantPacView } from './applicant-view.js';
 
 async function checkApplicantOwnership(req: Request, requestId: number): Promise<boolean> {
   if (!req.applicant) return true;
@@ -256,6 +258,15 @@ export async function recordClosureMeetingSignedReturn(req: Request, res: Respon
       req.body
     );
     res.json(result);
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+export async function submitInspectionFncPac(req: Request, res: Response): Promise<void> {
+  try {
+    const result = await pacService.submitInspectionFncPac(positiveRouteId(req.params.fncId), req.applicant!.applicantId, req.body);
+    res.status(201).json({ pac: toApplicantPacView(result.pac) });
   } catch (error) {
     handleSiteInspectionError(res, error);
   }

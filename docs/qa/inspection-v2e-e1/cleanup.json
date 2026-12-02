@@ -1,0 +1,54 @@
+{
+  "database": "inspection_e1_browser_1796131764303",
+  "ports": [
+    4253,
+    5283,
+    5284
+  ],
+  "processes": [
+    {
+      "pid": 6888,
+      "killed": false,
+      "exitCode": 0
+    },
+    {
+      "pid": 23780,
+      "killed": true,
+      "exitCode": null
+    },
+    {
+      "pid": 25304,
+      "killed": true,
+      "exitCode": null
+    },
+    {
+      "pid": 23624,
+      "killed": true,
+      "exitCode": null
+    }
+  ],
+  "uploadKeysRemoved": [
+    "reference/document-templates/preliminary_evaluation_declaration/f1598a4c-7418-4827-8963-92588184b0d2.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_010/1d09394b-816c-4f87-920a-9bbcb8870b09.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_011/7e2cf262-84b5-4c6f-90f7-d84b8706ccfc.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_012/b0865b52-e346-4d42-a004-c449d0bb97ef.docx",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/supervision-reports/0178a25c-5dc8-4d49-ae9a-14b9d86f130e.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/eabf7b82-a50e-48be-9770-6dd12d970956.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/fncs/1/3183876d-c252-4f9d-b253-0fa0629dace2.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/2af96025-45cb-4f70-a960-a6902830d1d4.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/supervision-reports/e3d6931c-fb62-4224-9371-e36df6533086.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/fncs/1/pac/1/0a725db0-78eb-4197-adbe-197a459dcc39.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/3/135ad695-0297-471a-a5af-7e967c1fd738.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/fncs/1/pac/2/bfb5ecc1-55d9-4566-acef-f2080aaef9c3.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/2/8d5a6681-a86d-4d5e-8889-fb6d738fc35f.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/b566dfad-8163-413a-84ae-6c1b4a548d1f.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/59d522cb-bdcd-463d-a36d-f09442f61d0f.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/2/pac/3/df8a6eff-9978-4cd3-bc02-a5b3b60df387.pdf",
+    "staging/2026/12/01/e321d939-2dab-4276-8bbd-e328fc43dd42.pdf",
+    "staging/2026/12/01/84fc8e51-b64f-486b-be72-c9cf85e93c83.pdf",
+    "staging/2026/12/01/b76b15a3-deed-4d92-ae75-8e971a400e8f.pdf"
+  ],
+  "at": "2026-12-01T13:30:44.200Z",
+  "databaseDropped": true,
+  "privateConfigurationRemoved": true
+}

@@ -76,3 +76,32 @@ it('registers exactly the two D3 closure CR owners', () => {
   assert.ok(schema.documentOwnerTypeEnum.enumValues.includes('inspection_closure_meeting_cr_signed' as never));
   assert.equal(schema.documentOwnerTypeEnum.enumValues.filter(value => value.startsWith('inspection_closure')).length, 2);
 });
+
+it('models immutable PAC submissions per FNC with future review shape constraints', () => {
+  const table = (schema as unknown as Record<string, PgTable>).inspectionFncPacSubmissions;
+  assert.ok(table, 'PAC submission schema must exist');
+  const config = getTableConfig(table);
+  const columns = Object.fromEntries(config.columns.map(column => [column.name, column]));
+
+  for (const name of ['fnc_id', 'revision_number', 'client_submission_id', 'document_version_id', 'submitted_by_applicant_id', 'submitted_at']) {
+    assert.equal(columns[name]?.notNull, true, `${name} must be required`);
+  }
+  assert.equal(columns.client_submission_id.columnType, 'PgUUID');
+  for (const name of ['review_decision', 'review_reason', 'reviewed_by_user_id', 'reviewed_at']) {
+    assert.equal(columns[name]?.notNull, false, `${name} must be nullable until E2 review`);
+  }
+
+  const fncKey = config.foreignKeys.find(key => key.reference().columns.map(column => column.name).join(',') === 'fnc_id');
+  assert.equal(fncKey ? getTableName(fncKey.reference().foreignTable) : null, 'inspection_fncs');
+  assert.equal(fncKey?.onDelete, 'restrict');
+  assert.ok(config.uniqueConstraints.some(constraint => constraint.columns.map(column => column.name).join(',') === 'fnc_id,revision_number'));
+  assert.ok(config.uniqueConstraints.some(constraint => constraint.columns.map(column => column.name).join(',') === 'fnc_id,client_submission_id'));
+  assert.ok(config.indexes.some(index => index.config.unique && index.config.columns.some(column => 'name' in column && column.name === 'document_version_id')));
+  assert.ok(config.checks.some(check => check.name === 'inspection_fnc_pac_submissions_revision_positive_chk'));
+  assert.ok(config.checks.some(check => check.name === 'inspection_fnc_pac_submissions_review_shape_chk'));
+});
+
+it('registers one dedicated PAC submission document owner', () => {
+  assert.ok(schema.documentOwnerTypeEnum.enumValues.includes('inspection_fnc_pac' as never));
+  assert.equal(schema.documentOwnerTypeEnum.enumValues.filter(value => value === 'inspection_fnc_pac').length, 1);
+});

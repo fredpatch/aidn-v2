@@ -93,6 +93,11 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
           ? context.applicantId === actor.applicantId && context.currentAuditPlan === true
           : hasRole(actor, DN);
       }
+      if (context.ownerType === 'inspection_fnc_pac') {
+        return actor.kind === 'applicant'
+          ? context.applicantId === actor.applicantId
+          : context.resultEvidenceMember === true || hasRole(actor, DN);
+      }
       if ([
         'inspection_supervision_report', 'inspection_fnc',
         'inspection_closure_meeting_cr', 'inspection_closure_meeting_cr_signed',

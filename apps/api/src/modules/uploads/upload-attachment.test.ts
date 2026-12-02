@@ -215,3 +215,9 @@ it('refuses generic result-evidence mutation primitives for every D2/D3 owner', 
     await assert.rejects(trashCurrentVersions(undefined as never, owner, 1), /INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED/);
   }
 });
+
+  it('refuses generic PAC mutation primitives even for SU-facing primitives', async () => {
+    const { assertGenericUploadMutationAllowed, trashCurrentVersions } = await import('./upload-attachment.js');
+    assert.throws(() => assertGenericUploadMutationAllowed('inspection_fnc_pac'), /INSPECTION_FNC_PAC_BUSINESS_OWNED/);
+    await assert.rejects(trashCurrentVersions(undefined as never, 'inspection_fnc_pac', 1), /INSPECTION_FNC_PAC_BUSINESS_OWNED/);
+  });

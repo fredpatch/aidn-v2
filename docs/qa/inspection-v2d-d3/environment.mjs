@@ -12,8 +12,9 @@ const bcrypt = require('bcryptjs');
 const sourceEnv = dotenv.parse(await fs.readFile(path.join(root, 'apps/api/.env')));
 const source = new URL(sourceEnv.DATABASE_URL);
 if (!['localhost', '127.0.0.1', '[::1]'].includes(source.hostname)) throw new Error('Loopback PostgreSQL required');
-const database = `inspection_d3_browser_${Date.now()}`;
-if (!/^inspection_d3_browser_\d+$/.test(database)) throw new Error('Unsafe database name');
+const qaVariant = process.env.INSPECTION_QA_VARIANT === 'e1' ? 'e1' : 'd3';
+const database = `inspection_${qaVariant}_browser_${Date.now()}`;
+if (!/^inspection_(d3|e1)_browser_\d+$/.test(database)) throw new Error('Unsafe database name');
 const target = new URL(source.href); target.pathname = `/${database}`;
 const controlUrl = new URL(source.href); controlUrl.pathname = '/postgres';
 const control = new pg.Client({ connectionString: controlUrl.href });
@@ -26,7 +27,7 @@ const env = {
   SMTP_HOST: '127.0.0.1', SMTP_PORT: '9', SMTP_USER: 'test', SMTP_PASS: 'test', SMTP_FROM: 'test@example.test',
   PGOPTIONS: '-c TimeZone=UTC',
 };
-const runtime = path.join(root, '.superpowers', 'inspection-d3');
+const runtime = path.join(root, '.superpowers', `inspection-${qaVariant}`);
 await fs.mkdir(runtime, { recursive: true });
 await fs.unlink(path.join(runtime, 'browser-stop')).catch(error => { if (error.code !== 'ENOENT') throw error; });
 const children = [];
@@ -102,6 +103,7 @@ try {
   await control.query(`DROP DATABASE IF EXISTS "${database}"`); cleanup.databaseDropped = true;
   await control.end();
   await fs.unlink(path.join(runtime, 'browser-private-config.json')).catch(() => undefined); cleanup.privateConfigurationRemoved = true;
-  await fs.writeFile(path.join(root, 'docs/qa/inspection-v2d-d3/cleanup.json'), `${JSON.stringify(cleanup, null, 2)}\n`);
+  await fs.mkdir(path.join(root, `docs/qa/inspection-v2${qaVariant === 'e1' ? 'e-e1' : 'd-d3'}`), { recursive: true });
+  await fs.writeFile(path.join(root, `docs/qa/inspection-v2${qaVariant === 'e1' ? 'e-e1' : 'd-d3'}/cleanup.json`), `${JSON.stringify(cleanup, null, 2)}\n`);
   console.log('CLEANED');
 }

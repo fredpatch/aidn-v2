@@ -143,6 +143,14 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
           {!readOnly && evidence.capabilities.canEditFnc && <button type="button" className="text-sm text-anac-blue underline" disabled={busy} onClick={() => setEditing(fnc.id)}>Corriger les métadonnées</button>}
           {!readOnly && (fnc.hasDocument ? evidence.capabilities.canReplaceFncDocument : evidence.capabilities.canUploadFncDocument) && <label className="cursor-pointer text-sm text-anac-blue underline">{fnc.hasDocument ? 'Remplacer son PDF' : 'Joindre son PDF'}<input className="sr-only" aria-label={`PDF de la FNC ${index + 1}`} type="file" accept="application/pdf" disabled={busy} onChange={event => void fncPdf(fnc, event.target.files?.[0])} /></label>}
         </div></>}
+      {fnc.pac && <div className="mt-3 border-t border-anac-border pt-3">
+        <p className="text-sm font-semibold text-anac-navy">{fnc.pac.pacState === 'awaiting_submission' ? 'PAC requis' : fnc.pac.pacState === 'submitted' ? 'PAC soumis' : fnc.pac.pacState === 'revision_requested' ? 'Révision du PAC demandée' : 'PAC accepté'}</p>
+        {fnc.pac.submissionHistory.length > 0 && <ul className="mt-2 space-y-2 text-xs text-anac-muted" aria-label={`Historique PAC FNC ${index + 1}`}>{fnc.pac.submissionHistory.map(submission => <li key={submission.id}>
+          <p>Révision {submission.revisionNumber} · Soumise le {new Date(submission.submittedAt).toLocaleDateString('fr-FR')}{submission.file && <> · <FileLink address={submission.file.fileUrl} download>Télécharger le PAC</FileLink></>}</p>
+          <p>{submission.reviewDecision === null ? 'Examen en attente' : submission.reviewDecision === 'accepted' ? `Acceptée le ${new Date(submission.reviewedAt!).toLocaleDateString('fr-FR')}` : `Révision demandée le ${new Date(submission.reviewedAt!).toLocaleDateString('fr-FR')}`}</p>
+          {submission.reviewReason && <p>Motif: {submission.reviewReason}</p>}
+        </li>)}</ul>}
+      </div>}
     </article>)}</div>}
     <div className="rounded-lg border border-anac-border p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">

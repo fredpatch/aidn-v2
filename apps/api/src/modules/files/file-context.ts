@@ -7,7 +7,7 @@ import type { DbExecutor } from '../../shared/db/index.js';
 import * as schema from '../../shared/db/schema.js';
 import type { FileContext } from './file-access.policy.js';
 import { isFormalGateCircuitSourceAsset } from '../formal-request/formal-gate-evidence.js';
-import { isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
+import { isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
 
 export interface AssetForContext {
   id: number;
@@ -46,6 +46,7 @@ export interface FileContextStore {
     preparedClosureForSignature?: boolean;
     finalClosureCr?: boolean;
   } | null>;
+  findInspectionPacSubmission(ownerId: number, assetId: number): Promise<{ requestId: number; phaseId: number } | null>;
   isFormalGateCircuitSource(ownerId: number, assetId: number): Promise<boolean>;
   findRequestApplicant(requestId: number): Promise<number | null>;
   findDgCircuit(dgCircuitDocumentId: number): Promise<{ requestId: number; entityType: string } | null>;
@@ -125,6 +126,12 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
       preparedClosureForSignature: evidence.preparedClosureForSignature,
       finalClosureCr: evidence.finalClosureCr,
     } : UNRESOLVABLE;
+  }
+  if (isInspectionPacOwnerType(ownerType)) {
+    const pac = await store.findInspectionPacSubmission(ownerId, asset.id);
+    if (!pac) return UNRESOLVABLE;
+    const context = await dossier(store, ownerType, pac.requestId, 'M6');
+    return context.kind === 'dossier' ? { ...context, currentResultEvidence: true, resultEvidencePhaseId: pac.phaseId } : UNRESOLVABLE;
   }
   if (PHASE_OWNED.has(ownerType)) {
     const context = await phaseDossier(store, ownerType, await store.findOwnerPhaseId(ownerType as PhaseOwnedType, ownerId));
@@ -250,6 +257,15 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         .innerJoin(assets, and(eq(assets.id, assetId), eq(assets.fileUrl, versions.fileUrl), eq(assets.fileUrl, fileAddress(assetId)), eq(assets.linkedOwnerType, ownerType), eq(assets.linkedOwnerId, fncs.id), isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')))
         .where(eq(fncs.id, ownerId));
       return rows.length === 1 ? { requestId: rows[0].requestId, phaseId: rows[0].phaseId, completed: rows[0].completedAt !== null } : null;
+    },
+    async findInspectionPacSubmission(ownerId, assetId) {
+      const { inspectionFncPacSubmissions: pac, inspectionFncs: fncs, inspectionResultPackages: packages, phases: phaseTable, documentVersions: versions, uploadAssets: assets } = schema;
+      const rows = await executor.select({ requestId: phaseTable.requestId, phaseId: packages.phaseId }).from(pac)
+        .innerJoin(fncs, eq(fncs.id, pac.fncId)).innerJoin(packages, eq(packages.id, fncs.resultPackageId)).innerJoin(phaseTable, eq(phaseTable.id, packages.phaseId))
+        .innerJoin(versions, and(eq(versions.id, pac.documentVersionId), eq(versions.ownerType, 'inspection_fnc_pac'), eq(versions.ownerId, pac.id), eq(versions.isCurrent, true), isNull(versions.trashedAt), eq(versions.mimeType, 'application/pdf')))
+        .innerJoin(assets, and(eq(assets.id, assetId), eq(assets.fileUrl, versions.fileUrl), eq(assets.fileUrl, fileAddress(assetId)), eq(assets.linkedOwnerType, 'inspection_fnc_pac'), eq(assets.linkedOwnerId, pac.id), isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')))
+        .where(eq(pac.id, ownerId));
+      return rows.length === 1 ? rows[0] : null;
     },
     isFormalGateCircuitSource: (ownerId, assetId) => isFormalGateCircuitSourceAsset(executor, ownerId, assetId),
     findSignedPreliminaryClosure: (phaseId) => findSignedPreliminaryClosureDocument(executor, phaseId),

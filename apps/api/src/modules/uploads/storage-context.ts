@@ -13,6 +13,7 @@ import {
   certificates,
   inspectionAuditPlans,
   inspectionFncs,
+  inspectionFncPacSubmissions,
   inspectionResultPackages,
   legalDecisionTasks,
   dossierTeamProposals,
@@ -57,6 +58,7 @@ export const RELOCATABLE_OWNER_TYPES_LIST: readonly UploadOwnerType[] = [
   'inspection_audit_plan',
   'inspection_supervision_report',
   'inspection_fnc',
+  'inspection_fnc_pac',
   'inspection_closure_meeting_cr',
   'inspection_closure_meeting_cr_signed',
   'legal_decision',
@@ -85,6 +87,7 @@ export interface StorageContextDeps {
   inspectionAuditPlan: (id: number) => Promise<{ reference: string } | undefined>;
   inspectionResultPackage: (id: number) => Promise<{ reference: string } | undefined>;
   inspectionFnc: (id: number) => Promise<{ reference: string; fncId: number } | undefined>;
+  inspectionFncPac: (id: number) => Promise<{ reference: string; fncId: number; submissionId: number } | undefined>;
   dossierTeamProposal:(id:number)=>Promise<{reference:string}|undefined>;
   legalDecision: (id: number) => Promise<{ reference: string } | undefined>;
   dgCircuitDocument: (
@@ -117,6 +120,16 @@ export function defaultStorageContextDeps(executor: DbExecutor = db): StorageCon
         .innerJoin(inspectionResultPackages, eq(inspectionResultPackages.id, inspectionFncs.resultPackageId))
         .innerJoin(phases, eq(phases.id, inspectionResultPackages.phaseId))
         .innerJoin(requests, eq(requests.id, phases.requestId)).where(eq(inspectionFncs.id, id));
+      return row;
+    },
+    inspectionFncPac: async (id) => {
+      const [row] = await executor.select({ reference: requests.reference, fncId: inspectionFncs.id, submissionId: inspectionFncPacSubmissions.id })
+        .from(inspectionFncPacSubmissions)
+        .innerJoin(inspectionFncs, eq(inspectionFncs.id, inspectionFncPacSubmissions.fncId))
+        .innerJoin(inspectionResultPackages, eq(inspectionResultPackages.id, inspectionFncs.resultPackageId))
+        .innerJoin(phases, eq(phases.id, inspectionResultPackages.phaseId))
+        .innerJoin(requests, eq(requests.id, phases.requestId))
+        .where(eq(inspectionFncPacSubmissions.id, id));
       return row;
     },
     dossierTeamProposal:async(id)=>{const [row]=await executor.select({reference:requests.reference}).from(dossierTeamProposals).innerJoin(requests,eq(requests.id,dossierTeamProposals.requestId)).where(eq(dossierTeamProposals.id,id));return row;},
@@ -209,6 +222,10 @@ export async function resolveStorageContext(
     case 'inspection_fnc': {
       const row = await deps.inspectionFnc(ownerId);
       return row ? { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M6, categorySlug: `fncs/${row.fncId}` } : null;
+    }
+    case 'inspection_fnc_pac': {
+      const row = await deps.inspectionFncPac(ownerId);
+      return row ? { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M6, categorySlug: `fncs/${row.fncId}/pac/${row.submissionId}` } : null;
     }
     case 'inspection_closure_meeting_cr':
     case 'inspection_closure_meeting_cr_signed': {

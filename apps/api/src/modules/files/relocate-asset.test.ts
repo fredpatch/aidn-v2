@@ -146,6 +146,7 @@ describe('relocateDossierAssetAfterCommit', () => {
         inspectionAuditPlan: async () => undefined,
         inspectionResultPackage: async () => undefined,
         inspectionFnc: async () => undefined,
+        inspectionFncPac: async () => undefined,
         legalDecision: async () => undefined,
         dossierTeamProposal:async()=>undefined,
         dgCircuitDocument: async () => undefined,

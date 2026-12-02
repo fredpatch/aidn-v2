@@ -213,4 +213,14 @@ describe('canAccessFile', () => {
       assert.equal(canAccessFile(applicant(7), { ...published, resultEvidenceCompleted: false } as FileContext), false, ownerType);
     }
   });
+
+  it('keeps every PAC revision readable only by its owner, final team and DN readers', () => {
+    const pac = { ...dossier('M6', 'inspection_fnc_pac'), currentResultEvidence: true, resultEvidenceMember: false } as FileContext;
+    assert.equal(canAccessFile(applicant(7), pac), true);
+    assert.equal(canAccessFile(applicant(8), pac), false);
+    assert.equal(canAccessFile({ kind: 'staff', userId: 10, roles: ['reception'] }, { ...pac, resultEvidenceMember: true } as FileContext), true);
+    assert.equal(canAccessFile(staff('dn_agent'), pac), true);
+    assert.equal(canAccessFile(staff('s5_agent'), pac), false);
+    assert.equal(canAccessFile(staff('r3_agent'), pac), false);
+  });
 });

@@ -22,6 +22,28 @@ export interface InspectionFncView {
   documentVersionId: number | null;
   document: ResultEvidenceFileView | null;
   createdAt: Date;
+  pac?: InspectionFncPacView;
+}
+
+export type PacState = 'awaiting_submission' | 'submitted' | 'revision_requested' | 'accepted';
+export interface PacSubmissionView {
+  id: number;
+  revisionNumber: number;
+  submittedAt: Date;
+  reviewDecision: 'accepted' | 'revision_requested' | null;
+  reviewReason: string | null;
+  reviewedAt: Date | null;
+  reviewedByUserId: number | null;
+  file: ResultEvidenceFileView | null;
+}
+export interface InspectionFncPacView {
+  fncId: number;
+  pacState: PacState;
+  currentSubmission: PacSubmissionView | null;
+  submissionHistory: PacSubmissionView[];
+  submissionCount: number;
+  canApplicantSubmitPac: boolean;
+  integrityBlocker: string | null;
 }
 
 export interface ResultEvidenceCapabilities {

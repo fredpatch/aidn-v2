@@ -59,6 +59,17 @@ export interface ResultEvidenceFileView {
 export interface InspectionFncView {
   id: number; clientCreationId: string; businessReference: string | null; description: string;
   hasDocument: boolean; documentVersionId: number | null; document: ResultEvidenceFileView | null; createdAt: string;
+  pac?: InspectionFncPacView;
+}
+export interface PacSubmissionView {
+  id: number; revisionNumber: number; submittedAt: string;
+  reviewDecision: 'accepted' | 'revision_requested' | null; reviewReason: string | null;
+  reviewedAt: string | null; reviewedByUserId: number | null; file: ResultEvidenceFileView | null;
+}
+export interface InspectionFncPacView {
+  fncId: number; pacState: 'awaiting_submission' | 'submitted' | 'revision_requested' | 'accepted';
+  currentSubmission: PacSubmissionView | null; submissionHistory: PacSubmissionView[];
+  submissionCount: number; canApplicantSubmitPac: boolean; integrityBlocker: string | null;
 }
 export interface InspectionResultEvidenceView {
   packageId: number; revision: number; performedAt: string; recordedAt: string;

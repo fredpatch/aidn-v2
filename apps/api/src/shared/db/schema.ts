@@ -185,6 +185,7 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'inspection_audit_plan',
   'inspection_supervision_report',
   'inspection_fnc',
+  'inspection_fnc_pac',
   'inspection_closure_meeting_cr',
   'inspection_closure_meeting_cr_signed',
 ]);
@@ -971,6 +972,39 @@ export const inspectionFncs = pgTable('inspection_fncs', {
   index('inspection_fncs_package_idx').on(t.resultPackageId),
   check('inspection_fncs_business_reference_chk', sql`${t.businessReference} IS NULL OR (${t.businessReference} = btrim(${t.businessReference}) AND ${t.businessReference} ~ '[^[:space:]]' AND char_length(${t.businessReference}) <= 100)`),
   check('inspection_fncs_description_chk', sql`${t.description} = btrim(${t.description}) AND ${t.description} ~ '[^[:space:]]' AND char_length(${t.description}) <= 4000`),
+]);
+
+/** V2E E1: one immutable applicant PAC PDF submission in one FNC-owned chain. */
+export const inspectionFncPacSubmissions = pgTable('inspection_fnc_pac_submissions', {
+  id: serial('id').primaryKey(),
+  fncId: integer('fnc_id').notNull().references(() => inspectionFncs.id, { onDelete: 'restrict' }),
+  revisionNumber: integer('revision_number').notNull(),
+  clientSubmissionId: uuid('client_submission_id').notNull(),
+  documentVersionId: integer('document_version_id').notNull()
+    .references(() => documentVersions.id, { onDelete: 'restrict' }),
+  submittedByApplicantId: integer('submitted_by_applicant_id').notNull()
+    .references(() => applicants.id, { onDelete: 'restrict' }),
+  submittedAt: timestamp('submitted_at').notNull().defaultNow(),
+  reviewDecision: text('review_decision').$type<'accepted' | 'revision_requested'>(),
+  reviewReason: text('review_reason'),
+  reviewedByUserId: integer('reviewed_by_user_id').references(() => users.id, { onDelete: 'restrict' }),
+  reviewedAt: timestamp('reviewed_at'),
+}, t => [
+  unique('inspection_fnc_pac_submissions_fnc_revision_key').on(t.fncId, t.revisionNumber),
+  unique('inspection_fnc_pac_submissions_fnc_client_key').on(t.fncId, t.clientSubmissionId),
+  uniqueIndex('inspection_fnc_pac_submissions_document_version_idx').on(t.documentVersionId),
+  index('inspection_fnc_pac_submissions_fnc_idx').on(t.fncId),
+  check('inspection_fnc_pac_submissions_revision_positive_chk', sql`${t.revisionNumber} > 0`),
+  check('inspection_fnc_pac_submissions_review_shape_chk', sql`(
+    (${t.reviewDecision} IS NULL AND ${t.reviewReason} IS NULL AND ${t.reviewedByUserId} IS NULL AND ${t.reviewedAt} IS NULL)
+    OR (${t.reviewDecision} = 'accepted' AND ${t.reviewReason} IS NULL
+      AND ${t.reviewedByUserId} IS NOT NULL AND ${t.reviewedAt} IS NOT NULL)
+    OR (${t.reviewDecision} = 'revision_requested'
+      AND ${t.reviewReason} IS NOT NULL
+      AND ${t.reviewReason} = btrim(${t.reviewReason}) AND ${t.reviewReason} ~ '[^[:space:]]'
+      AND char_length(${t.reviewReason}) <= 2000
+      AND ${t.reviewedByUserId} IS NOT NULL AND ${t.reviewedAt} IS NOT NULL)
+  )`),
 ]);
 
 export const notifications = pgTable(

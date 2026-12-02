@@ -10,7 +10,7 @@ import { canAccessFile, type FileActor } from './file-access.policy.js';
 import { createDbFileContextStore, resolveAssetContext } from './file-context.js';
 import { resolveStoragePath } from './file-delivery.js';
 import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
-import { isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
+import { isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
 import { validateFileContent } from '../uploads/file-content-validation.js';
 import {
   loadInspectionResultFacts,
@@ -33,7 +33,9 @@ export async function authorizeFile(actor: FileActor, id: number): Promise<Store
   // Transmitted plans fail closed on broken evidence even for maintenance SU.
   if (asset.linkedOwnerType === 'inspection_audit_plan' && context.kind !== 'dossier') return null;
   if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType) && context.kind !== 'dossier') return null;
-  const authorizedContext = isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)
+  if (isInspectionPacOwnerType(asset.linkedOwnerType) && context.kind !== 'dossier') return null;
+  const protectedInspectionFile = isInspectionResultEvidenceOwnerType(asset.linkedOwnerType) || isInspectionPacOwnerType(asset.linkedOwnerType);
+  const authorizedContext = protectedInspectionFile
     && context.kind === 'dossier' && actor.kind === 'staff'
     ? { ...context, resultEvidenceMember: await isAssignedDossierTeamMember(db, context.requestId, actor.userId) }
     : context;
@@ -48,7 +50,7 @@ export async function authorizeFile(actor: FileActor, id: number): Promise<Store
     );
     if (!packageView?.completedAt || !packageView.completeness.complete) return null;
   }
-  if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)) {
+  if (protectedInspectionFile) {
     const file = await locateAssetFile(asset);
     if (!file || file.sizeBytes !== asset.sizeBytes || asset.mimeType !== 'application/pdf') return null;
     try {

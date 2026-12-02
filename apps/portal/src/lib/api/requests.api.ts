@@ -8,6 +8,7 @@ import type {
   SiteInspectionBundle,
   RequestView,
   SubmitMyRequestInput,
+  ApplicantPacView,
 } from './requests.types';
 
 export async function fetchMyRequests(): Promise<RequestView[]> {
@@ -68,6 +69,11 @@ export async function fetchSiteInspectionBundle(requestId: number): Promise<Site
 
 export async function submitSiteInspectionProof(phaseId: number, requestId: number, uploadAssetId: number): Promise<void> {
   await api.post(`/site-inspection/phases/${phaseId}/requests/${requestId}/proof`, { uploadAssetId });
+}
+
+export async function submitInspectionFncPac(fncId: number, input: { uploadAssetId: number; clientSubmissionId: string; expectedCurrentSubmissionId: number | null }): Promise<ApplicantPacView> {
+  const { data } = await api.post<{ pac: ApplicantPacView }>(`/site-inspection/fncs/${fncId}/pac-submissions`, input);
+  return data.pac;
 }
 
 export async function fetchCertificatesBundle(requestId: number): Promise<CertificatesBundle> {

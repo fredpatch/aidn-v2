@@ -82,6 +82,17 @@ describe('InspectionResultEvidenceCard', () => {
     expect(screen.getByRole('button', { name: 'Télécharger le PDF FNC 2' })).toBeInTheDocument();
   });
 
+  it('renders PAC history read-only without E2 review controls', () => {
+    const file = { documentVersionId: 201, assetId: 211, fileUrl: '/api/files/211', originalName: 'pac.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ fncs: [{ id: 11, clientCreationId: '11111111-1111-4111-8111-111111111111', businessReference: 'FNC-A', description: 'Écart', hasDocument: true, documentVersionId: 101, document: file, createdAt: '2026-11-30T09:00:00Z', pac: { fncId: 11, pacState: 'revision_requested', currentSubmission: null, submissionHistory: [{ id: 31, revisionNumber: 1, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: 'revision_requested', reviewReason: 'Corriger', reviewedAt: '2026-11-30T14:00:00Z', reviewedByUserId: 8, file }], submissionCount: 1, canApplicantSubmitPac: false, integrityBlocker: null } }], fncCount: 1, fncFullyDocumentedCount: 1 })} />);
+    expect(screen.getByText('Révision du PAC demandée')).toBeInTheDocument();
+    expect(screen.getByText(/Révision 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Révision demandée le/)).toBeInTheDocument();
+    expect(screen.getByText('Motif: Corriger')).toBeInTheDocument();
+    expect(screen.queryByText('Accepter le PAC')).not.toBeInTheDocument();
+    expect(screen.queryByText('Demander une révision')).not.toBeInTheDocument();
+  });
+
   it('pins supervision replacement to the exact package revision and document version', async () => {
     const evidence = base();
     vi.mocked(uploadFile).mockResolvedValue({ uploadAssetId: 501, originalName: 'new.pdf', mimeType: 'application/pdf', sizeBytes: 10 });

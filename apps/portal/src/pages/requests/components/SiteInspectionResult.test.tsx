@@ -66,4 +66,25 @@ describe('applicant inspection result publication', () => {
     expect(screen.getByText('0 FNC : Aucune non-conformité relevée')).toBeInTheDocument();
     expect(screen.queryByText(/néant/i)).not.toBeInTheDocument();
   });
+
+  it('renders pending, revision-requested and accepted PAC states per FNC without review controls', () => {
+    const pac = (fncId: number, pacState: 'submitted' | 'revision_requested' | 'accepted', revision: number, reason: string | null = null) => {
+      const currentSubmission = { id: 100 + fncId, revisionNumber: revision, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: pacState === 'submitted' ? null : pacState, reviewReason: reason, reviewedAt: pacState === 'submitted' ? null : '2026-11-30T14:00:00Z', file: file(`pac-${fncId}.pdf`, 950 + fncId) };
+      return { fncId, pacState, submissionCount: revision, canApplicantSubmitPac: pacState === 'revision_requested', integrityBlocker: null, currentSubmission, submissionHistory: [currentSubmission] };
+    };
+    show({ ...base, resultDossier: { completedAt: '2026-11-30T12:00:00Z', supervisionReport: file('supervision.pdf', 902), closureMeetingReport: file('cr.pdf', 905), fncs: [
+      { id: 11, businessReference: 'A', description: 'A', file: file('a.pdf', 911), pac: pac(11, 'submitted', 1) },
+      { id: 12, businessReference: 'B', description: 'B', file: file('b.pdf', 912), pac: pac(12, 'revision_requested', 1, 'Préciser les délais') },
+      { id: 13, businessReference: 'C', description: 'C', file: file('c.pdf', 913), pac: pac(13, 'accepted', 2) },
+    ] } });
+    expect(screen.getByText('PAC soumis, en attente d’examen')).toBeInTheDocument();
+    expect(screen.getByText('Révision demandée')).toBeInTheDocument();
+    expect(screen.getByText('Motif: Préciser les délais')).toBeInTheDocument();
+    expect(screen.getByText('PAC accepté')).toBeInTheDocument();
+    expect(screen.getByText('Examen en attente')).toBeInTheDocument();
+    expect(screen.getByText(/Révision demandée le/)).toBeInTheDocument();
+    expect(screen.getByText(/Acceptée le/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Nouvelle version du PAC')).toBeInTheDocument();
+    expect(screen.queryByText('Accepter le PAC')).not.toBeInTheDocument();
+  });
 });
