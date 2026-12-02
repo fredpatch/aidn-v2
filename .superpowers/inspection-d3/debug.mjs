@@ -1,0 +1,12 @@
+import fs from 'node:fs/promises';
+import puppeteer from 'puppeteer';
+const config = JSON.parse(await fs.readFile('.superpowers/inspection-d3/browser-private-config.json', 'utf8'));
+const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+const page = await browser.newPage();
+await page.goto('http://127.0.0.1:5284', { waitUntil: 'networkidle0' });
+const login = await page.evaluate(async data => { const response = await fetch('/api/applicant-auth/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); return response.status; }, { email: config.dossiers.A.applicantEmail, password: config.password });
+await page.goto(`http://127.0.0.1:5284/dossiers/${config.dossiers.A.request}`, { waitUntil: 'networkidle0' });
+const bundle = await page.evaluate(async id => fetch(`/api/site-inspection/by-request/${id}`, { credentials: 'include' }).then(response => response.json()), config.dossiers.A.request);
+console.log(login, JSON.stringify(bundle, null, 2), await page.evaluate(() => document.body.innerText));
+await page.screenshot({ path: '.superpowers/inspection-d3/debug.png', fullPage: true });
+await browser.close();

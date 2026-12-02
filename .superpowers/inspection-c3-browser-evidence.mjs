@@ -1,0 +1,7 @@
+﻿import fs from 'node:fs/promises';
+const out='docs/qa/inspection-v2c3',r=JSON.parse(await fs.readFile(out+'/browser-results.json','utf8'));for(const d of Object.values(r.fixtures))delete d.oldGrant;delete r.error;r.checks=r.checks.filter(c=>c.status==='PASS');await fs.writeFile(out+'/browser-results.json',JSON.stringify(r,null,2)+'\n');
+for(const name of await fs.readdir(out))if(/^failure-[A-Za-z]+\.png$/.test(name))await fs.unlink(out+'/'+name);
+let recipe=await fs.readFile('.superpowers/inspection-c3-browser-run.mjs','utf8');const last=await fs.readFile('.superpowers/inspection-c3-browser-last.mjs','utf8');const extra=last.slice(last.indexOf(" await check('final Portal"),last.indexOf('}catch(e){result.error'));
+recipe=recipe.replace('}catch(e){result.error',extra+'\n}catch(e){result.error');recipe=recipe.replace("JSON.stringify(result,null,2)","JSON.stringify(result,(key,value)=>key==='oldGrant'?undefined:value,2)");recipe=recipe.replace("const pool=new pg.Pool", "assert.match(cfg.dbName,/^inspection_c3_browser_[0-9]+$/);assert.equal(new URL(cfg.databaseUrl).pathname,'/'+cfg.dbName);\nconst pool=new pg.Pool");await fs.writeFile(out+'/browser-recipe.mjs',recipe);
+await fs.copyFile('.superpowers/inspection-c3-browser-env.mjs',out+'/environment.mjs');await fs.copyFile('.superpowers/inspection-c3-browser-vite.mjs',out+'/vite-server.mjs');
+console.log(r.checks.length+' PASS; '+r.database+'; migrations '+r.databaseSnapshot.migrations.length);

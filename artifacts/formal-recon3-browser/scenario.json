@@ -1,0 +1,38 @@
+{
+  "reference": "DEMO-FORMAL-RECON3-001",
+  "requestId": 28,
+  "phaseId": 29,
+  "applicantId": 7,
+  "dnId": 11,
+  "dgId": 12,
+  "accounts": {
+    "password": "DemoFormal2026!",
+    "applicant": "postulant.formal-recon3@example.test",
+    "dn": "DEMO-FORMAL-DN",
+    "dg": "DEMO-FORMAL-DG"
+  },
+  "urls": {
+    "admin": "http://localhost:5173/demandes/28/phase-formelle",
+    "portal": "http://localhost:5174/dossiers/28"
+  },
+  "state": {
+    "phase": "open",
+    "letter": true,
+    "gateSatisfied": false,
+    "verifiedGateReturn": false,
+    "meeting": null,
+    "closureReady": false,
+    "blocker": "FORMAL_GATE_DOCUMENT_REQUIRED"
+  },
+  "documents": [
+    "00-lettre-facultative.pdf",
+    "01-formulaire-010.pdf",
+    "02-formulaire-010-retour-DG.pdf",
+    "03-CR-formel-prepare.pdf",
+    "04-CR-formel-signe-postulant.pdf",
+    "05-CR-formel-final.pdf",
+    "06-cloture-M4-non-signee.pdf",
+    "07-cloture-M4-retour-signe.pdf"
+  ],
+  "rerunPolicy": "Preserve this dossier and browser progress; never reset or delete."
+}

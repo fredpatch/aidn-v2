@@ -1,0 +1,863 @@
+{
+  "database": "aidn_inspection_audit_1795585876444",
+  "tables": [
+    {
+      "tablename": "account_requests"
+    },
+    {
+      "tablename": "applicants"
+    },
+    {
+      "tablename": "audit_logs"
+    },
+    {
+      "tablename": "certificates"
+    },
+    {
+      "tablename": "dg_circuit_documents"
+    },
+    {
+      "tablename": "document_evaluations"
+    },
+    {
+      "tablename": "document_templates"
+    },
+    {
+      "tablename": "document_versions"
+    },
+    {
+      "tablename": "dossier_team_members"
+    },
+    {
+      "tablename": "dossier_team_proposal_members"
+    },
+    {
+      "tablename": "dossier_team_proposals"
+    },
+    {
+      "tablename": "dossier_teams"
+    },
+    {
+      "tablename": "formal_request_documents"
+    },
+    {
+      "tablename": "legal_decision_tasks"
+    },
+    {
+      "tablename": "meeting_negotiation_events"
+    },
+    {
+      "tablename": "meetings"
+    },
+    {
+      "tablename": "notifications"
+    },
+    {
+      "tablename": "organisations"
+    },
+    {
+      "tablename": "payments"
+    },
+    {
+      "tablename": "phase_closure_circuits"
+    },
+    {
+      "tablename": "phases"
+    },
+    {
+      "tablename": "preliminary_evaluation_forms"
+    },
+    {
+      "tablename": "reports"
+    },
+    {
+      "tablename": "request_views"
+    },
+    {
+      "tablename": "requests"
+    },
+    {
+      "tablename": "site_inspections"
+    },
+    {
+      "tablename": "system_parameters"
+    },
+    {
+      "tablename": "upload_assets"
+    },
+    {
+      "tablename": "user_roles"
+    },
+    {
+      "tablename": "users"
+    }
+  ],
+  "columns": [
+    {
+      "table_name": "audit_logs",
+      "column_name": "id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "user_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "action",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "module",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "entity_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "details",
+      "data_type": "jsonb",
+      "udt_name": "jsonb",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "ip",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "created_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "request_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "audit_logs",
+      "column_name": "applicant_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "owner_type",
+      "data_type": "USER-DEFINED",
+      "udt_name": "document_owner_type",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "owner_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "file_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "mime_type",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "uploaded_by",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "uploaded_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "is_current",
+      "data_type": "boolean",
+      "udt_name": "bool",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_versions",
+      "column_name": "trashed_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "phase_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "meeting_type",
+      "data_type": "USER-DEFINED",
+      "udt_name": "meeting_type",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "dn_agent_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "scheduled_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "location",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "status",
+      "data_type": "USER-DEFINED",
+      "udt_name": "meeting_status",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "ticket_document_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "cr_document_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "cr_uploaded_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "created_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "confirmation_status",
+      "data_type": "USER-DEFINED",
+      "udt_name": "meeting_confirmation_status",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "alternate_scheduled_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "alternate_remark",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "confirmed_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "signed_cr_document_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "signed_cr_uploaded_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "final_cr_document_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "final_cr_uploaded_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "meetings",
+      "column_name": "final_cr_uploaded_by",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "phase_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "invoice_file_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "invoice_uploaded_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "proof_file_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "proof_uploaded_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "status",
+      "data_type": "USER-DEFINED",
+      "udt_name": "payment_proof_status",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "validated_by",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "validated_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "rejection_action",
+      "data_type": "USER-DEFINED",
+      "udt_name": "payment_rejection_action",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payments",
+      "column_name": "rejection_reason",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "phase_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "request_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "status",
+      "data_type": "USER-DEFINED",
+      "udt_name": "phase_closure_status",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "draft_document_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "submitted_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "signature_sent_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "signed_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "signed_document_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "created_by",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "created_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "column_name": "updated_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phases",
+      "column_name": "id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phases",
+      "column_name": "request_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phases",
+      "column_name": "phase_code",
+      "data_type": "USER-DEFINED",
+      "udt_name": "phase_code",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phases",
+      "column_name": "status",
+      "data_type": "USER-DEFINED",
+      "udt_name": "phase_status",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phases",
+      "column_name": "opened_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phases",
+      "column_name": "closed_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "phases",
+      "column_name": "closure_document_url",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "phases",
+      "column_name": "closure_note",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "site_inspections",
+      "column_name": "id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "site_inspections",
+      "column_name": "phase_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "site_inspections",
+      "column_name": "meeting_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "site_inspections",
+      "column_name": "r3_agent_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "site_inspections",
+      "column_name": "verdict",
+      "data_type": "USER-DEFINED",
+      "udt_name": "inspection_verdict",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "site_inspections",
+      "column_name": "note",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "site_inspections",
+      "column_name": "submitted_at",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "is_nullable": "NO"
+    }
+  ],
+  "constraints": [
+    {
+      "table_name": "meetings",
+      "conname": "meetings_alternate_coherent_chk",
+      "definition": "CHECK ((((confirmation_status = 'awaiting_dn'::meeting_confirmation_status) = ((alternate_scheduled_at IS NOT NULL) AND (alternate_remark IS NOT NULL))) AND ((alternate_scheduled_at IS NULL) = (alternate_remark IS NULL))))"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_confirmation_status_not_null",
+      "definition": "NOT NULL confirmation_status"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_confirmed_at_chk",
+      "definition": "CHECK (((confirmation_status = 'confirmed'::meeting_confirmation_status) = (confirmed_at IS NOT NULL)))"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_created_at_not_null",
+      "definition": "NOT NULL created_at"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_dn_agent_id_not_null",
+      "definition": "NOT NULL dn_agent_id"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_dn_agent_id_users_id_fk",
+      "definition": "FOREIGN KEY (dn_agent_id) REFERENCES users(id)"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_final_cr_coherent",
+      "definition": "CHECK ((((final_cr_document_url IS NULL) AND (final_cr_uploaded_at IS NULL) AND (final_cr_uploaded_by IS NULL)) OR ((meeting_type = ANY (ARRAY['orientation'::meeting_type, 'preliminary'::meeting_type, 'formal'::meeting_type])) AND (status = 'held'::meeting_status) AND (final_cr_document_url IS NOT NULL) AND (final_cr_uploaded_at IS NOT NULL) AND (final_cr_uploaded_by IS NOT NULL) AND ((meeting_type = 'orientation'::meeting_type) OR ((cr_document_url IS NOT NULL) AND (signed_cr_document_url IS NOT NULL))))))"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_final_cr_uploaded_by_users_id_fk",
+      "definition": "FOREIGN KEY (final_cr_uploaded_by) REFERENCES users(id)"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_id_not_null",
+      "definition": "NOT NULL id"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_meeting_type_not_null",
+      "definition": "NOT NULL meeting_type"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_phase_id_not_null",
+      "definition": "NOT NULL phase_id"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_phase_id_phases_id_fk",
+      "definition": "FOREIGN KEY (phase_id) REFERENCES phases(id)"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_scheduled_at_not_null",
+      "definition": "NOT NULL scheduled_at"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_signed_cr_coherent_chk",
+      "definition": "CHECK ((((signed_cr_document_url IS NULL) = (signed_cr_uploaded_at IS NULL)) AND ((signed_cr_document_url IS NULL) OR (cr_document_url IS NOT NULL)) AND ((signed_cr_document_url IS NULL) OR (meeting_type = ANY (ARRAY['orientation'::meeting_type, 'preliminary'::meeting_type, 'formal'::meeting_type])))))"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_status_not_null",
+      "definition": "NOT NULL status"
+    },
+    {
+      "table_name": "meetings",
+      "conname": "meetings_type_confirmation_chk",
+      "definition": "CHECK (((meeting_type = 'site_visit'::meeting_type) = (confirmation_status = 'not_required'::meeting_confirmation_status)))"
+    },
+    {
+      "table_name": "payments",
+      "conname": "payments_id_not_null",
+      "definition": "NOT NULL id"
+    },
+    {
+      "table_name": "payments",
+      "conname": "payments_phase_id_not_null",
+      "definition": "NOT NULL phase_id"
+    },
+    {
+      "table_name": "payments",
+      "conname": "payments_phase_id_phases_id_fk",
+      "definition": "FOREIGN KEY (phase_id) REFERENCES phases(id)"
+    },
+    {
+      "table_name": "payments",
+      "conname": "payments_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table_name": "payments",
+      "conname": "payments_status_not_null",
+      "definition": "NOT NULL status"
+    },
+    {
+      "table_name": "payments",
+      "conname": "payments_validated_by_users_id_fk",
+      "definition": "FOREIGN KEY (validated_by) REFERENCES users(id)"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_created_at_not_null",
+      "definition": "NOT NULL created_at"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_created_by_not_null",
+      "definition": "NOT NULL created_by"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_created_by_users_id_fk",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id)"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_draft_document_url_not_null",
+      "definition": "NOT NULL draft_document_url"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_id_not_null",
+      "definition": "NOT NULL id"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_phase_id_not_null",
+      "definition": "NOT NULL phase_id"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_phase_id_phases_id_fk",
+      "definition": "FOREIGN KEY (phase_id) REFERENCES phases(id)"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_phase_request_fk",
+      "definition": "FOREIGN KEY (phase_id, request_id) REFERENCES phases(id, request_id)"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_request_id_not_null",
+      "definition": "NOT NULL request_id"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_request_id_requests_id_fk",
+      "definition": "FOREIGN KEY (request_id) REFERENCES requests(id)"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_status_coherent_chk",
+      "definition": "CHECK ((((status = 'cancelled'::phase_closure_status) OR ((signature_sent_at IS NOT NULL) = (status = ANY (ARRAY['in_signature_circuit'::phase_closure_status, 'signed_returned'::phase_closure_status])))) AND ((signed_at IS NOT NULL) = (status = 'signed_returned'::phase_closure_status)) AND ((signed_document_url IS NOT NULL) = (status = 'signed_returned'::phase_closure_status))))"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_status_not_null",
+      "definition": "NOT NULL status"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_submitted_at_not_null",
+      "definition": "NOT NULL submitted_at"
+    },
+    {
+      "table_name": "phase_closure_circuits",
+      "conname": "phase_closure_circuits_updated_at_not_null",
+      "definition": "NOT NULL updated_at"
+    },
+    {
+      "table_name": "phases",
+      "conname": "phases_id_not_null",
+      "definition": "NOT NULL id"
+    },
+    {
+      "table_name": "phases",
+      "conname": "phases_opened_at_not_null",
+      "definition": "NOT NULL opened_at"
+    },
+    {
+      "table_name": "phases",
+      "conname": "phases_phase_code_not_null",
+      "definition": "NOT NULL phase_code"
+    },
+    {
+      "table_name": "phases",
+      "conname": "phases_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table_name": "phases",
+      "conname": "phases_request_id_not_null",
+      "definition": "NOT NULL request_id"
+    },
+    {
+      "table_name": "phases",
+      "conname": "phases_request_id_requests_id_fk",
+      "definition": "FOREIGN KEY (request_id) REFERENCES requests(id)"
+    },
+    {
+      "table_name": "phases",
+      "conname": "phases_status_not_null",
+      "definition": "NOT NULL status"
+    }
+  ]
+}
