@@ -46,6 +46,7 @@ import { getPublicHolidays } from '../system-parameters/system-parameters.servic
 import { loadThresholds } from '../operational/thresholds.js';
 import { calendarDaysSince } from '../operational/aging.js';
 import { markPhaseClosureInCircuit, recordPhaseClosureReturn } from '../phase-closure/phase-closure.service.js';
+import { findM6ClosureOfCircuit, recordManagedM6SignedReturn, sendM6ClosureToDg } from '../site-inspection/m6-closure/m6-closure.service.js';
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
 import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
 import { assertFormalGateDocument, assertFormalGateCircuitSource, loadFormalGateCircuitSources, assertVerifiedFormalGateReturn } from '../formal-request/formal-gate-evidence.js';
@@ -129,8 +130,9 @@ interface ClosureEntry {
   phaseCode: string;
   currentFileUrl: string | null;
   currentMimeType: string | null;
-  /** INSPECTION-V2F - the circuit belongs to an FB-24 managed M6 closure attempt. */
-  fb24?: boolean;
+  /** INSPECTION-V2F - the circuit belongs to an FB-24 managed M6 closure
+   *  attempt: its pinned official courrier version (the signed return pins it). */
+  fb24?: { officialDocumentVersionId: number };
 }
 
 /** What buildTaskView reads of a circuit: a DG circuit row, or a closure
@@ -144,7 +146,7 @@ interface CircuitRow {
   signatureSentAt: Date | null;
   signedAt: Date | null;
   pendingReviewAt: Date | null;
-  closure?: { taskId: string; phaseCode: string; status: string; document: { fileUrl: string; mimeType: string | null }; fb24?: boolean };
+  closure?: { taskId: string; phaseCode: string; status: string; document: { fileUrl: string; mimeType: string | null }; fb24?: { officialDocumentVersionId: number } };
 }
 
 interface RequestRow {
@@ -241,7 +243,7 @@ function closureCircuitRow({ row, phaseCode, currentFileUrl, currentMimeType, fb
       phaseCode,
       status: row.status,
       document: { fileUrl, mimeType: currentFileUrl === fileUrl ? currentMimeType : null },
-      ...(fb24 ? { fb24: true } : {}),
+      ...(fb24 ? { fb24 } : {}),
     },
   };
 }
@@ -250,8 +252,10 @@ function closureCircuitRow({ row, phaseCode, currentFileUrl, currentMimeType, fb
  *  document (owner phase_closure_document) joined. */
 async function loadClosureRows(closureId?: number): Promise<ClosureEntry[]> {
   // INSPECTION-V2F - an FB-24 circuit's document is the attempt's pinned
-  // official courrier (business-owned), not a phase_closure_document version.
+  // official courrier (business-owned), then its pinned DG-signed return (F2);
+  // never a phase_closure_document version.
   const fb24Official = alias(documentVersions, 'fb24_official');
+  const fb24Signed = alias(documentVersions, 'fb24_signed');
   const rows = await db
     .select({
       row: phaseClosureCircuits,
@@ -259,8 +263,11 @@ async function loadClosureRows(closureId?: number): Promise<ClosureEntry[]> {
       currentFileUrl: documentVersions.fileUrl,
       currentMimeType: documentVersions.mimeType,
       fb24AttemptId: inspectionM6Closures.id,
+      fb24OfficialVersionId: inspectionM6Closures.officialDocumentVersionId,
       fb24FileUrl: fb24Official.fileUrl,
       fb24MimeType: fb24Official.mimeType,
+      fb24SignedFileUrl: fb24Signed.fileUrl,
+      fb24SignedMimeType: fb24Signed.mimeType,
     })
     .from(phaseClosureCircuits)
     .innerJoin(phases, eq(phases.id, phaseClosureCircuits.phaseId))
@@ -274,11 +281,19 @@ async function loadClosureRows(closureId?: number): Promise<ClosureEntry[]> {
     )
     .leftJoin(inspectionM6Closures, eq(inspectionM6Closures.closureCircuitId, phaseClosureCircuits.id))
     .leftJoin(fb24Official, eq(fb24Official.id, inspectionM6Closures.officialDocumentVersionId))
+    .leftJoin(fb24Signed, eq(fb24Signed.id, inspectionM6Closures.signedDocumentVersionId))
     .where(and(ne(phaseClosureCircuits.status, 'cancelled'), closureId === undefined ? undefined : eq(phaseClosureCircuits.id, closureId)))
     .orderBy(desc(phaseClosureCircuits.submittedAt));
-  return rows.map(({ fb24AttemptId, fb24FileUrl, fb24MimeType, ...entry }) => fb24AttemptId === null
-    ? entry
-    : { ...entry, currentFileUrl: fb24FileUrl, currentMimeType: fb24MimeType, fb24: true });
+  return rows.map(({ fb24AttemptId, fb24OfficialVersionId, fb24FileUrl, fb24MimeType, fb24SignedFileUrl, fb24SignedMimeType, ...entry }) => {
+    if (fb24AttemptId === null || fb24OfficialVersionId === null) return entry;
+    const signed = entry.row.signedDocumentUrl !== null && fb24SignedFileUrl === entry.row.signedDocumentUrl;
+    return {
+      ...entry,
+      currentFileUrl: signed ? fb24SignedFileUrl : fb24FileUrl,
+      currentMimeType: signed ? fb24SignedMimeType : fb24MimeType,
+      fb24: { officialDocumentVersionId: fb24OfficialVersionId },
+    };
+  });
 }
 
 async function closureTaskView(closureId: number): Promise<CourrierTaskView> {
@@ -326,9 +341,6 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
   const phaseCode = phaseCodeFor(row.entityType);
   const phaseBlocked = !flags.dossierClosed && pending && phaseCode !== null && !ctx.openPhases.has(`${row.requestId}:${phaseCode}`);
   const formalGateBlocked = row.entityType === 'formal_request_letter' && pending && !ctx.formalGates.get(row.requestId);
-  // INSPECTION-V2F-F1 - FB-24 circuits are visible but not actionable through
-  // the generic closure commands (refused by the E3 guard) until F2 routes them.
-  const fb24Pending = pending && row.closure?.fb24 === true;
   const inSignature = row.status === 'in_signature_circuit' && row.signatureSentAt !== null;
   const signatureWorkingDays = inSignature ? Math.floor(workingDaysBetween(row.signatureSentAt!, ctx.now, ctx.holidays)) : null;
   // Exactly the alert job's cutoff: sent before it = more than N working days.
@@ -341,7 +353,6 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
   let op: Operational;
   if (pending && flags.dossierClosed) op = inactive('done', null, 'dossier_closed');
   else if (phaseBlocked || formalGateBlocked) op = inactive('blocked', OPERATIONAL_OWNERS.dn, 'phase_not_open');
-  else if (fb24Pending) op = inactive('waiting', null, null);
   else if (row.status === 'submitted') {
     op = {
       bucket: 'to_print', state: 'action_required', owner: OPERATIONAL_OWNERS.reception, actionKey: 'print_for_dg', blockReason: null,
@@ -385,7 +396,10 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
     signatureSentAt: row.signatureSentAt,
     signedAt: row.signedAt,
     pendingReviewAt: row.pendingReviewAt,
-    availableActions: flags.dossierClosed || phaseBlocked || formalGateBlocked || fb24Pending ? [] : statusActions,
+    availableActions: flags.dossierClosed || phaseBlocked || formalGateBlocked ? [] : statusActions,
+    // INSPECTION-V2F-F2 - FB-24 tasks run through the dedicated handlers; the
+    // signed return must pin this exact official courrier version.
+    ...(row.closure?.fb24 ? { managedM6Closure: row.closure.fb24 } : {}),
     signatureWorkingDays,
     signatureLate,
   };
@@ -463,7 +477,10 @@ export async function confirmPrintedForSignature(
 ): Promise<CourrierTaskView> {
   const closureId = parseClosureTaskId(taskId);
   if (closureId !== null) {
-    await markPhaseClosureInCircuit(closureId, actorUserId);
+    // INSPECTION-V2F-F2 - a circuit owned by an FB-24 attempt (never by phase
+    // number) goes to the managed handler; any other keeps the generic path.
+    if (await findM6ClosureOfCircuit(closureId)) await sendM6ClosureToDg(closureId, { userId: actorUserId });
+    else await markPhaseClosureInCircuit(closureId, actorUserId);
     return closureTaskView(closureId);
   }
   const circuit = await getCircuitForTask(taskId);
@@ -523,6 +540,15 @@ export async function confirmPrintedForSignature(
   const task = await buildTaskView(updated, await loadTaskContext([updated]));
   if (!task) throw new Error('COURRIER_TASK_NOT_FOUND');
   return task;
+}
+
+/** INSPECTION-V2F-F2 - the DG-signed return of an FB-24 circuit, with its
+ *  exact official version pin; null when the task is not an FB-24 circuit. */
+export async function returnManagedM6Signed(taskId: string, actorUserId: number, body: unknown): Promise<CourrierTaskView | null> {
+  const closureId = parseClosureTaskId(taskId);
+  if (closureId === null || !(await findM6ClosureOfCircuit(closureId))) return null;
+  await recordManagedM6SignedReturn(closureId, { userId: actorUserId }, body);
+  return closureTaskView(closureId);
 }
 
 export async function returnSigned(

@@ -1,5 +1,5 @@
 import { InspectionAuditPlanCard } from './InspectionAuditPlanCard';
-import { ClipboardCheck, FileSignature, MapPinned } from 'lucide-react';
+import { ClipboardCheck, FileSignature, MapPinned, Stamp } from 'lucide-react';
 import { uploadFile } from '../../../lib/uploads';
 import { formatDate, formatDateTime } from '../../../lib/format';
 import type { SiteInspectionBundle } from '../../../lib/api/requests.types';
@@ -185,7 +185,9 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
 
       {bundle.resultDossier && (
         <SectionCard icon={ClipboardCheck} title="Résultat de l’inspection" className="border-anac-success/30">
-          <p className="mt-3 text-sm text-anac-text">Le dossier de résultat complet est disponible. La phase demeure en cours.</p>
+          <p className="mt-3 text-sm text-anac-text">
+            Le dossier de résultat complet est disponible.{bundle.closureCourrier?.state === 'closed' ? ' La phase est clôturée.' : ' La phase demeure en cours.'}
+          </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="rounded-md border border-anac-border p-3">
               <p className="text-sm font-semibold text-anac-navy">Rapport de supervision</p>
@@ -216,6 +218,26 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
               </div>
             )}
           </div>
+        </SectionCard>
+      )}
+
+      {bundle.closureCourrier?.state === 'in_progress' && (
+        <SectionCard icon={Stamp} title="Clôture en cours">
+          <p className="mt-3 text-sm text-anac-text">
+            Le courrier de clôture de la phase est en cours de signature à l&apos;ANAC. Il sera disponible ici une fois signé.
+          </p>
+        </SectionCard>
+      )}
+
+      {bundle.closureCourrier?.state === 'closed' && (
+        <SectionCard icon={Stamp} title="Courrier de clôture signé" className="border-anac-success/30">
+          <p className="mt-3 text-sm font-semibold text-anac-success">Phase clôturée</p>
+          <p className="mt-1 text-xs text-anac-muted">
+            Clôturée le {new Date(bundle.closureCourrier.closedAt).toLocaleDateString('fr-FR')} · {bundle.closureCourrier.signedCourrier.originalName}
+          </p>
+          <FileLink address={bundle.closureCourrier.signedCourrier.fileUrl} download className="mt-2 inline-block text-sm text-anac-blue underline">
+            Télécharger le courrier de clôture signé
+          </FileLink>
         </SectionCard>
       )}
 

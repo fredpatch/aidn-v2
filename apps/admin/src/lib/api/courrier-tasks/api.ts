@@ -13,6 +13,9 @@ export async function confirmCourrierPrinted(taskId: string): Promise<void> {
   await api.post(`/courrier-tasks/${encodeURIComponent(taskId)}/confirm-printed-for-signature`);
 }
 
-export async function returnAnnotatedCourrier(taskId: string, uploadAssetId: number): Promise<void> {
-  await api.post(`/courrier-tasks/${encodeURIComponent(taskId)}/return-signed`, { uploadAssetId });
+/** expectedOfficialDocumentVersionId: FB-24 managed M6 closure only (the exact
+ *  official courrier the DG signed); the server refuses a stale pin. */
+export async function returnAnnotatedCourrier(taskId: string, uploadAssetId: number, expectedOfficialDocumentVersionId?: number): Promise<void> {
+  await api.post(`/courrier-tasks/${encodeURIComponent(taskId)}/return-signed`,
+    expectedOfficialDocumentVersionId === undefined ? { uploadAssetId } : { uploadAssetId, expectedOfficialDocumentVersionId });
 }

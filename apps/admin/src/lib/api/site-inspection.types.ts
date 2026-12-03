@@ -97,10 +97,13 @@ export interface InspectionResultEvidenceView {
 export interface M6ClosureAttemptView {
   id: number; depositedAt: string; cancelledAt: string | null; cancelReason: string | null;
   officialDocument: ResultEvidenceFileView | null;
+  /** F2 - DG-signed return recorded: M6 closed at this instant. */
+  completedAt: string | null;
+  signedDocument: ResultEvidenceFileView | null;
 }
 export interface M6ClosureView {
-  state: 'not_ready' | 'ready_for_courrier' | 'awaiting_dg_signature' | 'anomaly';
-  circuitStatus: 'submitted' | 'in_signature_circuit' | null;
+  state: 'not_ready' | 'ready_for_courrier' | 'awaiting_dg_signature' | 'closed' | 'anomaly';
+  circuitStatus: 'submitted' | 'in_signature_circuit' | 'signed_returned' | null;
   blockers: string[];
   anomalies: string[];
   activeAttempt: M6ClosureAttemptView | null;

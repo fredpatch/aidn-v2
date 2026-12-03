@@ -13,6 +13,7 @@ import {
 } from '../../lib/api/courrier-tasks';
 import { apiErrorMessage } from '../../lib/axios';
 import { queryKeys } from '../../lib/react-query/queryKeys';
+import axios from 'axios';
 import { isDossierClosedError } from '../../lib/react-query/queryClient';
 import { uploadFile } from '../../lib/uploads';
 import { courrierDefaultTab } from '../../lib/home-for';
@@ -86,6 +87,9 @@ export default function CourrierTasksPage() {
   const [previewTask, setPreviewTask] = useState<CourrierTask | null>(null);
   const [returnTask, setReturnTask] = useState<CourrierTask | null>(null);
   const [returnFile, setReturnFile] = useState<File | null>(null);
+  // INSPECTION-V2F-F2 - the asset already uploaded for this file: a retry
+  // resends it (the server's exact-replay path) instead of a new upload.
+  const uploadedReturn = useRef<{ file: File; uploadAssetId: number } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const actionButtonRef = useRef<HTMLButtonElement>(null);
@@ -107,7 +111,11 @@ export default function CourrierTasksPage() {
       await reload();
     } catch (err) {
       setActionError(apiErrorMessage(err, fallback));
-      if (isDossierClosedError(err)) {
+      // INSPECTION-V2F-F2 - on an FB-24 courrier a conflict (e.g. a competing
+      // signed return already closed it) is stale local state: show the
+      // server's state. Other courriers keep the modal for a correction.
+      const fb24Conflict = !!task.managedM6Closure && axios.isAxiosError(err) && err.response?.status === 409;
+      if (isDossierClosedError(err) || fb24Conflict) {
         close();
         await reload();
       }
@@ -226,7 +234,7 @@ export default function CourrierTasksPage() {
           title={returnTask.source === 'phase_closure' ? 'Scanner le courrier de clôture signé' : 'Scanner le retour annoté'}
           subtitle={`${courrierSourceLabel(returnTask)} - ${returnTask.requestReference}`}
           label={returnTask.source === 'phase_closure' ? 'Courrier de clôture signé par le DG' : 'Document annoté par le DG'}
-          accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+          accept={returnTask.managedM6Closure ? '.pdf' : '.pdf,.doc,.docx,.png,.jpg,.jpeg'}
           submitLabel="Enregistrer le retour"
           busySubmitLabel="Enregistrement..."
           file={returnFile}
@@ -235,20 +243,23 @@ export default function CourrierTasksPage() {
           onClose={() => {
             setReturnTask(null);
             setReturnFile(null);
+            uploadedReturn.current = null;
           }}
           onSubmit={() =>
             returnFile &&
             run(
               returnTask,
-              async () =>
-                returnAnnotatedCourrier(
-                  returnTask.id,
-                  (await uploadFile(returnFile)).uploadAssetId
-                ),
+              async () => {
+                const previous = uploadedReturn.current?.file === returnFile ? uploadedReturn.current : null;
+                const uploadAssetId = previous?.uploadAssetId ?? (await uploadFile(returnFile)).uploadAssetId;
+                uploadedReturn.current = { file: returnFile, uploadAssetId };
+                await returnAnnotatedCourrier(returnTask.id, uploadAssetId, returnTask.managedM6Closure?.officialDocumentVersionId);
+              },
               'Enregistrement du retour annoté impossible.',
               () => {
                 setReturnTask(null);
                 setReturnFile(null);
+                uploadedReturn.current = null;
               }
             )
           }

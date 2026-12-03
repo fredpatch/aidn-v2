@@ -166,11 +166,10 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
       });
     resultEvidence.fncs = resultEvidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
     resultEvidence.pacReadiness = pacReadinessOfEvidence(resultEvidence, pacs);
-    // Internal only: the applicant projection is a whitelist and never carries it.
-    if (audience !== 'applicant') {
-      const records = (await loadM6ClosureRecordsByPhase(db, [phase.id])).get(phase.id);
-      if (records) resultEvidence.m6Closure = toM6ClosureView(records, closureContextOf(resultFacts!, resultEvidence));
-    }
+    // Internal projection; for the applicant it only feeds the whitelisted
+    // closureCourrier (applicant-view.ts) and is stripped with resultEvidence.
+    const records = (await loadM6ClosureRecordsByPhase(db, [phase.id])).get(phase.id);
+    if (records) resultEvidence.m6Closure = toM6ClosureView(records, closureContextOf(resultFacts!, resultEvidence));
   }
   return {
     ...(execution?.managedInspection ? { managedInspection: true, executionStage: execution.executionStage, performedAt: execution.performedAt, recordedAt: execution.recordedAt, performedBy: execution.performedBy, resultPackageId: execution.resultPackageId, executionPlanId: execution.planId, executionDocumentVersionId: execution.documentVersionId, executionBlocker: execution.blockerCode } : {}),

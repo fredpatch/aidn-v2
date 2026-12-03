@@ -6,7 +6,7 @@ import type { PacReadinessView } from '../pac/pac.readiness.policy.js';
  *  locks) or by the service under its transaction locks. Readiness itself is
  *  E3's single authority; nothing here re-derives PAC or D3 rules. */
 
-export type M6ClosureState = 'not_ready' | 'ready_for_courrier' | 'awaiting_dg_signature' | 'anomaly';
+export type M6ClosureState = 'not_ready' | 'ready_for_courrier' | 'awaiting_dg_signature' | 'closed' | 'anomaly';
 export type OpenCircuitStatus = 'submitted' | 'in_signature_circuit';
 
 export const OPEN_CIRCUIT_STATUSES: readonly string[] = ['submitted', 'in_signature_circuit'];
@@ -21,7 +21,7 @@ export interface M6ClosureFacts {
   readiness: PacReadinessView | null;
   /** The non-cancelled FB-24 attempt, if any. */
   activeAttempt: { circuitStatus: string; completed: boolean } | null;
-  /** Trusted FB-24 completion (F2). Never true in F1. */
+  /** Trusted FB-24 completion (F2): the full provenance predicate holds. */
   trustedCompleted: boolean;
   /** A non-cancelled closure circuit of the phase that no FB-24 attempt owns
    *  (pre-E3 generic/historical residue). */
@@ -38,12 +38,14 @@ export function deriveM6ClosureState(facts: M6ClosureFacts): M6ClosureDerivation
   const anomalies: string[] = [];
   if (!facts.phaseOpen && !facts.trustedCompleted) anomalies.push('m6_closed_without_trusted_closure');
   if (facts.hasM7 && !facts.trustedCompleted) anomalies.push('m7_without_trusted_closure');
+  if (facts.activeAttempt?.completed && !facts.trustedCompleted) anomalies.push('trusted_closure_evidence_invalid');
   if (facts.genericCircuit?.status === 'signed_returned') anomalies.push('generic_circuit_signed_returned');
   if (facts.activeAttempt && !facts.activeAttempt.completed && !OPEN_CIRCUIT_STATUSES.includes(facts.activeAttempt.circuitStatus)) {
     anomalies.push('attempt_circuit_incoherent');
   }
   if (facts.activeAttempt && facts.genericCircuit) anomalies.push('multiple_active_circuits');
   if (anomalies.length) return { state: 'anomaly', blockers: [], anomalies };
+  if (facts.trustedCompleted) return { state: 'closed', blockers: [], anomalies };
   if (facts.activeAttempt) return { state: 'awaiting_dg_signature', blockers: [], anomalies };
 
   const blockers: string[] = [];
@@ -130,5 +132,98 @@ export function parseM6ClosureDepositInput(input: unknown): { uploadAssetId: num
 export function parseM6ClosureReasonInput(input: unknown): { reason: string } {
   const parsed = reasonSchema.safeParse(input);
   if (!parsed.success) throw new Error('INSPECTION_M6_CLOSURE_REASON_REQUIRED');
+  return parsed.data;
+}
+
+/* ── INSPECTION-V2F-F2 - DG signature circuit of a trusted attempt ─────────── */
+
+/** Facts read under the F2 locks. Signature actors (Reception, Assistant DG,
+ *  SU) run the circuit; final-team membership is irrelevant here. */
+export interface DgCircuitFacts {
+  managed: boolean;
+  dossierOpen: boolean;
+  phaseOpen: boolean;
+  hasM7: boolean;
+  signatureActor: boolean;
+  readiness: PacReadinessView | null;
+  /** The pinned official courrier is still a valid live PDF. */
+  officialValid: boolean;
+}
+
+export interface DgCircuitTarget {
+  cancelled: boolean;
+  completed: boolean;
+  circuitStatus: string;
+  officialDocumentVersionId: number;
+}
+
+function dgCircuitPhaseDenial(facts: DgCircuitFacts): string | null {
+  if (!facts.dossierOpen) return 'DOSSIER_CLOSED';
+  if (!facts.phaseOpen) return 'INSPECTION_M6_CLOSURE_PHASE_NOT_OPEN';
+  if (facts.hasM7) return 'INSPECTION_M6_CLOSURE_M7_EXISTS';
+  return null;
+}
+
+function dgCircuitEvidenceDenial(facts: DgCircuitFacts): string | null {
+  if (!facts.readiness?.readyForClosureWorkflow) return 'INSPECTION_M6_CLOSURE_NOT_READY';
+  if (!facts.officialValid) return 'INSPECTION_M6_CLOSURE_OFFICIAL_DOCUMENT_INVALID';
+  return null;
+}
+
+/** submitted -> in_signature_circuit. `sentBySameActor`: the circuit is
+ *  already with the DG through this actor's own transition (exact retry). */
+export function decideM6ClosureSendToDg(facts: DgCircuitFacts, target: DgCircuitTarget | null, sentBySameActor: boolean): M6ClosureCommandOutcome {
+  if (!facts.signatureActor) return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_SIGNATURE_ROLE_REQUIRED' };
+  if (!target) return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_NOT_FOUND' };
+  if (!facts.managed) return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_MANAGED_REQUIRED' };
+  if (target.cancelled) return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_STALE' };
+  if (target.completed || target.circuitStatus === 'signed_returned') return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_ALREADY_COMPLETED' };
+  const phase = dgCircuitPhaseDenial(facts);
+  if (phase) return { kind: 'deny', code: phase };
+  if (target.circuitStatus === 'in_signature_circuit') {
+    return sentBySameActor ? { kind: 'replay' } : { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_ALREADY_IN_SIGNATURE' };
+  }
+  if (target.circuitStatus !== 'submitted') return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_CIRCUIT_INCOHERENT' };
+  const evidence = dgCircuitEvidenceDenial(facts);
+  return evidence ? { kind: 'deny', code: evidence } : { kind: 'apply' };
+}
+
+export interface SignedReturnTarget extends DgCircuitTarget {
+  completedByUserId: number | null;
+  /** Asset of the recorded signed return, once completed. */
+  signedAssetId: number | null;
+}
+
+/** in_signature_circuit -> signed_returned, closing M6. The return pins the
+ *  exact official courrier the DG signed; anything else is stale. */
+export function decideM6ClosureSignedReturn(
+  facts: DgCircuitFacts,
+  target: SignedReturnTarget | null,
+  input: { uploadAssetId: number; expectedOfficialDocumentVersionId: number },
+  actorUserId: number,
+): M6ClosureCommandOutcome {
+  if (!facts.signatureActor) return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_SIGNATURE_ROLE_REQUIRED' };
+  if (!target) return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_NOT_FOUND' };
+  if (!facts.managed) return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_MANAGED_REQUIRED' };
+  if (target.cancelled || target.officialDocumentVersionId !== input.expectedOfficialDocumentVersionId) {
+    return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_STALE' };
+  }
+  if (target.completed) {
+    return target.signedAssetId === input.uploadAssetId && target.completedByUserId === actorUserId
+      ? { kind: 'replay' } : { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_ALREADY_COMPLETED' };
+  }
+  const phase = dgCircuitPhaseDenial(facts);
+  if (phase) return { kind: 'deny', code: phase };
+  if (target.circuitStatus === 'submitted') return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_NOT_IN_SIGNATURE' };
+  if (target.circuitStatus !== 'in_signature_circuit') return { kind: 'deny', code: 'INSPECTION_M6_CLOSURE_CIRCUIT_INCOHERENT' };
+  const evidence = dgCircuitEvidenceDenial(facts);
+  return evidence ? { kind: 'deny', code: evidence } : { kind: 'apply' };
+}
+
+const signedReturnSchema = z.object({ uploadAssetId: positiveId, expectedOfficialDocumentVersionId: positiveId }).strict();
+
+export function parseM6SignedReturnInput(input: unknown): { uploadAssetId: number; expectedOfficialDocumentVersionId: number } {
+  const parsed = signedReturnSchema.safeParse(input);
+  if (!parsed.success) throw new Error('INSPECTION_M6_SIGNED_RETURN_INPUT_INVALID');
   return parsed.data;
 }

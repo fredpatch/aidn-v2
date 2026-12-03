@@ -20,13 +20,14 @@ const ANOMALY_LABELS: Record<string, string> = {
   generic_circuit_signed_returned: 'Un ancien circuit de clôture signé existe pour cette phase.',
   attempt_circuit_incoherent: 'Le circuit de la tentative en cours est incohérent.',
   multiple_active_circuits: 'Plusieurs circuits de clôture sont ouverts.',
+  trusted_closure_evidence_invalid: 'Le courrier signé ou le courrier déposé ne passe plus les contrôles d’intégrité.',
 };
 
 type Dialog = { kind: 'cancel'; closureId: number } | { kind: 'recover'; circuitId: number };
 
-/** INSPECTION-V2F-F1 - FB-24 closure courrier, displayed from the server
- *  projection only. Deposit is internal: nothing here publishes to the
- *  applicant, and no signed return, M6 closure or M7 action exists yet. */
+/** INSPECTION-V2F - FB-24 closure courrier, displayed from the server
+ *  projection only. Deposit is internal; the DG circuit and its signed return
+ *  run from the Courriers inbox (F2), which closes M6. Read-only once closed. */
 export default function M6ClosureSection({ closure, requestId, readOnly, busy, run }: {
   closure: M6ClosureView;
   requestId?: string;
@@ -82,6 +83,16 @@ export default function M6ClosureSection({ closure, requestId, readOnly, busy, r
         {!active.officialDocument && ' · Document à vérifier'}</p>
       {!readOnly && closure.capabilities.canCancel && <Button size="sm" variant="secondary" disabled={busy}
         onClick={() => setDialog({ kind: 'cancel', closureId: active.id })}>Annuler la tentative</Button>}
+    </div>}
+
+    {closure.state === 'closed' && active && <div className="mt-2 space-y-2">
+      <p className="flex items-center gap-1 text-sm text-anac-success"><CheckCircle2 size={14} />Courrier signé reçu - Phase M6 clôturée</p>
+      <p className="text-xs text-anac-muted">Clôturée le {active.completedAt ? new Date(active.completedAt).toLocaleDateString('fr-FR') : '-'}</p>
+      <p className="text-xs text-anac-muted">
+        {active.officialDocument ? <FileLink address={active.officialDocument.fileUrl} download>Courrier officiel déposé</FileLink> : 'Courrier officiel à vérifier'}
+        {' · '}
+        {active.signedDocument ? <FileLink address={active.signedDocument.fileUrl} download>Courrier signé par le DG</FileLink> : 'Courrier signé à vérifier'}
+      </p>
     </div>}
 
     {closure.state === 'anomaly' && <div className="mt-2 space-y-1">

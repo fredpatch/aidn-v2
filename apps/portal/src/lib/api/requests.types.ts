@@ -122,6 +122,12 @@ export interface SiteInspectionBundle {
   } | null;
   closureMeetingCrToSign: ApplicantInspectionResultFile | null;
   resultDossier: ApplicantInspectionResultDossier | null;
+  /** INSPECTION-V2F-F2 - FB-24: in progress (no document), then the DG-signed
+   *  closure courrier once the phase is closed. Optional for older payloads. */
+  closureCourrier?:
+    | { state: 'in_progress' }
+    | { state: 'closed'; closedAt: string; signedCourrier: ApplicantInspectionResultFile }
+    | null;
 }
 
 export interface ApplicantInspectionResultFile {

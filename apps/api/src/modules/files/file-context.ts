@@ -8,6 +8,7 @@ import * as schema from '../../shared/db/schema.js';
 import type { FileContext } from './file-access.policy.js';
 import { isFormalGateCircuitSourceAsset } from '../formal-request/formal-gate-evidence.js';
 import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
+import { hasTrustedManagedM6Closure } from '../site-inspection/m6-closure/m6-closure.trust.js';
 
 export interface AssetForContext {
   id: number;
@@ -302,7 +303,9 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         requestId: row.requestId,
         phaseId: row.phaseId,
         active: row.cancelledAt === null && row.completedAt === null && (row.circuitStatus === 'submitted' || row.circuitStatus === 'in_signature_circuit'),
-        completed: row.completedAt !== null,
+        // F2 - completion counts only with the full trusted provenance, re-read
+        // and re-validated on every access (direct download and grant use).
+        completed: row.cancelledAt === null && row.completedAt !== null && await hasTrustedManagedM6Closure(executor, row.phaseId),
       };
     },
     isFormalGateCircuitSource: (ownerId, assetId) => isFormalGateCircuitSourceAsset(executor, ownerId, assetId),

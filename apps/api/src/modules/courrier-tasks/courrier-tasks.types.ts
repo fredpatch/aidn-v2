@@ -26,6 +26,9 @@ export interface CourrierQueueItem extends OperationalQueueItem<CourrierBucket, 
   pendingReviewAt: Date | null;
   /** Empty on a closed dossier or a phase that is not open (the API would refuse). */
   availableActions: CourrierTaskAction[];
+  /** INSPECTION-V2F-F2 - FB-24 circuit: the official courrier version its
+   *  signed return must pin (expectedOfficialDocumentVersionId). */
+  managedM6Closure?: { officialDocumentVersionId: number };
   /** Whole working days in the DG circuit (null outside it). */
   signatureWorkingDays: number | null;
   /** Exactly the Circuit DG alert job's cutoff. */

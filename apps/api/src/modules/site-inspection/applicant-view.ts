@@ -61,7 +61,14 @@ export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle
   inspection: null;
   closureMeetingCrToSign: ApplicantInspectionResultFile | null;
   resultDossier: ApplicantInspectionResultDossier | null;
+  /** INSPECTION-V2F-F2 - FB-24 closure courrier, applicant-safe: no attempt,
+   *  circuit, actor or version ids, and never the unsigned official courrier. */
+  closureCourrier: ApplicantClosureCourrierView | null;
 }
+
+export type ApplicantClosureCourrierView =
+  | { state: 'in_progress' }
+  | { state: 'closed'; closedAt: Date; signedCourrier: ApplicantInspectionResultFile };
 
 function applicantFile(file: ResultEvidenceFileView | null): ApplicantInspectionResultFile | null {
   return file ? {
@@ -83,6 +90,17 @@ export function toApplicantPacView(pac: InspectionFncPacView): ApplicantPacView 
     submissionHistory: pac.submissionHistory.map(row => submission(row)!), submissionCount: pac.submissionCount,
     canApplicantSubmitPac: pac.canApplicantSubmitPac, integrityBlocker: pac.integrityBlocker,
   };
+}
+
+/** Closed only on the trusted FB-24 completion with a valid signed return;
+ *  a deposited attempt is only "in progress". Anything else: nothing. */
+function applicantClosureCourrier(bundle: SiteInspectionBundle): ApplicantClosureCourrierView | null {
+  const closure = bundle.resultEvidence?.m6Closure;
+  const signed = closure?.activeAttempt?.signedDocument ?? null;
+  if (closure?.state === 'closed' && signed && closure.activeAttempt?.completedAt) {
+    return { state: 'closed', closedAt: closure.activeAttempt.completedAt, signedCourrier: applicantFile(signed)! };
+  }
+  return closure?.state === 'awaiting_dg_signature' ? { state: 'in_progress' } : null;
 }
 
 /** Applicant view of the M6 bundle. Site visit fields are whitelisted, so a
@@ -126,5 +144,6 @@ export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): A
     inspection: null,
     closureMeetingCrToSign: result?.completedAt ? null : prepared,
     resultDossier: completed,
+    closureCourrier: applicantClosureCourrier(bundle),
   };
 }

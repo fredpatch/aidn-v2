@@ -39,7 +39,8 @@ import {
 } from './certificates.types.js';
 import { rejectPhasePayment, validatePhasePaymentInTx } from '../payments/payment-decisions.js';
 import { assertCertificateDossierOpen, assertDossierOpen } from '../requests/dossier-open.js';
-import { decideDeliveryOpening, hasTrustedManagedM6Closure, lockManagedM6Phase } from '../site-inspection/pac/m6-closure.guard.js';
+import { decideDeliveryOpening, lockManagedM6Phase } from '../site-inspection/pac/m6-closure.guard.js';
+import { hasTrustedManagedM6Closure } from '../site-inspection/m6-closure/m6-closure.trust.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.join(__dirname, '../../templates/certificates');
@@ -128,7 +129,10 @@ export async function openDeliveryPhase(
     const blocker = decideDeliveryOpening({
       m6Status: m6?.phase.status ?? null,
       managed: m6?.managed ?? false,
-      trustedManagedClosure: hasTrustedManagedM6Closure(),
+      // F2 - re-read under the M6 lock that FB-24 completion holds: a racing
+      // signed return either committed (trusted) or has not closed M6 yet.
+      // PAC readiness is not re-evaluated: it was checked at the closure.
+      trustedManagedClosure: m6?.managed && m6.phase.status === 'closed' ? await hasTrustedManagedM6Closure(tx, m6.phase.id) : false,
     });
     if (blocker) throw new Error(blocker);
 

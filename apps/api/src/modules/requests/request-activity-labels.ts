@@ -45,8 +45,12 @@ export const ACTIVITY_LABELS: Record<string, RequestActivityPresentation> = {
   PHASE_CLOSED: { title: 'Phase clôturée', tone: 'success' },
   // WORKFLOW-FOUNDATION-1A - the closure courrier of a phase.
   PHASE_CLOSURE_CREATED: { title: 'Courrier de clôture déposé', tone: 'info' },
-  PHASE_CLOSURE_SENT_TO_DG: { title: 'Courrier de clôture en circuit de signature', tone: 'warning' },
-  PHASE_CLOSURE_RETURNED: { title: 'Courrier de clôture signé reçu', tone: 'success' },
+  PHASE_CLOSURE_SENT_TO_DG: { title: 'Courrier de clôture en circuit de signature DG', tone: 'warning' },
+  PHASE_CLOSURE_RETURNED: { title: 'Courrier de clôture signé par le DG reçu', tone: 'success' },
+  // INSPECTION-V2F - FB-24 managed M6 closure courrier (DG signature, never the applicant).
+  INSPECTION_M6_CLOSURE_COURRIER_DEPOSITED: { title: 'Courrier de clôture M6 déposé', tone: 'info' },
+  INSPECTION_M6_CLOSURE_CANCELLED: { title: 'Tentative de clôture M6 annulée', tone: 'warning' },
+  INSPECTION_M6_LEGACY_CLOSURE_CIRCUIT_CANCELLED: { title: 'Ancien circuit de clôture M6 annulé', tone: 'warning' },
   COURRIER_SENT_TO_SIGNATURE: { title: 'Courrier mis en signature', tone: 'warning' },
   COURRIER_SIGNED_RETURNED: { title: 'Retour signé du courrier scanné', tone: 'success' },
   FORMAL_LETTER_SUBMITTED: { title: 'Lettre formelle déposée', tone: 'info' },

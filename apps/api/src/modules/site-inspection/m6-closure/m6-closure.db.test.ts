@@ -22,7 +22,7 @@ describe('FB-24 trusted M6 closure foundation', { skip: !process.env.DATABASE_UR
   let uploads: typeof import('../../uploads/uploads.service.js');
   let uploadAttachment: typeof import('../../uploads/upload-attachment.js');
   let courriers: typeof import('../../courrier-tasks/courrier-tasks.service.js');
-  let guard: typeof import('../pac/m6-closure.guard.js');
+  let trust: typeof import('./m6-closure.trust.js');
   const tag = `F1CLO${process.pid}`;
   const written: string[] = [];
   let sequence = 0;
@@ -45,7 +45,7 @@ describe('FB-24 trusted M6 closure foundation', { skip: !process.env.DATABASE_UR
     uploads = await import('../../uploads/uploads.service.js');
     uploadAttachment = await import('../../uploads/upload-attachment.js');
     courriers = await import('../../courrier-tasks/courrier-tasks.service.js');
-    guard = await import('../pac/m6-closure.guard.js');
+    trust = await import('./m6-closure.trust.js');
   });
   after(async () => {
     const rows = pool ? (await pool.query('SELECT storage_key FROM upload_assets WHERE original_name LIKE $1', [`${tag}-%`])).rows : [];
@@ -116,7 +116,7 @@ describe('FB-24 trusted M6 closure foundation', { skip: !process.env.DATABASE_UR
   async function phaseInvariant(data: Dossier) {
     assert.deepEqual(await one('SELECT status, closed_at FROM phases WHERE id=$1', [data.phase]), { status: 'open', closed_at: null });
     assert.equal(await count("SELECT count(*) FROM phases WHERE request_id=$1 AND phase_code='M7'", [data.request]), 0);
-    assert.equal(guard.hasTrustedManagedM6Closure(), false);
+    assert.equal(await trust.hasTrustedManagedM6Closure(dbModule.db, data.phase), false);
     await assert.rejects(certificates.openDeliveryPhase(data.request, data.member), /M6_NOT_CLOSED/);
   }
   async function raceBehindPhaseLock<T>(phaseId: number, actions: Array<() => Promise<T>>) {
@@ -161,8 +161,9 @@ describe('FB-24 trusted M6 closure foundation', { skip: !process.env.DATABASE_UR
     const task = queue.items.find(item => item.id === `phase_closure:${circuit.id}`);
     assert.equal(task?.phaseCode, 'M6');
     assert.equal(task?.fileUrl, `/api/files/${assetId}`);
-    assert.deepEqual(task?.availableActions, []); // not actionable through generic commands until F2
-    assert.equal(task?.bucket, 'inactive');
+    // F2 - routed to the FB-24 handlers, pinned to the official version.
+    assert.deepEqual(task?.availableActions, ['print', 'confirm_signature_circuit']);
+    assert.deepEqual(task?.managedM6Closure, { officialDocumentVersionId: row.official_document_version_id });
     // An FB-24 circuit never widens Reception access to generic phase_closure_document files.
     const generic = await upload({ user: data.member }, 'generic-closure-file');
     await pool.query("INSERT INTO document_versions(owner_type,owner_id,file_url,mime_type,uploaded_by,is_current) VALUES('phase_closure_document',$1,$2,'application/pdf',$3,true)", [data.phase, `/api/files/${generic}`, data.member]);

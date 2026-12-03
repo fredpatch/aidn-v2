@@ -224,3 +224,38 @@ describe('canAccessFile', () => {
     assert.equal(canAccessFile(staff('r3_agent'), pac), false);
   });
 });
+
+describe('INSPECTION-V2F-F2 - FB-24 closure courriers', () => {
+  const courrier = (ownerType: string, flags: { active?: boolean; completed?: boolean; member?: boolean } = {}) => ({
+    ...dossier('M6', ownerType),
+    currentM6ClosureCourrier: true,
+    m6ClosureAttemptActive: flags.active ?? false,
+    m6ClosureCompleted: flags.completed ?? false,
+    resultEvidenceMember: flags.member ?? false,
+  });
+  const OFFICIAL = 'inspection_m6_closure_courrier';
+  const SIGNED = 'inspection_m6_closure_courrier_signed';
+
+  it('the owning applicant reads only the signed return of a trusted closure', () => {
+    assert.equal(canAccessFile(applicant(7), courrier(SIGNED, { completed: true })), true);
+    assert.equal(canAccessFile(applicant(8), courrier(SIGNED, { completed: true })), false);
+    assert.equal(canAccessFile(applicant(7), courrier(SIGNED, { completed: false })), false);
+    assert.equal(canAccessFile(applicant(7), courrier(OFFICIAL, { completed: true })), false);
+    assert.equal(canAccessFile(applicant(7), courrier(OFFICIAL, { active: true })), false);
+  });
+
+  it('Reception / Assistant DG: the official courrier while active, both once trusted; never other roles', () => {
+    for (const role of ['reception', 'assistant_dg']) {
+      assert.equal(canAccessFile(staff(role), courrier(OFFICIAL, { active: true })), true, role);
+      assert.equal(canAccessFile(staff(role), courrier(SIGNED, { active: true })), false, role);
+      assert.equal(canAccessFile(staff(role), courrier(OFFICIAL, { completed: true })), true, role);
+      assert.equal(canAccessFile(staff(role), courrier(SIGNED, { completed: true })), true, role);
+      assert.equal(canAccessFile(staff(role), courrier(OFFICIAL)), false, role);
+    }
+    for (const role of ['s5_agent', 'r3_agent', 'assistant_dn']) {
+      assert.equal(canAccessFile(staff(role), courrier(SIGNED, { completed: true })), false, role);
+    }
+    assert.equal(canAccessFile(staff('r3_agent'), courrier(SIGNED, { completed: true, member: true })), true);
+    assert.equal(canAccessFile(applicant(7), { ...courrier(SIGNED, { completed: true }), currentM6ClosureCourrier: false } as FileContext), false);
+  });
+});

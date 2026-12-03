@@ -29,6 +29,11 @@ export async function confirmPrintedForSignature(req: Request, res: Response): P
 
 export async function returnSigned(req: Request, res: Response): Promise<void> {
   try {
+    const managed = await courrierTasksService.returnManagedM6Signed(String(req.params.taskId), req.user!.userId, req.body ?? {});
+    if (managed) {
+      res.json(managed);
+      return;
+    }
     const { uploadAssetId } = req.body ?? {};
     const attachment = await prepareUploadAttachment(parseUploadAssetId(uploadAssetId), actorFromRequest(req));
     const task = await courrierTasksService.returnSigned(String(req.params.taskId), attachment, req.user!.userId);

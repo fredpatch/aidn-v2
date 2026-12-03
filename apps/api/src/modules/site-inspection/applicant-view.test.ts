@@ -140,7 +140,7 @@ describe('toApplicantSiteInspectionBundle', () => {
       }),
       {
         phase: null, payment: null, siteVisit: null, inspection: null,
-        closureMeetingCrToSign: null, resultDossier: null,
+        closureMeetingCrToSign: null, resultDossier: null, closureCourrier: null,
       }
     );
   });

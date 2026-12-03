@@ -6,10 +6,10 @@ import { loadM6ClosureWorkflowReadiness } from './pac.readiness.facts.js';
 import type { PacReadinessView } from './pac.readiness.policy.js';
 
 /** E3 - managed inspection M6 closes only through the FB-24 signed closure
- *  courrier, which is not implemented yet. Until it exists, no managed M6 is
- *  closed by the generic closure courrier (whatever its PAC readiness) and no
- *  managed M7 opens from a closed M6, since no trusted managed closure
- *  provenance exists. Truly legacy dossiers (no audit plan, no result
+ *  courrier (F2: m6-closure.service.ts recordManagedM6SignedReturn). No
+ *  managed M6 is closed by the generic closure courrier (whatever its PAC
+ *  readiness) and a managed M7 opens only from a trusted FB-24 closure.
+ *  Truly legacy dossiers (no audit plan, no result
  *  package) keep their historical behavior. */
 
 /** Generic M6 closure courrier: null (continue with the legacy rules) only
@@ -21,9 +21,8 @@ export function decideGenericM6Closure(facts: { managed: boolean }): string | nu
 export interface DeliveryOpeningFacts {
   m6Status: string | null;
   managed: boolean;
-  /** Provenance of a managed M6 closure through FB-24. No such record exists
-   *  before FB-24, so this is always false today; M6.status alone never
-   *  counts for a managed dossier. */
+  /** F2 - trusted FB-24 provenance (m6-closure.trust.ts hasTrustedManagedM6Closure).
+   *  M6.status alone never counts for a managed dossier. */
   trustedManagedClosure: boolean;
 }
 
@@ -31,12 +30,6 @@ export function decideDeliveryOpening(facts: DeliveryOpeningFacts): string | nul
   if (facts.m6Status !== 'closed') return 'M6_NOT_CLOSED';
   if (facts.managed && !facts.trustedManagedClosure) return 'INSPECTION_M7_TRUSTED_M6_CLOSURE_REQUIRED';
   return null;
-}
-
-/** FB-24 will provide the managed closure record. Never inferred from
- *  phases.status, closed_at or a generic closure circuit. */
-export function hasTrustedManagedM6Closure(): boolean {
-  return false;
 }
 
 /** Locks request (share) -> M6 phase (update) and re-reads managed state in

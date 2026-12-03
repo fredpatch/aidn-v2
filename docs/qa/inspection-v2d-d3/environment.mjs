@@ -12,9 +12,9 @@ const bcrypt = require('bcryptjs');
 const sourceEnv = dotenv.parse(await fs.readFile(path.join(root, 'apps/api/.env')));
 const source = new URL(sourceEnv.DATABASE_URL);
 if (!['localhost', '127.0.0.1', '[::1]'].includes(source.hostname)) throw new Error('Loopback PostgreSQL required');
-const qaVariant = ['e1', 'e2', 'e3', 'f1'].includes(process.env.INSPECTION_QA_VARIANT) ? process.env.INSPECTION_QA_VARIANT : 'd3';
+const qaVariant = ['e1', 'e2', 'e3', 'f1', 'f2'].includes(process.env.INSPECTION_QA_VARIANT) ? process.env.INSPECTION_QA_VARIANT : 'd3';
 const database = `inspection_${qaVariant}_browser_${Date.now()}`;
-if (!/^inspection_(d3|e1|e2|e3|f1)_browser_\d+$/.test(database)) throw new Error('Unsafe database name');
+if (!/^inspection_(d3|e1|e2|e3|f1|f2)_browser_\d+$/.test(database)) throw new Error('Unsafe database name');
 const target = new URL(source.href); target.pathname = `/${database}`;
 const controlUrl = new URL(source.href); controlUrl.pathname = '/postgres';
 const control = new pg.Client({ connectionString: controlUrl.href });
@@ -47,7 +47,9 @@ try {
   const password = 'AcceptanceD3!2026';
   const hash = await bcrypt.hash(password, 10);
   const actors = {};
-  for (const [name, role] of [['memberA', 'reception'], ['memberB', 'dn_agent'], ['foreignTeam', 'reception'], ['dn', 'dn_agent'], ['r3', 'r3_agent'], ['su', 'SU'], ['finance', 's5_agent']]) {
+  for (const [name, role] of [['memberA', 'reception'], ['memberB', 'dn_agent'], ['foreignTeam', 'reception'], ['dn', 'dn_agent'], ['r3', 'r3_agent'], ['su', 'SU'], ['finance', 's5_agent'],
+    // F2 - signature-circuit actors who are not on any final team.
+    ...(qaVariant === 'f2' ? [['reception', 'reception'], ['assistantDg', 'assistant_dg']] : [])]) {
     const code = `D3_${name}`;
     const user = (await pool.query("INSERT INTO users(employee_code,full_name,email,password_hash,first_login) VALUES($1,$2,$3,$4,false) RETURNING id", [code, `TEST ONLY ${name}`, `${code.toLowerCase()}@example.test`, hash])).rows[0];
     await pool.query('INSERT INTO user_roles(user_id,role) VALUES($1,$2)', [user.id, role]);
@@ -78,7 +80,7 @@ try {
     return { reference, organisation, applicant, applicantEmail, request, phase, team, visit, plan, resultPackage };
   }
   const dossiers = {};
-  for (const key of ['e3', 'f1'].includes(qaVariant) ? ['A', 'B', 'C', 'D', 'E', 'F'] : ['A', 'B', 'C', 'D']) dossiers[key] = await dossier(key);
+  for (const key of ['e3', 'f1', 'f2'].includes(qaVariant) ? ['A', 'B', 'C', 'D', 'E', 'F'] : ['A', 'B', 'C', 'D']) dossiers[key] = await dossier(key);
 
   launch([path.join(root, 'node_modules/tsx/dist/cli.mjs'), 'src/server.ts'], path.join(root, 'apps/api'), 'api');
   for (let i = 0; i < 60; i++) { try { if ((await fetch('http://127.0.0.1:4253/health')).ok) break; } catch {} if (i === 59) throw new Error('API timeout'); await sleep(1000); }
@@ -105,7 +107,7 @@ try {
   await control.query(`DROP DATABASE IF EXISTS "${database}"`); cleanup.databaseDropped = true;
   await control.end();
   await fs.unlink(path.join(runtime, 'browser-private-config.json')).catch(() => undefined); cleanup.privateConfigurationRemoved = true;
-  const qaFolder = qaVariant === 'd3' ? 'inspection-v2d-d3' : qaVariant === 'f1' ? 'inspection-v2f-f1' : `inspection-v2e-${qaVariant}`;
+  const qaFolder = qaVariant === 'd3' ? 'inspection-v2d-d3' : qaVariant === 'f1' || qaVariant === 'f2' ? `inspection-v2f-${qaVariant}` : `inspection-v2e-${qaVariant}`;
   await fs.mkdir(path.join(root, 'docs/qa', qaFolder), { recursive: true });
   await fs.writeFile(path.join(root, 'docs/qa', qaFolder, 'cleanup.json'), `${JSON.stringify(cleanup, null, 2)}\n`);
   console.log('CLEANED');

@@ -18,7 +18,7 @@ const view = (over: Partial<M6ClosureView> = {}): M6ClosureView => ({
 });
 const awaiting = (circuitStatus: 'submitted' | 'in_signature_circuit') => view({
   state: 'awaiting_dg_signature', circuitStatus,
-  activeAttempt: { id: 41, depositedAt: '2026-12-03T09:00:00Z', cancelledAt: null, cancelReason: null, officialDocument: file },
+  activeAttempt: { id: 41, depositedAt: '2026-12-03T09:00:00Z', cancelledAt: null, cancelReason: null, officialDocument: file, completedAt: null, signedDocument: null },
   capabilities: { canDeposit: false, canCancel: true, canRecoverLegacyCircuit: false },
 });
 
@@ -95,7 +95,23 @@ describe('M6ClosureSection', () => {
   });
 
   it('lists cancelled attempts with their reason', () => {
-    render(view({ attemptHistory: [{ id: 3, depositedAt: '2026-12-01T09:00:00Z', cancelledAt: '2026-12-02T09:00:00Z', cancelReason: 'Erreur de date', officialDocument: file }] }));
+    render(view({ attemptHistory: [{ id: 3, depositedAt: '2026-12-01T09:00:00Z', cancelledAt: '2026-12-02T09:00:00Z', cancelReason: 'Erreur de date', officialDocument: file, completedAt: null, signedDocument: null }] }));
     expect(screen.getByLabelText('Tentatives de clôture annulées')).toHaveTextContent('Motif : Erreur de date');
+  });
+
+  it('closed: signed return received, both courriers and the date, no action', () => {
+    const signed = { ...file, documentVersionId: 7, assetId: 8, fileUrl: '/api/files/8' };
+    render(view({
+      state: 'closed', circuitStatus: 'signed_returned',
+      activeAttempt: { id: 41, depositedAt: '2026-12-01T09:00:00Z', cancelledAt: null, cancelReason: null, officialDocument: file, completedAt: '2026-12-03T09:00:00Z', signedDocument: signed },
+      capabilities: { canDeposit: false, canCancel: false, canRecoverLegacyCircuit: false },
+    }));
+    expect(screen.getByText('Courrier signé reçu - Phase M6 clôturée')).toBeInTheDocument();
+    expect(screen.getByText(/Clôturée le 03\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText('Courrier officiel déposé')).toBeInTheDocument();
+    expect(screen.getByText('Courrier signé par le DG')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Annuler/ })).not.toBeInTheDocument();
+    noForbiddenActions();
+    expect(screen.queryByLabelText('PDF du courrier de clôture M6')).not.toBeInTheDocument();
   });
 });

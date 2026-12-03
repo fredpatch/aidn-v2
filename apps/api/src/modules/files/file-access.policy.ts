@@ -101,13 +101,17 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
       }
       if (context.ownerType === 'inspection_m6_closure_courrier' || context.ownerType === 'inspection_m6_closure_courrier_signed') {
         if (context.currentM6ClosureCourrier !== true) return false;
-        // Model B: the unsigned courrier is internal; the signed copy is published by F2 only.
-        if (actor.kind === 'applicant') return false;
+        const signed = context.ownerType === 'inspection_m6_closure_courrier_signed';
+        // Model B: the unsigned courrier is internal, always. The owning applicant
+        // reads only the DG-signed return, once the trusted closure holds.
+        if (actor.kind === 'applicant') {
+          return signed && context.applicantId === actor.applicantId && context.m6ClosureCompleted === true;
+        }
         if (context.resultEvidenceMember === true || hasRole(actor, DN)) return true;
-        // Reception / Assistant DG work the DG circuit: the exact pinned official courrier of an open attempt only.
-        return context.ownerType === 'inspection_m6_closure_courrier'
-          && context.m6ClosureAttemptActive === true
-          && hasRole(actor, CLOSURE_COURRIER_ROLES);
+        // Reception / Assistant DG work the DG circuit: the exact pinned official
+        // courrier of an open attempt, then both courriers of the trusted closure.
+        if (!hasRole(actor, CLOSURE_COURRIER_ROLES)) return false;
+        return context.m6ClosureCompleted === true || (!signed && context.m6ClosureAttemptActive === true);
       }
       if (context.ownerType === 'inspection_fnc_pac') {
         return actor.kind === 'applicant'
