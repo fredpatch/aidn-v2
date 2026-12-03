@@ -14,7 +14,7 @@ import {
   reviewPacSubmission,
   updateInspectionFnc,
 } from '../../../../lib/api/site-inspection.api';
-import type { InspectionFncView, InspectionQueueResponse, InspectionResultEvidenceView, SiteInspectionBundle } from '../../../../lib/api/site-inspection.types';
+import type { InspectionFncView, InspectionQueueResponse, InspectionResultEvidenceView, PacReadinessView, SiteInspectionBundle } from '../../../../lib/api/site-inspection.types';
 import type { ResultEvidenceResult } from '../../../../lib/api/site-inspection.api';
 import { uploadFile } from '../../../../lib/uploads';
 import { queryKeys } from '../../../../lib/react-query/queryKeys';
@@ -196,6 +196,7 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
         <label className="mt-2 inline-block cursor-pointer text-sm font-medium text-anac-blue underline">Enregistrer le retour signé<input className="sr-only" aria-label="PDF du retour signé du CR de clôture" type="file" accept="application/pdf" disabled={busy} onChange={event => void closureSigned(event.target.files?.[0])} /></label>
       </div>}
     </div>
+    {evidence.pacReadiness && <PacReadinessPanel readiness={evidence.pacReadiness} fncs={evidence.fncs} />}
     <p className="text-xs text-anac-muted"><FileText size={12} className="mr-1 inline" />Chaque FNC conserve sa propre identité et son propre PDF. Cette préparation ne clôture pas M6.</p>
     {review && <Modal title={review.decision === 'accepted' ? 'Accepter le PAC' : 'Demander une révision du PAC'} onClose={() => { if (!busy) { setReview(null); setReviewReason(''); } }}>
       <form onSubmit={submitReview} className="space-y-4">
@@ -206,6 +207,35 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
       </form>
     </Modal>}
   </section>;
+}
+
+const PAC_BLOCKER_LABELS: Record<string, string> = {
+  pac_missing: 'PAC non soumis',
+  pac_awaiting_review: 'PAC en attente d’examen',
+  pac_revision_requested: 'Révision du PAC demandée',
+  pac_document_invalid: 'PDF du PAC à vérifier',
+};
+
+/** E3 - displays the server-derived aggregate only; nothing is recomputed here
+ *  and no closure or delivery action is offered. */
+function PacReadinessPanel({ readiness, fncs }: { readiness: PacReadinessView; fncs: InspectionFncView[] }) {
+  const label = readiness.fncCount === 0 ? 'Aucun PAC requis'
+    : readiness.allRequiredPacsAccepted ? 'Tous les PAC sont acceptés'
+    : `PAC acceptés : ${readiness.acceptedCount} / ${readiness.fncCount}`;
+  return <div className="rounded-lg border border-anac-border p-3" aria-label="Avancement des PAC">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-sm font-semibold text-anac-navy">{label}</p>
+      {readiness.readyForClosureWorkflow && <span className="inline-flex items-center gap-1 rounded-full bg-anac-success/10 px-2.5 py-1 text-xs font-medium text-anac-success"><CheckCircle2 size={13} />Prêt pour le circuit de clôture</span>}
+    </div>
+    {readiness.blockers.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-amber-900">
+      {readiness.blockers.map(blocker => {
+        const [kind, rawId] = blocker.split(':');
+        const index = fncs.findIndex(fnc => fnc.id === Number(rawId));
+        const fnc = fncs[index];
+        return <li key={blocker}>{PAC_BLOCKER_LABELS[kind] ?? kind} : FNC {fnc?.businessReference || (index >= 0 ? index + 1 : rawId)}</li>;
+      })}
+    </ul>}
+  </div>;
 }
 
 function blockerLabel(blocker: string, fncs: InspectionFncView[]): string {

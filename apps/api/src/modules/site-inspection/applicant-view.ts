@@ -23,6 +23,14 @@ export interface ApplicantInspectionResultDossier {
     pac: ApplicantPacView;
   }>;
   closureMeetingReport: ApplicantInspectionResultFile;
+  /** E3 - safe aggregate only: no blockers, FNC ids or integrity details. */
+  pacSummary: ApplicantPacSummary;
+}
+
+export interface ApplicantPacSummary {
+  fncCount: number;
+  acceptedCount: number;
+  allRequiredPacsAccepted: boolean;
 }
 
 export interface ApplicantPacSubmissionView {
@@ -97,6 +105,11 @@ export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): A
           pac: toApplicantPacView(fnc.pac ?? { fncId: fnc.id, pacState: 'awaiting_submission', currentSubmission: null, submissionHistory: [], submissionCount: 0, canApplicantSubmitPac: true, canTeamReviewPac: false, integrityBlocker: null }),
         })),
         closureMeetingReport: applicantFile(result.closureMeetingReport.final)!,
+        pacSummary: {
+          fncCount: result.pacReadiness?.fncCount ?? result.fncs.length,
+          acceptedCount: result.pacReadiness?.acceptedCount ?? 0,
+          allRequiredPacsAccepted: result.pacReadiness?.allRequiredPacsAccepted ?? false,
+        },
       }
     : null;
   return {

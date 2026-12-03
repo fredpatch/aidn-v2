@@ -1,0 +1,87 @@
+{
+  "startedAt": "2026-12-03T06:27:21.188Z",
+  "database": "inspection_e3_browser_1796279231016",
+  "checks": [
+    {
+      "name": "A - zero FNC: ready for the closure workflow, M6 open, M7 unavailable",
+      "status": "PASS",
+      "detail": {
+        "readiness": {
+          "fncCount": 0,
+          "acceptedCount": 0,
+          "allRequiredPacsAccepted": true,
+          "blockers": [],
+          "readyForClosureWorkflow": true
+        },
+        "m6": "open",
+        "m7": "M6_NOT_CLOSED"
+      }
+    },
+    {
+      "name": "B - incomplete PAC set: 1/2 accepted, not ready",
+      "status": "PASS",
+      "detail": {
+        "readiness": {
+          "fncCount": 2,
+          "acceptedCount": 1,
+          "allRequiredPacsAccepted": false,
+          "blockers": [
+            "pac_awaiting_review:2"
+          ],
+          "readyForClosureWorkflow": false
+        },
+        "m6": "open",
+        "m7": "M6_NOT_CLOSED"
+      }
+    },
+    {
+      "name": "C - all PACs accepted: ready, yet M6 stays open, no FB-24 action, M7 unavailable",
+      "status": "PASS",
+      "detail": {
+        "readiness": {
+          "fncCount": 2,
+          "acceptedCount": 2,
+          "allRequiredPacsAccepted": true,
+          "blockers": [],
+          "readyForClosureWorkflow": true
+        },
+        "m6": "open",
+        "m7": "M6_NOT_CLOSED",
+        "closureCircuit": null
+      }
+    },
+    {
+      "name": "D - generic and historical closure paths cannot close managed M6, even when all PACs are accepted",
+      "status": "PASS",
+      "detail": {
+        "start": "INSPECTION_M6_GENERIC_CLOSURE_NOT_ALLOWED",
+        "historicalReturn": "INSPECTION_M6_GENERIC_CLOSURE_NOT_ALLOWED",
+        "m6": "open"
+      }
+    },
+    {
+      "name": "E - anomalous closed managed M6 cannot open M7; legacy dossier still can",
+      "status": "PASS",
+      "detail": {
+        "managed": "INSPECTION_M7_TRUSTED_M6_CLOSURE_REQUIRED",
+        "legacy": 201
+      }
+    },
+    {
+      "name": "F - broken accepted PAC evidence blocks readiness without falling back to an older accepted revision",
+      "status": "PASS",
+      "detail": {
+        "readiness": {
+          "fncCount": 1,
+          "acceptedCount": 0,
+          "allRequiredPacsAccepted": false,
+          "blockers": [
+            "pac_document_invalid:5"
+          ],
+          "readyForClosureWorkflow": false
+        }
+      }
+    }
+  ],
+  "finishedAt": "2026-12-03T06:28:19.078Z"
+}

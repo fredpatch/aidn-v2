@@ -1,3 +1,5 @@
+import type { PacReadinessView } from '../pac/pac.readiness.policy.js';
+
 export type ResultEvidenceStage =
   | 'awaiting_result_evidence'
   | 'result_evidence_in_progress'
@@ -87,6 +89,9 @@ export interface InspectionResultEvidenceView {
   };
   completedAt: Date | null;
   capabilities: ResultEvidenceCapabilities;
+  /** E3 - server-derived dossier PAC readiness; present once PAC views are
+   *  attached, null before the D3 result is completed. Internal only. */
+  pacReadiness?: PacReadinessView | null;
 }
 
 export interface ResultEvidenceCommandResult {

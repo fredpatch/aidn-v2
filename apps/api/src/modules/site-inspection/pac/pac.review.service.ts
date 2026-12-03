@@ -14,6 +14,7 @@ import { loadInspectionResultFacts, toInspectionResultEvidenceView, type Inspect
 import type { InspectionResultEvidenceView, ResultEvidenceCommandResult } from '../result-evidence/result-evidence.types.js';
 import { loadPacViewsByFnc, type PacReviewReadContext } from './pac.facts.js';
 import { decidePacReview, parsePacReviewCommand } from './pac.review.policy.js';
+import { pacReadinessOfEvidence } from './pac.readiness.facts.js';
 
 type Actor = { userId: number };
 
@@ -32,6 +33,7 @@ async function authoritativeView(tx: DbTx, facts: InspectionResultFacts, actor: 
   };
   const pacs = await loadPacViewsByFnc(tx, view.fncs.map(fnc => fnc.id), false, context);
   view.fncs = view.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
+  view.pacReadiness = pacReadinessOfEvidence(view, pacs);
   return view;
 }
 

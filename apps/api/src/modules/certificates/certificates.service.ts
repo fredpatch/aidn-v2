@@ -39,6 +39,7 @@ import {
 } from './certificates.types.js';
 import { rejectPhasePayment, validatePhasePaymentInTx } from '../payments/payment-decisions.js';
 import { assertCertificateDossierOpen, assertDossierOpen } from '../requests/dossier-open.js';
+import { decideDeliveryOpening, hasTrustedManagedM6Closure, lockManagedM6Phase } from '../site-inspection/pac/m6-closure.guard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.join(__dirname, '../../templates/certificates');
@@ -111,36 +112,46 @@ export async function openDeliveryPhase(
   requestId: number,
   actorUserId: number
 ): Promise<{ id: number }> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertDossierOpen(db, requestId);
-  const [request] = await db.select().from(requests).where(eq(requests.id, requestId));
-  if (!request) throw new Error('REQUEST_NOT_FOUND');
+  // E3 - one transaction, locks request -> M6 -> M7 target. A managed inspection
+  // needs trusted (FB-24) M6 closure provenance; M6.status alone is legacy only.
+  return db.transaction(async (tx) => {
+    // K7 - closed dossier: read-only (requests/dossier-open.ts).
+    await assertDossierOpen(tx, requestId);
+    const [request] = await tx.select().from(requests).where(eq(requests.id, requestId));
+    if (!request) throw new Error('REQUEST_NOT_FOUND');
 
-  const [m6] = await db
-    .select()
-    .from(phases)
-    .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
-  if (!m6 || m6.status !== 'closed') throw new Error('M6_NOT_CLOSED');
+    const [m6Row] = await tx
+      .select({ id: phases.id })
+      .from(phases)
+      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
+    const m6 = m6Row ? await lockManagedM6Phase(tx, m6Row.id) : null;
+    const blocker = decideDeliveryOpening({
+      m6Status: m6?.phase.status ?? null,
+      managed: m6?.managed ?? false,
+      trustedManagedClosure: hasTrustedManagedM6Closure(),
+    });
+    if (blocker) throw new Error(blocker);
 
-  const [existing] = await db
-    .select()
-    .from(phases)
-    .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M7')));
-  if (existing) throw new Error('PHASE_ALREADY_OPEN');
+    const [existing] = await tx
+      .select()
+      .from(phases)
+      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M7')));
+    if (existing) throw new Error('PHASE_ALREADY_OPEN');
 
-  const [phase] = await db.insert(phases).values({ requestId, phaseCode: 'M7' }).returning();
+    const [phase] = await tx.insert(phases).values({ requestId, phaseCode: 'M7' }).returning();
 
-  await db.insert(payments).values({ phaseId: phase.id });
+    await tx.insert(payments).values({ phaseId: phase.id });
 
-  await logAudit({
-    userId: actorUserId,
-    action: 'PHASE_OPENED',
-    module: 'M7',
-    entityId: phase.id,
-    details: { requestId, phaseCode: 'M7' },
+    await logAudit({
+      userId: actorUserId,
+      action: 'PHASE_OPENED',
+      module: 'M7',
+      entityId: phase.id,
+      details: { requestId, phaseCode: 'M7' },
+    }, tx);
+
+    return { id: phase.id };
   });
-
-  return { id: phase.id };
 }
 
 // ── Bundle ────────────────────────────────────────────────────────────────

@@ -12,9 +12,9 @@ const bcrypt = require('bcryptjs');
 const sourceEnv = dotenv.parse(await fs.readFile(path.join(root, 'apps/api/.env')));
 const source = new URL(sourceEnv.DATABASE_URL);
 if (!['localhost', '127.0.0.1', '[::1]'].includes(source.hostname)) throw new Error('Loopback PostgreSQL required');
-const qaVariant = ['e1', 'e2'].includes(process.env.INSPECTION_QA_VARIANT) ? process.env.INSPECTION_QA_VARIANT : 'd3';
+const qaVariant = ['e1', 'e2', 'e3'].includes(process.env.INSPECTION_QA_VARIANT) ? process.env.INSPECTION_QA_VARIANT : 'd3';
 const database = `inspection_${qaVariant}_browser_${Date.now()}`;
-if (!/^inspection_(d3|e1|e2)_browser_\d+$/.test(database)) throw new Error('Unsafe database name');
+if (!/^inspection_(d3|e1|e2|e3)_browser_\d+$/.test(database)) throw new Error('Unsafe database name');
 const target = new URL(source.href); target.pathname = `/${database}`;
 const controlUrl = new URL(source.href); controlUrl.pathname = '/postgres';
 const control = new pg.Client({ connectionString: controlUrl.href });
@@ -77,7 +77,8 @@ try {
     const resultPackage = (await pool.query('INSERT INTO inspection_result_packages(phase_id,audit_plan_id,site_visit_id,performed_at,created_by_user_id) VALUES($1,$2,$3,now(),$4) RETURNING id', [phase, plan, visit, actors.memberA.id])).rows[0].id;
     return { reference, organisation, applicant, applicantEmail, request, phase, team, visit, plan, resultPackage };
   }
-  const dossiers = { A: await dossier('A'), B: await dossier('B'), C: await dossier('C'), D: await dossier('D') };
+  const dossiers = {};
+  for (const key of qaVariant === 'e3' ? ['A', 'B', 'C', 'D', 'E', 'F'] : ['A', 'B', 'C', 'D']) dossiers[key] = await dossier(key);
 
   launch([path.join(root, 'node_modules/tsx/dist/cli.mjs'), 'src/server.ts'], path.join(root, 'apps/api'), 'api');
   for (let i = 0; i < 60; i++) { try { if ((await fetch('http://127.0.0.1:4253/health')).ok) break; } catch {} if (i === 59) throw new Error('API timeout'); await sleep(1000); }

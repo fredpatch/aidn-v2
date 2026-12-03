@@ -15,6 +15,7 @@ import { assertPhaseDossierOpen } from '../requests/dossier-open.js';
 import { assertPhaseReadyForClosure, phaseClosureReadiness } from './phase-closure.policy.js';
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
 import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
+import { assertGenericM6ClosureAllowed } from '../site-inspection/pac/m6-closure.guard.js';
 
 /** WORKFLOW-FOUNDATION-1A - the one workflow that closes a phase: the
  *  closure courrier is deposited (business readiness checked), goes into the
@@ -64,11 +65,14 @@ async function lockClosure(tx: DbTx, closureId: number): Promise<ClosureRow> {
 /** M4 closure follows the same request → phase → artifact order as uploads
  * and meetings. Other phases retain their established locking behavior. */
 async function lockClosureForMutation(tx: DbTx, closureId: number, allowClosed = false): Promise<ClosureRow> {
-  const [context] = await tx.select({ requestId: phases.requestId, phaseCode: phases.phaseCode })
+  const [context] = await tx.select({ requestId: phases.requestId, phaseId: phases.id, phaseCode: phases.phaseCode })
     .from(phaseClosureCircuits).innerJoin(phases, eq(phases.id, phaseClosureCircuits.phaseId))
     .where(eq(phaseClosureCircuits.id, closureId));
   if (!context) throw new Error('PHASE_CLOSURE_NOT_FOUND');
   if (context.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId, !allowClosed, true);
+  // E3 - a managed inspection M6 never progresses, closes or replays through a
+  // generic courrier, historical circuits included (FB-24 owns managed closure).
+  if (context.phaseCode === 'M6') await assertGenericM6ClosureAllowed(tx, context.phaseId);
   return lockClosure(tx, closureId);
 }
 
@@ -121,6 +125,8 @@ export async function startPhaseClosure(
     const [context] = await tx.select().from(phases).where(eq(phases.id, phaseId));
     if (context?.phaseCode === 'M4') await lockFormalPhase(tx, context.requestId, true, true);
     else await assertPhaseDossierOpen(tx, phaseId);
+    // E3 - before any circuit replay: a managed M6 waits for FB-24.
+    if (context?.phaseCode === 'M6') await assertGenericM6ClosureAllowed(tx, phaseId);
     const phase = await lockPhase(tx, phaseId);
     if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
     const [existing] = await tx.select().from(phaseClosureCircuits).where(and(eq(phaseClosureCircuits.phaseId, phaseId), ne(phaseClosureCircuits.status, 'cancelled')));

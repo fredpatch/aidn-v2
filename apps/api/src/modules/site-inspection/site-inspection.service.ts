@@ -30,6 +30,7 @@ import { loadAuditPlanReadModel } from './audit-plan/audit-plan.service.js';
 import { loadInspectionResultFacts, loadInspectionResultFactsByPhase, toInspectionResultEvidenceView } from './result-evidence/result-evidence.facts.js';
 import type { InspectionResultEvidenceView } from './result-evidence/result-evidence.types.js';
 import { loadPacViewsByFnc, type PacReviewReadContext } from './pac/pac.facts.js';
+import { pacReadinessOfEvidence } from './pac/pac.readiness.facts.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
   return {
@@ -163,6 +164,7 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
         resultIntegrityValid: resultEvidence.completeness.complete,
       });
     resultEvidence.fncs = resultEvidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
+    resultEvidence.pacReadiness = pacReadinessOfEvidence(resultEvidence, pacs);
   }
   return {
     ...(execution?.managedInspection ? { managedInspection: true, executionStage: execution.executionStage, performedAt: execution.performedAt, recordedAt: execution.recordedAt, performedBy: execution.performedBy, resultPackageId: execution.resultPackageId, executionPlanId: execution.planId, executionDocumentVersionId: execution.documentVersionId, executionBlocker: execution.blockerCode } : {}),
@@ -526,7 +528,10 @@ export async function getMyQueue(viewer: { userId: number; roles: readonly strin
   }
   const fncIds = [...reviewContexts.keys()];
   const pacs = await loadPacViewsByFnc(db, fncIds, false, reviewContexts, true);
-  for (const evidence of evidenceByPhase.values()) evidence.fncs = evidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
+  for (const evidence of evidenceByPhase.values()) {
+    evidence.fncs = evidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
+    evidence.pacReadiness = pacReadinessOfEvidence(evidence, pacs);
+  }
   const items = visible.map(row => buildInspectionItem({
     ...row,
     member: membership.has(row.requestId),

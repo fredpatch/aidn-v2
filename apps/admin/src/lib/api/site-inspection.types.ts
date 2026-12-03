@@ -89,6 +89,14 @@ export interface InspectionResultEvidenceView {
     canEditFnc: boolean; canUploadFncDocument: boolean; canReplaceFncDocument: boolean;
     canUploadClosurePreparedCr: boolean; canReplaceClosurePreparedCr: boolean; canRecordClosureSignedReturn: boolean;
   };
+  /** E3 - server-derived; null before the result is completed. */
+  pacReadiness?: PacReadinessView | null;
+}
+export interface PacReadinessView {
+  fncCount: number; acceptedCount: number; allRequiredPacsAccepted: boolean;
+  /** pac_missing | pac_awaiting_review | pac_revision_requested | pac_document_invalid, then ":<fncId>". */
+  blockers: string[];
+  readyForClosureWorkflow: boolean;
 }
 export interface MarkInspectionPerformedCommand {
   expectedPlanId: number;
