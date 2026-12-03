@@ -202,7 +202,7 @@ describe('SESSION1-COCKPIT-1 Inspection queue (real PostgreSQL)', { skip }, () =
     for (let i = 0; i < 3; i++) await mission(agent);
     const asAgent = await countQueries(() => site.getMyQueue({ userId: agent, roles: ['r3_agent'] }));
     assert.ok(asAgent.value.items.length >= 3);
-    assert.ok(asAgent.count <= 18, 'execution, membership and D2 evidence facts are batched');
+    assert.ok(asAgent.count <= 19, 'execution, membership, D2 evidence and E2 PAC facts are batched');
     for (let i = 0; i < 3; i++) await mission(agent);
     const larger = await countQueries(() => site.getMyQueue({ userId: agent, roles: ['r3_agent'] }));
     assert.equal(larger.count, asAgent.count);

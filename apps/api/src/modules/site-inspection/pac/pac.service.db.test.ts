@@ -5,6 +5,7 @@ import path from 'node:path';
 import pg from 'pg';
 import { createInspectionFnc, recordClosureMeetingPreparedCr, recordClosureMeetingSignedReturn, recordSupervisionReport } from '../result-evidence/result-evidence.service.js';
 import { submitInspectionFncPac } from './pac.service.js';
+import { reviewPacSubmission } from './pac.review.service.js';
 import { authorizeFile, authorizeProtectedEvidenceGrant } from '../../files/files.service.js';
 import { loadPacViewsByFnc } from './pac.facts.js';
 import { getBundleForRequest } from '../site-inspection.service.js';
@@ -204,5 +205,119 @@ describe('applicant PAC submission transaction', { skip: !process.env.DATABASE_U
     await pool.query("UPDATE requests SET status='completed' WHERE id=$1", [terminal.request]);
     const terminalBundle = await getBundleForRequest(terminal.request, 'applicant', [], terminal.applicant);
     assert.equal(terminalBundle.resultEvidence?.fncs[0].pac?.canApplicantSubmitPac, false);
+  });
+
+  it('reviews the current PAC immutably, replays exactly, and returns the full authoritative projection', async () => {
+    const data = await fixture(2);
+    const frozenPackage = await one('SELECT revision,completed_at,closure_prepared_document_version_id,closure_signed_document_version_id FROM inspection_result_packages WHERE id=$1', [data.packageId]);
+    const submitted = await submitInspectionFncPac(data.fncs[0], data.applicant, {
+      uploadAssetId: await upload({ applicant: data.applicant }, 'review-accepted'), clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: null,
+    });
+    const submissionId = submitted.pac.currentSubmission!.id;
+    const first = await reviewPacSubmission(submissionId, { userId: data.user }, { decision: 'accepted' });
+    const replay = await reviewPacSubmission(submissionId, { userId: data.user }, { decision: 'accepted' });
+    assert.equal(first.resultEvidence.packageId, data.packageId);
+    assert.equal(first.resultEvidence.fncs.length, 2);
+    assert.equal(first.resultEvidence.fncs.find(row => row.id === data.fncs[0])?.pac?.pacState, 'accepted');
+    assert.equal(replay.resultEvidence.fncs.find(row => row.id === data.fncs[0])?.pac?.currentSubmission?.id, submissionId);
+    assert.equal((await one("SELECT count(*) FROM audit_logs WHERE action='INSPECTION_FNC_PAC_REVIEWED' AND entity_id=$1", [submissionId])).count, '1');
+    const frozenAfter = await one('SELECT revision,completed_at,closure_prepared_document_version_id,closure_signed_document_version_id FROM inspection_result_packages WHERE id=$1', [data.packageId]);
+    assert.deepEqual(frozenAfter, frozenPackage);
+    assert.deepEqual(await one('SELECT status,closed_at FROM phases WHERE id=$1', [data.phase]), { status: 'open', closed_at: null });
+    assert.equal((await one("SELECT count(*) FROM phases WHERE request_id=$1 AND phase_code='M7'", [data.request])).count, '0');
+
+    const other = (await one("INSERT INTO users(employee_code,full_name,email) VALUES($1,'Other reviewer',$2) RETURNING id", [`${tag}${++sequence}`, `other-review-${sequence}@staff.test`])).id;
+    const teamId = (await one('SELECT id FROM dossier_teams WHERE request_id=$1', [data.request])).id;
+    await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)', [teamId, other]);
+    await assert.rejects(reviewPacSubmission(submissionId, { userId: other }, { decision: 'accepted' }), /PAC_REVIEW_ALREADY_REVIEWED/);
+    const nonmember = (await one("INSERT INTO users(employee_code,full_name,email) VALUES($1,'Nonmember reviewer',$2) RETURNING id", [`${tag}${++sequence}`, `nonmember-review-${sequence}@staff.test`])).id;
+    await assert.rejects(reviewPacSubmission(submissionId, { userId: nonmember }, { decision: 'accepted' }), /PAC_REVIEW_TEAM_MEMBERSHIP_REQUIRED/);
+    await pool.query('UPDATE users SET active=false WHERE id=$1', [other]);
+    await assert.rejects(reviewPacSubmission(submissionId, { userId: other }, { decision: 'accepted' }), /PAC_REVIEW_TEAM_MEMBERSHIP_REQUIRED/);
+  });
+
+  it('blocks review when M6/result/PAC context is no longer eligible', async () => {
+    for (const state of ['m7', 'phase', 'result', 'document'] as const) {
+      const data = await fixture();
+      const submitted = await submitInspectionFncPac(data.fncs[0], data.applicant, {
+        uploadAssetId: await upload({ applicant: data.applicant }, `review-block-${state}`), clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: null,
+      });
+      const submissionId = submitted.pac.currentSubmission!.id;
+      if (state === 'm7') await pool.query("INSERT INTO phases(request_id,phase_code,status) VALUES($1,'M7','open')", [data.request]);
+      if (state === 'phase') await pool.query("UPDATE phases SET status='closed',closed_at=now() WHERE id=$1", [data.phase]);
+      if (state === 'result') await pool.query('UPDATE inspection_result_packages SET completed_at=null WHERE id=$1', [data.packageId]);
+      if (state === 'document') {
+        const row = await one('SELECT storage_key FROM upload_assets WHERE linked_owner_type=$1 AND linked_owner_id=$2', ['inspection_fnc_pac', submissionId]);
+        await fs.unlink(path.join(uploadsRoot, row.storage_key));
+      }
+      const expected = state === 'm7' ? /PAC_REVIEW_M7_EXISTS/ : state === 'phase' ? /PAC_REVIEW_PHASE_NOT_OPEN/
+        : state === 'result' ? /PAC_REVIEW_RESULT_NOT_COMPLETED/ : /PAC_REVIEW_DOCUMENT_INVALID/;
+      await assert.rejects(reviewPacSubmission(submissionId, { userId: data.user }, { decision: 'accepted' }), expected);
+      assert.equal((await one('SELECT review_decision FROM inspection_fnc_pac_submissions WHERE id=$1', [submissionId])).review_decision, null);
+    }
+  });
+
+  it('normalizes a mandatory revision reason and exposes the existing applicant resubmission path', async () => {
+    const data = await fixture();
+    const submitted = await submitInspectionFncPac(data.fncs[0], data.applicant, {
+      uploadAssetId: await upload({ applicant: data.applicant }, 'review-revision-v1'), clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: null,
+    });
+    const submissionId = submitted.pac.currentSubmission!.id;
+    const reviewed = await reviewPacSubmission(submissionId, { userId: data.user }, { decision: 'revision_requested', reason: '  Corriger   la date  ' });
+    const current = reviewed.resultEvidence.fncs[0].pac!;
+    assert.equal(current.currentSubmission?.reviewReason, 'Corriger la date');
+    assert.equal(current.canTeamReviewPac, false);
+    const bundle = await getBundleForRequest(data.request, 'applicant', [], data.applicant);
+    assert.equal(bundle.resultEvidence?.fncs[0].pac?.canApplicantSubmitPac, true);
+    const v2 = await submitInspectionFncPac(data.fncs[0], data.applicant, {
+      uploadAssetId: await upload({ applicant: data.applicant }, 'review-revision-v2'), clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: submissionId,
+    });
+    assert.equal(v2.pac.submissionHistory.length, 2);
+    await assert.rejects(reviewPacSubmission(submissionId, { userId: data.user }, { decision: 'revision_requested', reason: 'Corriger la date' }), /PAC_REVIEW_SUBMISSION_STALE/);
+  });
+
+  it('serializes duplicate and competing reviewers at the phase barrier', async () => {
+    const data = await fixture(3);
+    const teamId = (await one('SELECT id FROM dossier_teams WHERE request_id=$1', [data.request])).id;
+    const other = (await one("INSERT INTO users(employee_code,full_name,email) VALUES($1,'Concurrent reviewer',$2) RETURNING id", [`${tag}${++sequence}`, `race-review-${sequence}@staff.test`])).id;
+    await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)', [teamId, other]);
+
+    const duplicate = await submitInspectionFncPac(data.fncs[0], data.applicant, {
+      uploadAssetId: await upload({ applicant: data.applicant }, 'duplicate-review'), clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: null,
+    });
+    const duplicateRace = await raceBehindPhaseLock(data.phase, [1, 2].map(() => () => reviewPacSubmission(duplicate.pac.currentSubmission!.id, { userId: data.user }, { decision: 'accepted' })));
+    assert.equal(duplicateRace.filter(row => row.status === 'fulfilled').length, 2);
+    assert.equal((await one("SELECT count(*) FROM audit_logs WHERE action='INSPECTION_FNC_PAC_REVIEWED' AND entity_id=$1", [duplicate.pac.currentSubmission!.id])).count, '1');
+
+    const competing = await submitInspectionFncPac(data.fncs[1], data.applicant, {
+      uploadAssetId: await upload({ applicant: data.applicant }, 'competing-review'), clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: null,
+    });
+    const competingRace = await raceBehindPhaseLock(data.phase, [data.user, other].map(userId => () => reviewPacSubmission(competing.pac.currentSubmission!.id, { userId }, { decision: 'revision_requested', reason: 'Corriger' })));
+    assert.equal(competingRace.filter(row => row.status === 'fulfilled').length, 1);
+    assert.equal(competingRace.filter(row => row.status === 'rejected' && /PAC_REVIEW_ALREADY_REVIEWED/.test(String(row.reason))).length, 1);
+    assert.equal((await one("SELECT count(*) FROM audit_logs WHERE action='INSPECTION_FNC_PAC_REVIEWED' AND entity_id=$1", [competing.pac.currentSubmission!.id])).count, '1');
+
+    const reviewVsResubmit = await submitInspectionFncPac(data.fncs[2], data.applicant, {
+      uploadAssetId: await upload({ applicant: data.applicant }, 'review-vs-resubmit-v1'), clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: null,
+    });
+    const resubmitAsset = await upload({ applicant: data.applicant }, 'review-vs-resubmit-v2');
+    const interleaving = await raceBehindPhaseLock<unknown>(data.phase, [
+      () => reviewPacSubmission(reviewVsResubmit.pac.currentSubmission!.id, { userId: data.user }, { decision: 'revision_requested', reason: 'Corriger' }),
+      () => submitInspectionFncPac(data.fncs[2], data.applicant, { uploadAssetId: resubmitAsset, clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: reviewVsResubmit.pac.currentSubmission!.id }),
+    ]);
+    assert.equal(interleaving[0].status, 'fulfilled', 'the review always commits exactly once');
+    const history = (await loadPacViewsByFnc(dbModule.db, [data.fncs[2]], false)).get(data.fncs[2])!;
+    const resubmission = interleaving[1];
+    if (resubmission.status === 'fulfilled') {
+      assert.equal(history.submissionCount, 2);
+      assert.equal(history.currentSubmission?.revisionNumber, 2);
+      assert.equal(history.currentSubmission?.reviewDecision, null);
+      assert.equal(history.submissionHistory[0].reviewDecision, 'revision_requested');
+    } else {
+      assert.match(String(resubmission.reason), /PAC_AWAITING_REVIEW/);
+      assert.equal(history.submissionCount, 1);
+      assert.equal(history.currentSubmission?.id, reviewVsResubmit.pac.currentSubmission!.id);
+      assert.equal(history.currentSubmission?.reviewDecision, 'revision_requested');
+    }
   });
 });

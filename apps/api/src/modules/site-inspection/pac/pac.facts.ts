@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { fileAddress } from '@aidn/shared';
 import type { DbExecutor } from '../../../shared/db/index.js';
 import { documentVersions, inspectionFncPacSubmissions, uploadAssets } from '../../../shared/db/schema.js';
@@ -8,6 +8,18 @@ import { resolveStoragePath } from '../../files/file-delivery.js';
 import { validateFileContent } from '../../uploads/file-content-validation.js';
 import type { InspectionFncPacView, PacSubmissionView, ResultEvidenceFileView } from '../result-evidence/result-evidence.types.js';
 import { derivePacState } from './pac.policy.js';
+import { decidePacReview } from './pac.review.policy.js';
+
+export interface PacReviewReadContext {
+  actorUserId: number;
+  activeFinalTeamMember: boolean;
+  dossierOpen: boolean;
+  phaseCode: string;
+  phaseStatus: string;
+  hasM7: boolean;
+  resultCompleted: boolean;
+  resultIntegrityValid: boolean;
+}
 
 async function validFile(document: typeof documentVersions.$inferSelect, asset: typeof uploadAssets.$inferSelect): Promise<ResultEvidenceFileView | null> {
   if (document.ownerType !== 'inspection_fnc_pac' || document.ownerId !== asset.linkedOwnerId || asset.linkedOwnerType !== 'inspection_fnc_pac'
@@ -23,14 +35,20 @@ async function validFile(document: typeof documentVersions.$inferSelect, asset: 
   } catch { return null; }
 }
 
-export async function loadPacViewsByFnc(executor: DbExecutor, fncIds: number[], canSubmit: boolean): Promise<Map<number, InspectionFncPacView>> {
+export async function loadPacViewsByFnc(
+  executor: DbExecutor,
+  fncIds: number[],
+  canSubmit: boolean,
+  reviewContext?: PacReviewReadContext | ReadonlyMap<number, PacReviewReadContext>,
+  queryWhenEmpty = false,
+): Promise<Map<number, InspectionFncPacView>> {
   const result = new Map<number, InspectionFncPacView>();
-  if (!fncIds.length) return result;
+  if (!fncIds.length && !queryWhenEmpty) return result;
   const rows = await executor.select({ submission: inspectionFncPacSubmissions, document: documentVersions, asset: uploadAssets })
     .from(inspectionFncPacSubmissions)
     .leftJoin(documentVersions, and(eq(documentVersions.id, inspectionFncPacSubmissions.documentVersionId), eq(documentVersions.ownerType, 'inspection_fnc_pac'), eq(documentVersions.ownerId, inspectionFncPacSubmissions.id)))
     .leftJoin(uploadAssets, and(eq(uploadAssets.fileUrl, documentVersions.fileUrl), eq(uploadAssets.linkedOwnerType, 'inspection_fnc_pac'), eq(uploadAssets.linkedOwnerId, inspectionFncPacSubmissions.id)))
-    .where(inArray(inspectionFncPacSubmissions.fncId, fncIds))
+    .where(fncIds.length ? inArray(inspectionFncPacSubmissions.fncId, fncIds) : sql`false`)
     .orderBy(asc(inspectionFncPacSubmissions.fncId), asc(inspectionFncPacSubmissions.revisionNumber), asc(inspectionFncPacSubmissions.id));
   const projected = await Promise.all(rows.map(async row => ({ row, file: row.document && row.asset ? await validFile(row.document, row.asset) : null })));
   for (const fncId of fncIds) {
@@ -42,8 +60,19 @@ export async function loadPacViewsByFnc(executor: DbExecutor, fncIds: number[], 
     const currentSubmission = history.at(-1) ?? null;
     const integrityBlocker = currentSubmission && !currentSubmission.file ? 'PAC_LATEST_EVIDENCE_INVALID' : null;
     const pacState = derivePacState(currentSubmission ? { reviewDecision: currentSubmission.reviewDecision } : null);
+    const context = reviewContext && 'get' in reviewContext ? reviewContext.get(fncId) : reviewContext;
+    const reviewOutcome = context ? decidePacReview({
+      ...context,
+      targetSubmissionId: currentSubmission?.id ?? null,
+      currentSubmissionId: currentSubmission?.id ?? null,
+      targetEvidenceValid: !!currentSubmission?.file,
+      targetReviewDecision: currentSubmission?.reviewDecision ?? null,
+      targetReviewReason: currentSubmission?.reviewReason ?? null,
+      targetReviewedByUserId: currentSubmission?.reviewedByUserId ?? null,
+    }, { decision: 'accepted', reason: null }) : null;
     result.set(fncId, { fncId, pacState, currentSubmission, submissionHistory: history, submissionCount: history.length,
-      canApplicantSubmitPac: canSubmit && !integrityBlocker && (pacState === 'awaiting_submission' || pacState === 'revision_requested'), integrityBlocker });
+      canApplicantSubmitPac: canSubmit && !integrityBlocker && (pacState === 'awaiting_submission' || pacState === 'revision_requested'),
+      canTeamReviewPac: reviewOutcome?.kind === 'apply', integrityBlocker });
   }
   return result;
 }

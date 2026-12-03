@@ -94,7 +94,7 @@ export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): A
           businessReference: fnc.businessReference,
           description: fnc.description,
           file: applicantFile(fnc.document)!,
-          pac: toApplicantPacView(fnc.pac ?? { fncId: fnc.id, pacState: 'awaiting_submission', currentSubmission: null, submissionHistory: [], submissionCount: 0, canApplicantSubmitPac: true, integrityBlocker: null }),
+          pac: toApplicantPacView(fnc.pac ?? { fncId: fnc.id, pacState: 'awaiting_submission', currentSubmission: null, submissionHistory: [], submissionCount: 0, canApplicantSubmitPac: true, canTeamReviewPac: false, integrityBlocker: null }),
         })),
         closureMeetingReport: applicantFile(result.closureMeetingReport.final)!,
       }

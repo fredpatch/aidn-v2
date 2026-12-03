@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, FileText, Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../../../components/ui/button';
+import { Modal } from '../../../../components/ui/modal';
 import FileLink from '../../../../components/files/FileLink';
 import { apiErrorMessage } from '../../../../lib/axios';
 import {
@@ -10,6 +11,7 @@ import {
   recordClosureMeetingSignedReturn,
   recordInspectionFncDocument,
   recordSupervisionReport,
+  reviewPacSubmission,
   updateInspectionFnc,
 } from '../../../../lib/api/site-inspection.api';
 import type { InspectionFncView, InspectionQueueResponse, InspectionResultEvidenceView, SiteInspectionBundle } from '../../../../lib/api/site-inspection.types';
@@ -25,6 +27,8 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
+  const [review, setReview] = useState<{ submissionId: number; decision: 'accepted' | 'revision_requested' } | null>(null);
+  const [reviewReason, setReviewReason] = useState('');
 
   async function refresh() {
     await Promise.all([
@@ -41,9 +45,28 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
   }
   async function run(action: () => Promise<ResultEvidenceResult>) {
     setBusy(true); setError(null);
-    try { retainAuthoritative(await action()); await refresh(); }
-    catch (cause) { setError(apiErrorMessage(cause, 'Impossible d’enregistrer la preuve de résultat.')); await refresh(); }
-    finally { setBusy(false); }
+    try {
+      retainAuthoritative(await action());
+      try { await refresh(); } catch (cause) { setError(apiErrorMessage(cause, 'L’état a été enregistré, mais l’actualisation a échoué.')); }
+      return true;
+    } catch (cause) {
+      setError(apiErrorMessage(cause, 'Impossible d’enregistrer la preuve de résultat.'));
+      try { await refresh(); } catch { /* Keep the last authoritative cache; never replay a mutation. */ }
+      return false;
+    } finally { setBusy(false); }
+  }
+
+  async function submitReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!review) return;
+    const reason = reviewReason.trim().replace(/\s+/g, ' ');
+    if (review.decision === 'revision_requested' && !reason) {
+      setError('Le motif de révision est obligatoire.');
+      return;
+    }
+    const succeeded = await run(() => reviewPacSubmission(review.submissionId,
+      review.decision === 'accepted' ? { decision: 'accepted' } : { decision: 'revision_requested', reason }));
+    if (succeeded) { setReview(null); setReviewReason(''); }
   }
   async function supervision(file: File | undefined) {
     if (!file) return;
@@ -150,6 +173,10 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
           <p>{submission.reviewDecision === null ? 'Examen en attente' : submission.reviewDecision === 'accepted' ? `Acceptée le ${new Date(submission.reviewedAt!).toLocaleDateString('fr-FR')}` : `Révision demandée le ${new Date(submission.reviewedAt!).toLocaleDateString('fr-FR')}`}</p>
           {submission.reviewReason && <p>Motif: {submission.reviewReason}</p>}
         </li>)}</ul>}
+        {!readOnly && fnc.pac.canTeamReviewPac && fnc.pac.currentSubmission && <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" disabled={busy} onClick={() => { setReviewReason(''); setReview({ submissionId: fnc.pac!.currentSubmission!.id, decision: 'accepted' }); }}>Accepter le PAC</Button>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setReviewReason(''); setReview({ submissionId: fnc.pac!.currentSubmission!.id, decision: 'revision_requested' }); }}>Demander une révision</Button>
+        </div>}
       </div>}
     </article>)}</div>}
     <div className="rounded-lg border border-anac-border p-3">
@@ -170,6 +197,14 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
       </div>}
     </div>
     <p className="text-xs text-anac-muted"><FileText size={12} className="mr-1 inline" />Chaque FNC conserve sa propre identité et son propre PDF. Cette préparation ne clôture pas M6.</p>
+    {review && <Modal title={review.decision === 'accepted' ? 'Accepter le PAC' : 'Demander une révision du PAC'} onClose={() => { if (!busy) { setReview(null); setReviewReason(''); } }}>
+      <form onSubmit={submitReview} className="space-y-4">
+        {review.decision === 'accepted'
+          ? <p className="text-sm text-anac-text">Confirmez l’acceptation définitive de cette version du PAC. Aucune note ne sera enregistrée.</p>
+          : <label className="block text-sm font-medium text-anac-navy">Motif de révision<textarea aria-label="Motif de révision du PAC" value={reviewReason} onChange={event => setReviewReason(event.target.value)} maxLength={2000} rows={4} required className="input mt-2 h-auto py-2" /></label>}
+        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" disabled={busy} onClick={() => { setReview(null); setReviewReason(''); }}>Annuler</Button><Button type="submit" disabled={busy}>{review.decision === 'accepted' ? 'Confirmer l’acceptation' : 'Envoyer la demande de révision'}</Button></div>
+      </form>
+    </Modal>}
   </section>;
 }
 

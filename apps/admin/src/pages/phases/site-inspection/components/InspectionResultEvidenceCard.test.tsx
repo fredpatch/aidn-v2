@@ -8,13 +8,16 @@ import {
   recordClosureMeetingPreparedCr,
   recordClosureMeetingSignedReturn,
   recordSupervisionReport,
+  reviewPacSubmission,
 } from '../../../../lib/api/site-inspection.api';
 import InspectionResultEvidenceCard from './InspectionResultEvidenceCard';
+import { queryKeys } from '../../../../lib/react-query/queryKeys';
 
 vi.mock('../../../../lib/uploads', () => ({ uploadFile: vi.fn() }));
 vi.mock('../../../../lib/api/site-inspection.api', () => ({
   createInspectionFnc: vi.fn(), recordSupervisionReport: vi.fn(), updateInspectionFnc: vi.fn(), recordInspectionFncDocument: vi.fn(),
   recordClosureMeetingPreparedCr: vi.fn(), recordClosureMeetingSignedReturn: vi.fn(),
+  reviewPacSubmission: vi.fn(),
 }));
 
 const base = (overrides: Partial<InspectionResultEvidenceView> = {}): InspectionResultEvidenceView => ({
@@ -84,13 +87,69 @@ describe('InspectionResultEvidenceCard', () => {
 
   it('renders PAC history read-only without E2 review controls', () => {
     const file = { documentVersionId: 201, assetId: 211, fileUrl: '/api/files/211', originalName: 'pac.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
-    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ fncs: [{ id: 11, clientCreationId: '11111111-1111-4111-8111-111111111111', businessReference: 'FNC-A', description: 'Écart', hasDocument: true, documentVersionId: 101, document: file, createdAt: '2026-11-30T09:00:00Z', pac: { fncId: 11, pacState: 'revision_requested', currentSubmission: null, submissionHistory: [{ id: 31, revisionNumber: 1, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: 'revision_requested', reviewReason: 'Corriger', reviewedAt: '2026-11-30T14:00:00Z', reviewedByUserId: 8, file }], submissionCount: 1, canApplicantSubmitPac: false, integrityBlocker: null } }], fncCount: 1, fncFullyDocumentedCount: 1 })} />);
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ fncs: [{ id: 11, clientCreationId: '11111111-1111-4111-8111-111111111111', businessReference: 'FNC-A', description: 'Écart', hasDocument: true, documentVersionId: 101, document: file, createdAt: '2026-11-30T09:00:00Z', pac: { fncId: 11, pacState: 'revision_requested', currentSubmission: null, submissionHistory: [{ id: 31, revisionNumber: 1, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: 'revision_requested', reviewReason: 'Corriger', reviewedAt: '2026-11-30T14:00:00Z', reviewedByUserId: 8, file }], submissionCount: 1, canApplicantSubmitPac: false, canTeamReviewPac: false, integrityBlocker: null } }], fncCount: 1, fncFullyDocumentedCount: 1 })} />);
     expect(screen.getByText('Révision du PAC demandée')).toBeInTheDocument();
     expect(screen.getByText(/Révision 1/)).toBeInTheDocument();
     expect(screen.getByText(/Révision demandée le/)).toBeInTheDocument();
     expect(screen.getByText('Motif: Corriger')).toBeInTheDocument();
     expect(screen.queryByText('Accepter le PAC')).not.toBeInTheDocument();
     expect(screen.queryByText('Demander une révision')).not.toBeInTheDocument();
+  });
+
+  it('confirms acceptance without sending an acceptance note', async () => {
+    const file = { documentVersionId: 201, assetId: 211, fileUrl: '/api/files/211', originalName: 'pac.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
+    const submission = { id: 31, revisionNumber: 1, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: null, reviewReason: null, reviewedAt: null, reviewedByUserId: null, file } as const;
+    const evidence = base({ fncs: [{ id: 11, clientCreationId: '11111111-1111-4111-8111-111111111111', businessReference: 'FNC-A', description: 'Écart', hasDocument: true, documentVersionId: 101, document: file, createdAt: '2026-11-30T09:00:00Z', pac: { fncId: 11, pacState: 'submitted', currentSubmission: submission, submissionHistory: [submission], submissionCount: 1, canApplicantSubmitPac: false, canTeamReviewPac: true, integrityBlocker: null } }], fncCount: 1, fncFullyDocumentedCount: 1 });
+    vi.mocked(reviewPacSubmission).mockResolvedValue({ resultEvidence: { ...evidence, fncs: evidence.fncs.map(fnc => ({ ...fnc, pac: fnc.pac ? { ...fnc.pac, canTeamReviewPac: false } : undefined })) } });
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} requestId="10" evidence={evidence} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Accepter le PAC' }));
+    expect(screen.getByRole('dialog', { name: 'Accepter le PAC' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’acceptation' }));
+    await waitFor(() => expect(reviewPacSubmission).toHaveBeenCalledWith(31, { decision: 'accepted' }));
+  });
+
+  it('requires and normalizes the revision reason before mutation', async () => {
+    const file = { documentVersionId: 201, assetId: 211, fileUrl: '/api/files/211', originalName: 'pac.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
+    const submission = { id: 32, revisionNumber: 1, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: null, reviewReason: null, reviewedAt: null, reviewedByUserId: null, file } as const;
+    const evidence = base({ fncs: [{ id: 11, clientCreationId: '11111111-1111-4111-8111-111111111111', businessReference: null, description: 'Écart', hasDocument: true, documentVersionId: 101, document: file, createdAt: '2026-11-30T09:00:00Z', pac: { fncId: 11, pacState: 'submitted', currentSubmission: submission, submissionHistory: [submission], submissionCount: 1, canApplicantSubmitPac: false, canTeamReviewPac: true, integrityBlocker: null } }], fncCount: 1, fncFullyDocumentedCount: 1 });
+    vi.mocked(reviewPacSubmission).mockResolvedValue({ resultEvidence: evidence });
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={evidence} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Demander une révision' }));
+    fireEvent.change(screen.getByLabelText('Motif de révision du PAC'), { target: { value: '  Corriger   la date  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer la demande de révision' }));
+    await waitFor(() => expect(reviewPacSubmission).toHaveBeenCalledWith(32, { decision: 'revision_requested', reason: 'Corriger la date' }));
+  });
+
+  it('installs the authoritative review response before a failed refresh', async () => {
+    const file = { documentVersionId: 201, assetId: 211, fileUrl: '/api/files/211', originalName: 'pac.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
+    const submission = { id: 33, revisionNumber: 1, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: null, reviewReason: null, reviewedAt: null, reviewedByUserId: null, file } as const;
+    const evidence = base({ fncs: [{ id: 11, clientCreationId: crypto.randomUUID(), businessReference: null, description: 'Écart', hasDocument: true, documentVersionId: 101, document: file, createdAt: '2026-11-30T09:00:00Z', pac: { fncId: 11, pacState: 'submitted', currentSubmission: submission, submissionHistory: [submission], submissionCount: 1, canApplicantSubmitPac: false, canTeamReviewPac: true, integrityBlocker: null } }], fncCount: 1, fncFullyDocumentedCount: 1 });
+    const authoritative = { ...evidence, fncs: evidence.fncs.map(fnc => ({ ...fnc, pac: fnc.pac ? { ...fnc.pac, pacState: 'accepted' as const, canTeamReviewPac: false } : undefined })) };
+    vi.mocked(reviewPacSubmission).mockResolvedValue({ resultEvidence: authoritative });
+    const view = renderWithProviders(<InspectionResultEvidenceCard phaseId={6} requestId="10" evidence={evidence} />, { seed: [
+      [queryKeys.siteInspection.bundle('10'), { resultEvidence: evidence }],
+      [queryKeys.siteInspection.myQueue(), { items: [{ phaseId: 6, resultEvidence: evidence }], counts: {} }],
+    ] });
+    vi.spyOn(view.queryClient, 'invalidateQueries').mockRejectedValue(new Error('offline'));
+    fireEvent.click(screen.getByRole('button', { name: 'Accepter le PAC' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’acceptation' }));
+    await waitFor(() => expect(reviewPacSubmission).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((view.queryClient.getQueryData(queryKeys.siteInspection.bundle('10')) as { resultEvidence: InspectionResultEvidenceView }).resultEvidence).toEqual(authoritative));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/actualisation a échoué/);
+  });
+
+  it('refreshes once after a review conflict and never replays the mutation', async () => {
+    const file = { documentVersionId: 201, assetId: 211, fileUrl: '/api/files/211', originalName: 'pac.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
+    const submission = { id: 34, revisionNumber: 1, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: null, reviewReason: null, reviewedAt: null, reviewedByUserId: null, file } as const;
+    const evidence = base({ fncs: [{ id: 11, clientCreationId: crypto.randomUUID(), businessReference: null, description: 'Écart', hasDocument: true, documentVersionId: 101, document: file, createdAt: '2026-11-30T09:00:00Z', pac: { fncId: 11, pacState: 'submitted', currentSubmission: submission, submissionHistory: [submission], submissionCount: 1, canApplicantSubmitPac: false, canTeamReviewPac: true, integrityBlocker: null } }], fncCount: 1, fncFullyDocumentedCount: 1 });
+    vi.mocked(reviewPacSubmission).mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { message: 'Cette soumission PAC a déjà été examinée.' } } });
+    const view = renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={evidence} />);
+    const invalidate = vi.spyOn(view.queryClient, 'invalidateQueries').mockResolvedValue();
+    fireEvent.click(screen.getByRole('button', { name: 'Accepter le PAC' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’acceptation' }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalled());
+    expect(reviewPacSubmission).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cette soumission PAC a déjà été examinée.');
   });
 
   it('pins supervision replacement to the exact package revision and document version', async () => {

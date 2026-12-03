@@ -69,7 +69,7 @@ export interface PacSubmissionView {
 export interface InspectionFncPacView {
   fncId: number; pacState: 'awaiting_submission' | 'submitted' | 'revision_requested' | 'accepted';
   currentSubmission: PacSubmissionView | null; submissionHistory: PacSubmissionView[];
-  submissionCount: number; canApplicantSubmitPac: boolean; integrityBlocker: string | null;
+  submissionCount: number; canApplicantSubmitPac: boolean; canTeamReviewPac: boolean; integrityBlocker: string | null;
 }
 export interface InspectionResultEvidenceView {
   packageId: number; revision: number; performedAt: string; recordedAt: string;

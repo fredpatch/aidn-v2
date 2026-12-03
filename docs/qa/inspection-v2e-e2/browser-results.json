@@ -1,0 +1,65 @@
+{
+  "startedAt": "2026-12-03T05:29:40.571Z",
+  "database": "inspection_e2_browser_1796275764481",
+  "checks": [
+    {
+      "name": "A - final-team acceptance",
+      "status": "PASS",
+      "detail": {
+        "phase": "open",
+        "m7": 0,
+        "packageFrozen": true
+      }
+    },
+    {
+      "name": "B - revision reason, E1 resubmission, then acceptance",
+      "status": "PASS",
+      "detail": [
+        {
+          "revision_number": 1,
+          "review_decision": "revision_requested",
+          "review_reason": "Préciser les délais exacts",
+          "document_version_id": 18
+        },
+        {
+          "revision_number": 2,
+          "review_decision": "accepted",
+          "review_reason": null,
+          "document_version_id": 19
+        }
+      ]
+    },
+    {
+      "name": "C - three independent FNC PAC states",
+      "status": "PASS",
+      "detail": [
+        "accepted",
+        "revision_requested",
+        "submitted"
+      ]
+    },
+    {
+      "name": "D - nonmembers, SU, foreign-team member and applicant are denied",
+      "status": "PASS",
+      "detail": {
+        "dn": 403,
+        "r3": 403,
+        "su": 403,
+        "foreignTeam": 403,
+        "applicant": 401
+      }
+    },
+    {
+      "name": "E - first reviewer wins and the stale session refreshes without replay",
+      "status": "PASS",
+      "detail": {
+        "winner": "accepted",
+        "loser": 409,
+        "mutationCount": 1,
+        "refreshedWithoutNavigation": true,
+        "auditCount": 1
+      }
+    }
+  ],
+  "finishedAt": "2026-12-03T05:30:39.135Z"
+}

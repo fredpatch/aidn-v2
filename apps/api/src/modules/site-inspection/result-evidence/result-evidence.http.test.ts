@@ -8,6 +8,7 @@ import {
   recordInspectionFncDocument,
   recordSupervisionReport,
   updateInspectionFnc,
+  reviewPacSubmission,
 } from '../site-inspection.controller.js';
 
 function response() {
@@ -33,6 +34,7 @@ describe('D2 result-evidence HTTP boundary', () => {
       [recordInspectionFncDocument, { fncId: '2.5' }],
       [recordClosureMeetingPreparedCr, { phaseId: '0' }],
       [recordClosureMeetingSignedReturn, { phaseId: '-1' }],
+      [reviewPacSubmission, { submissionId: '0' }],
     ] as const) {
       const target = response();
       await handler(request(params, {}), target.res);

@@ -12,9 +12,9 @@ const bcrypt = require('bcryptjs');
 const sourceEnv = dotenv.parse(await fs.readFile(path.join(root, 'apps/api/.env')));
 const source = new URL(sourceEnv.DATABASE_URL);
 if (!['localhost', '127.0.0.1', '[::1]'].includes(source.hostname)) throw new Error('Loopback PostgreSQL required');
-const qaVariant = process.env.INSPECTION_QA_VARIANT === 'e1' ? 'e1' : 'd3';
+const qaVariant = ['e1', 'e2'].includes(process.env.INSPECTION_QA_VARIANT) ? process.env.INSPECTION_QA_VARIANT : 'd3';
 const database = `inspection_${qaVariant}_browser_${Date.now()}`;
-if (!/^inspection_(d3|e1)_browser_\d+$/.test(database)) throw new Error('Unsafe database name');
+if (!/^inspection_(d3|e1|e2)_browser_\d+$/.test(database)) throw new Error('Unsafe database name');
 const target = new URL(source.href); target.pathname = `/${database}`;
 const controlUrl = new URL(source.href); controlUrl.pathname = '/postgres';
 const control = new pg.Client({ connectionString: controlUrl.href });
@@ -47,7 +47,7 @@ try {
   const password = 'AcceptanceD3!2026';
   const hash = await bcrypt.hash(password, 10);
   const actors = {};
-  for (const [name, role] of [['memberA', 'reception'], ['memberB', 'dn_agent'], ['dn', 'dn_agent'], ['r3', 'r3_agent'], ['su', 'SU'], ['finance', 's5_agent']]) {
+  for (const [name, role] of [['memberA', 'reception'], ['memberB', 'dn_agent'], ['foreignTeam', 'reception'], ['dn', 'dn_agent'], ['r3', 'r3_agent'], ['su', 'SU'], ['finance', 's5_agent']]) {
     const code = `D3_${name}`;
     const user = (await pool.query("INSERT INTO users(employee_code,full_name,email,password_hash,first_login) VALUES($1,$2,$3,$4,false) RETURNING id", [code, `TEST ONLY ${name}`, `${code.toLowerCase()}@example.test`, hash])).rows[0];
     await pool.query('INSERT INTO user_roles(user_id,role) VALUES($1,$2)', [user.id, role]);
@@ -69,6 +69,7 @@ try {
     const phase = (await pool.query("INSERT INTO phases(request_id,phase_code,status) VALUES($1,'M6','open') RETURNING id", [request])).rows[0].id;
     const team = (await pool.query("INSERT INTO dossier_teams(request_id,approval_number,finalized_by,finalized_at) VALUES($1,$2,$3,now()) RETURNING id", [request, `D3 ${suffix}`, actors.su.id])).rows[0].id;
     for (const name of ['memberA', 'memberB']) await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)', [team, actors[name].id]);
+    if (suffix === 'A') await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)', [team, actors.foreignTeam.id]);
     const visit = (await pool.query("INSERT INTO meetings(phase_id,meeting_type,dn_agent_id,scheduled_at,location,status,confirmation_status) VALUES($1,'site_visit',$2,'2026-11-30T08:00:00Z','TEST ONLY Hangar','held','not_required') RETURNING id", [phase, actors.memberA.id])).rows[0].id;
     const planVersion = (await pool.query("INSERT INTO document_versions(owner_type,owner_id,file_url,mime_type,uploaded_by,is_current) VALUES('inspection_audit_plan',0,$1,'application/pdf',$2,true) RETURNING id", [`plan-${reference}`, actors.memberA.id])).rows[0].id;
     const plan = (await pool.query("INSERT INTO inspection_audit_plans(phase_id,version_number,document_version_id,planned_start_at,location,scope,assigned_inspector_id,uploaded_by,applicant_status,responded_by_applicant_id,responded_at,site_visit_id) VALUES($1,1,$2,'2026-11-30T08:00:00Z','TEST ONLY Hangar','D3 acceptance',$3,$4,'confirmed',$5,now(),$6) RETURNING id", [phase, planVersion, actors.memberA.id, actors.memberA.id, applicant, visit])).rows[0].id;
@@ -103,7 +104,8 @@ try {
   await control.query(`DROP DATABASE IF EXISTS "${database}"`); cleanup.databaseDropped = true;
   await control.end();
   await fs.unlink(path.join(runtime, 'browser-private-config.json')).catch(() => undefined); cleanup.privateConfigurationRemoved = true;
-  await fs.mkdir(path.join(root, `docs/qa/inspection-v2${qaVariant === 'e1' ? 'e-e1' : 'd-d3'}`), { recursive: true });
-  await fs.writeFile(path.join(root, `docs/qa/inspection-v2${qaVariant === 'e1' ? 'e-e1' : 'd-d3'}/cleanup.json`), `${JSON.stringify(cleanup, null, 2)}\n`);
+  const qaFolder = qaVariant === 'd3' ? 'inspection-v2d-d3' : `inspection-v2e-${qaVariant}`;
+  await fs.mkdir(path.join(root, 'docs/qa', qaFolder), { recursive: true });
+  await fs.writeFile(path.join(root, 'docs/qa', qaFolder, 'cleanup.json'), `${JSON.stringify(cleanup, null, 2)}\n`);
   console.log('CLEANED');
 }

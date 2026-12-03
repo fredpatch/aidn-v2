@@ -154,12 +154,12 @@ describe('toApplicantSiteInspectionBundle', () => {
 });
 
 it('whitelists PAC history and hides every storage, document and reviewer identity', () => {
-  const view = toApplicantPacView({ fncId: 12, pacState: 'revision_requested', submissionCount: 1, canApplicantSubmitPac: true, integrityBlocker: null,
+  const view = toApplicantPacView({ fncId: 12, pacState: 'revision_requested', submissionCount: 1, canApplicantSubmitPac: true, canTeamReviewPac: false, integrityBlocker: null,
     currentSubmission: { id: 31, revisionNumber: 1, submittedAt: AT, reviewDecision: 'revision_requested', reviewReason: 'Corriger', reviewedAt: AT, reviewedByUserId: 777, file: { documentVersionId: 41, assetId: 51, fileUrl: '/api/files/51', originalName: 'pac.pdf', mimeType: 'application/pdf', sizeBytes: 100 } },
     submissionHistory: [{ id: 31, revisionNumber: 1, submittedAt: AT, reviewDecision: 'revision_requested', reviewReason: 'Corriger', reviewedAt: AT, reviewedByUserId: 777, file: { documentVersionId: 41, assetId: 51, fileUrl: '/api/files/51', originalName: 'pac.pdf', mimeType: 'application/pdf', sizeBytes: 100 } }],
   });
   assert.equal(view.currentSubmission?.reviewReason, 'Corriger');
-  assert.doesNotMatch(JSON.stringify(view), /reviewedByUserId|documentVersionId|assetId|storageKey|777/);
+  assert.doesNotMatch(JSON.stringify(view), /reviewedByUserId|canTeamReviewPac|documentVersionId|assetId|storageKey|777/);
 });
 
 describe('GET /site-inspection/by-request/:id - wiring', () => {

@@ -29,7 +29,7 @@ import { isManagedInspection, recordInspectionPerformed, loadInspectionExecution
 import { loadAuditPlanReadModel } from './audit-plan/audit-plan.service.js';
 import { loadInspectionResultFacts, loadInspectionResultFactsByPhase, toInspectionResultEvidenceView } from './result-evidence/result-evidence.facts.js';
 import type { InspectionResultEvidenceView } from './result-evidence/result-evidence.types.js';
-import { loadPacViewsByFnc } from './pac/pac.facts.js';
+import { loadPacViewsByFnc, type PacReviewReadContext } from './pac/pac.facts.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
   return {
@@ -152,7 +152,16 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
       && !!resultEvidence.completedAt
       && resultEvidence.completeness.complete;
     const pacs = await loadPacViewsByFnc(db, resultEvidence.fncs.map(fnc => fnc.id),
-      canApplicantSubmitPac);
+      canApplicantSubmitPac, audience === 'applicant' ? undefined : {
+        actorUserId: viewerId ?? 0,
+        activeFinalTeamMember: resultFacts!.member,
+        dossierOpen: !isDossierClosed(resultFacts!.request.status),
+        phaseCode: resultFacts!.phase.phaseCode,
+        phaseStatus: resultFacts!.phase.status,
+        hasM7: resultFacts!.hasM7,
+        resultCompleted: !!resultFacts!.resultPackage?.completedAt,
+        resultIntegrityValid: resultEvidence.completeness.complete,
+      });
     resultEvidence.fncs = resultEvidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
   }
   return {
@@ -497,11 +506,32 @@ export async function getMyQueue(viewer: { userId: number; roles: readonly strin
   // packages exist. The facts loader batches every table and never queries per
   // mission or FNC.
   const resultFacts = await loadInspectionResultFactsByPhase(db, visible.map(row => row.phaseId), viewer);
+  const evidenceByPhase = new Map<number, InspectionResultEvidenceView>();
+  const reviewContexts = new Map<number, PacReviewReadContext>();
+  for (const row of visible) {
+    const facts = resultFacts.get(row.phaseId);
+    const evidence = toInspectionResultEvidenceView(facts ?? null);
+    if (!facts || !evidence) continue;
+    evidenceByPhase.set(row.phaseId, evidence);
+    for (const fnc of evidence.fncs) reviewContexts.set(fnc.id, {
+      actorUserId: viewer.userId,
+      activeFinalTeamMember: facts.member,
+      dossierOpen: !isDossierClosed(facts.request.status),
+      phaseCode: facts.phase.phaseCode,
+      phaseStatus: facts.phase.status,
+      hasM7: facts.hasM7,
+      resultCompleted: !!facts.resultPackage?.completedAt,
+      resultIntegrityValid: evidence.completeness.complete,
+    });
+  }
+  const fncIds = [...reviewContexts.keys()];
+  const pacs = await loadPacViewsByFnc(db, fncIds, false, reviewContexts, true);
+  for (const evidence of evidenceByPhase.values()) evidence.fncs = evidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
   const items = visible.map(row => buildInspectionItem({
     ...row,
     member: membership.has(row.requestId),
     execution: decisions.get(row.phaseId),
-    resultEvidence: toInspectionResultEvidenceView(resultFacts.get(row.phaseId) ?? null),
+    resultEvidence: evidenceByPhase.get(row.phaseId) ?? null,
   }, viewer.userId, now));
   return { items, counts: countBuckets(INSPECTION_BUCKETS, items) };
 }

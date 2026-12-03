@@ -43,6 +43,7 @@ export interface InspectionFncPacView {
   submissionHistory: PacSubmissionView[];
   submissionCount: number;
   canApplicantSubmitPac: boolean;
+  canTeamReviewPac: boolean;
   integrityBlocker: string | null;
 }
 

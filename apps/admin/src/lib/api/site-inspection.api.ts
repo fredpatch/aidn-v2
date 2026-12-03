@@ -75,6 +75,14 @@ export async function fetchMyQueue(): Promise<InspectionQueueResponse> {
 
 export type ResultEvidenceResult = { resultEvidence: InspectionResultEvidenceView };
 
+export async function reviewPacSubmission(
+  submissionId: number,
+  command: { decision: 'accepted' } | { decision: 'revision_requested'; reason: string },
+): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/pac-submissions/${submissionId}/review`, command);
+  return data;
+}
+
 export async function recordSupervisionReport(phaseId: number, command: { uploadAssetId: number; expectedRevision: number; expectedDocumentVersionId: number | null }): Promise<ResultEvidenceResult> {
   const { data } = await api.post(`/site-inspection/phases/${phaseId}/supervision-report`, command);
   return data;
