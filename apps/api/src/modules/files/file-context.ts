@@ -7,7 +7,7 @@ import type { DbExecutor } from '../../shared/db/index.js';
 import * as schema from '../../shared/db/schema.js';
 import type { FileContext } from './file-access.policy.js';
 import { isFormalGateCircuitSourceAsset } from '../formal-request/formal-gate-evidence.js';
-import { isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
+import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
 
 export interface AssetForContext {
   id: number;
@@ -47,6 +47,12 @@ export interface FileContextStore {
     finalClosureCr?: boolean;
   } | null>;
   findInspectionPacSubmission(ownerId: number, assetId: number): Promise<{ requestId: number; phaseId: number } | null>;
+  /** INSPECTION-V2F - only the exact pinned official/signed courrier of an FB-24 attempt. */
+  findInspectionM6ClosureCourrier(
+    ownerType: 'inspection_m6_closure_courrier' | 'inspection_m6_closure_courrier_signed',
+    ownerId: number,
+    assetId: number
+  ): Promise<{ requestId: number; phaseId: number; active: boolean; completed: boolean } | null>;
   isFormalGateCircuitSource(ownerId: number, assetId: number): Promise<boolean>;
   findRequestApplicant(requestId: number): Promise<number | null>;
   findDgCircuit(dgCircuitDocumentId: number): Promise<{ requestId: number; entityType: string } | null>;
@@ -132,6 +138,18 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
     if (!pac) return UNRESOLVABLE;
     const context = await dossier(store, ownerType, pac.requestId, 'M6');
     return context.kind === 'dossier' ? { ...context, currentResultEvidence: true, resultEvidencePhaseId: pac.phaseId } : UNRESOLVABLE;
+  }
+  if (isInspectionM6ClosureOwnerType(ownerType)) {
+    const closure = await store.findInspectionM6ClosureCourrier(ownerType, ownerId, asset.id);
+    if (!closure) return UNRESOLVABLE;
+    const context = await dossier(store, ownerType, closure.requestId, 'M6');
+    return context.kind === 'dossier' ? {
+      ...context,
+      currentM6ClosureCourrier: true,
+      m6ClosureAttemptActive: closure.active,
+      m6ClosureCompleted: closure.completed,
+      resultEvidencePhaseId: closure.phaseId,
+    } : UNRESOLVABLE;
   }
   if (PHASE_OWNED.has(ownerType)) {
     const context = await phaseDossier(store, ownerType, await store.findOwnerPhaseId(ownerType as PhaseOwnedType, ownerId));
@@ -267,6 +285,26 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         .where(eq(pac.id, ownerId));
       return rows.length === 1 ? rows[0] : null;
     },
+    async findInspectionM6ClosureCourrier(ownerType, ownerId, assetId) {
+      const { inspectionM6Closures: closures, phaseClosureCircuits: circuits, documentVersions: versions, uploadAssets: assets } = schema;
+      const pinned = ownerType === 'inspection_m6_closure_courrier' ? closures.officialDocumentVersionId : closures.signedDocumentVersionId;
+      const rows = await executor.select({
+        requestId: closures.requestId, phaseId: closures.phaseId,
+        cancelledAt: closures.cancelledAt, completedAt: closures.completedAt, circuitStatus: circuits.status,
+      }).from(closures)
+        .innerJoin(circuits, and(eq(circuits.id, closures.closureCircuitId), eq(circuits.phaseId, closures.phaseId)))
+        .innerJoin(versions, and(eq(versions.id, pinned), eq(versions.ownerType, ownerType), eq(versions.ownerId, closures.id), eq(versions.isCurrent, true), isNull(versions.trashedAt), eq(versions.mimeType, 'application/pdf')))
+        .innerJoin(assets, and(eq(assets.id, assetId), eq(assets.fileUrl, versions.fileUrl), eq(assets.fileUrl, fileAddress(assetId)), eq(assets.linkedOwnerType, ownerType), eq(assets.linkedOwnerId, closures.id), isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')))
+        .where(eq(closures.id, ownerId));
+      if (rows.length !== 1) return null;
+      const [row] = rows;
+      return {
+        requestId: row.requestId,
+        phaseId: row.phaseId,
+        active: row.cancelledAt === null && row.completedAt === null && (row.circuitStatus === 'submitted' || row.circuitStatus === 'in_signature_circuit'),
+        completed: row.completedAt !== null,
+      };
+    },
     isFormalGateCircuitSource: (ownerId, assetId) => isFormalGateCircuitSourceAsset(executor, ownerId, assetId),
     findSignedPreliminaryClosure: (phaseId) => findSignedPreliminaryClosureDocument(executor, phaseId),
     async findRequestApplicant(requestId) {
@@ -300,7 +338,11 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         executor
           .select({ id: schema.phaseClosureCircuits.id })
           .from(schema.phaseClosureCircuits)
-          .where(eq(schema.phaseClosureCircuits.phaseId, phaseId))
+          // INSPECTION-V2F - an FB-24 circuit grants only its own pinned courrier
+          // (inspection_m6_closure_courrier policy), never phase_closure_document files.
+          .leftJoin(schema.inspectionM6Closures, eq(schema.inspectionM6Closures.closureCircuitId, schema.phaseClosureCircuits.id))
+          .where(and(eq(schema.phaseClosureCircuits.phaseId, phaseId), isNull(schema.inspectionM6Closures.id)))
+          .limit(1)
       );
       return row !== null;
     },

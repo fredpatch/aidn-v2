@@ -188,6 +188,9 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'inspection_fnc_pac',
   'inspection_closure_meeting_cr',
   'inspection_closure_meeting_cr_signed',
+  // INSPECTION-V2F - FB-24 official M6 closure courrier and its DG-signed return.
+  'inspection_m6_closure_courrier',
+  'inspection_m6_closure_courrier_signed',
 ]);
 
 /** M3/M4 - blank template forms DN makes available for applicants to download
@@ -557,6 +560,8 @@ export const phaseClosureCircuits = pgTable(
   },
   (t) => [
     uniqueIndex('phase_closure_circuits_phase_idx').on(t.phaseId).where(sql`${t.status} <> 'cancelled'`),
+    // INSPECTION-V2F - target of inspection_m6_closures' (circuit, phase) foreign key.
+    uniqueIndex('phase_closure_circuits_id_phase_idx').on(t.id, t.phaseId),
     index('phase_closure_circuits_request_idx').on(t.requestId),
     index('phase_closure_circuits_status_idx').on(t.status),
     foreignKey({
@@ -939,6 +944,8 @@ export const inspectionResultPackages = pgTable('inspection_result_packages', {
     .references(() => documentVersions.id, { onDelete: 'restrict' }),
 }, t => [
   uniqueIndex('inspection_result_packages_phase_idx').on(t.phaseId),
+  // INSPECTION-V2F - target of inspection_m6_closures' (package, phase) foreign key.
+  uniqueIndex('inspection_result_packages_id_phase_idx').on(t.id, t.phaseId),
   uniqueIndex('inspection_result_packages_plan_idx').on(t.auditPlanId),
   uniqueIndex('inspection_result_packages_visit_idx').on(t.siteVisitId),
   foreignKey({ name: 'inspection_result_packages_plan_context_fk', columns: [t.auditPlanId, t.phaseId, t.siteVisitId],
@@ -1005,6 +1012,65 @@ export const inspectionFncPacSubmissions = pgTable('inspection_fnc_pac_submissio
       AND char_length(${t.reviewReason}) <= 2000
       AND ${t.reviewedByUserId} IS NOT NULL AND ${t.reviewedAt} IS NOT NULL)
   )`),
+]);
+
+/** INSPECTION-V2F - FB-24 trusted managed M6 closure attempts. A row is only
+ *  ever written by the FB-24 deposit command, together with its DG circuit
+ *  (phase_closure_circuits, the shared courrier state carrier). Generic or
+ *  historical circuits never have a row, so they can never become trusted.
+ *  Completion (signed return, M6 close) belongs to F2. */
+export const inspectionM6Closures = pgTable('inspection_m6_closures', {
+  id: serial('id').primaryKey(),
+  phaseId: integer('phase_id').notNull(),
+  requestId: integer('request_id').notNull(),
+  resultPackageId: integer('result_package_id').notNull()
+    .references(() => inspectionResultPackages.id, { onDelete: 'restrict' }),
+  closureCircuitId: integer('closure_circuit_id').notNull()
+    .references(() => phaseClosureCircuits.id, { onDelete: 'restrict' }),
+  officialDocumentVersionId: integer('official_document_version_id').notNull()
+    .references(() => documentVersions.id, { onDelete: 'restrict' }),
+  signedDocumentVersionId: integer('signed_document_version_id')
+    .references(() => documentVersions.id, { onDelete: 'restrict' }),
+  startedByUserId: integer('started_by_user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  startedAt: timestamp('started_at').notNull().defaultNow(),
+  completedByUserId: integer('completed_by_user_id').references(() => users.id, { onDelete: 'restrict' }),
+  completedAt: timestamp('completed_at'),
+  cancelledByUserId: integer('cancelled_by_user_id').references(() => users.id, { onDelete: 'restrict' }),
+  cancelledAt: timestamp('cancelled_at'),
+  cancelReason: text('cancel_reason'),
+}, t => [
+  foreignKey({
+    name: 'inspection_m6_closures_phase_request_fk',
+    columns: [t.phaseId, t.requestId],
+    foreignColumns: [phases.id, phases.requestId],
+  }).onDelete('restrict'),
+  // The attempt, its DG circuit and its result package belong to the same M6 phase.
+  foreignKey({
+    name: 'inspection_m6_closures_circuit_phase_fk',
+    columns: [t.closureCircuitId, t.phaseId],
+    foreignColumns: [phaseClosureCircuits.id, phaseClosureCircuits.phaseId],
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'inspection_m6_closures_package_phase_fk',
+    columns: [t.resultPackageId, t.phaseId],
+    foreignColumns: [inspectionResultPackages.id, inspectionResultPackages.phaseId],
+  }).onDelete('restrict'),
+  unique('inspection_m6_closures_circuit_key').on(t.closureCircuitId),
+  uniqueIndex('inspection_m6_closures_official_document_idx').on(t.officialDocumentVersionId),
+  uniqueIndex('inspection_m6_closures_active_phase_idx').on(t.phaseId).where(sql`${t.cancelledAt} IS NULL`),
+  index('inspection_m6_closures_phase_idx').on(t.phaseId),
+  check('inspection_m6_closures_completion_chk', sql`(
+    (${t.signedDocumentVersionId} IS NULL AND ${t.completedByUserId} IS NULL AND ${t.completedAt} IS NULL)
+    OR (${t.signedDocumentVersionId} IS NOT NULL AND ${t.completedByUserId} IS NOT NULL AND ${t.completedAt} IS NOT NULL)
+  )`),
+  check('inspection_m6_closures_cancellation_chk', sql`(
+    (${t.cancelledAt} IS NULL AND ${t.cancelledByUserId} IS NULL AND ${t.cancelReason} IS NULL)
+    OR (${t.cancelledAt} IS NOT NULL AND ${t.cancelledByUserId} IS NOT NULL AND ${t.cancelReason} IS NOT NULL
+      AND ${t.cancelReason} = btrim(${t.cancelReason}) AND ${t.cancelReason} ~ '[^[:space:]]'
+      AND char_length(${t.cancelReason}) <= 2000)
+  )`),
+  check('inspection_m6_closures_not_completed_and_cancelled_chk', sql`NOT (${t.completedAt} IS NOT NULL AND ${t.cancelledAt} IS NOT NULL)`),
+  check('inspection_m6_closures_signed_distinct_chk', sql`${t.signedDocumentVersionId} IS NULL OR ${t.signedDocumentVersionId} <> ${t.officialDocumentVersionId}`),
 ]);
 
 export const notifications = pgTable(

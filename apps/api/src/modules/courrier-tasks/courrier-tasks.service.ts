@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
   COURRIER_BUCKETS,
   OPERATIONAL_OWNERS,
@@ -13,6 +14,7 @@ import {
   applicants,
   dgCircuitDocuments,
   documentVersions,
+  inspectionM6Closures,
   organisations,
   phaseClosureCircuits,
   phases,
@@ -127,6 +129,8 @@ interface ClosureEntry {
   phaseCode: string;
   currentFileUrl: string | null;
   currentMimeType: string | null;
+  /** INSPECTION-V2F - the circuit belongs to an FB-24 managed M6 closure attempt. */
+  fb24?: boolean;
 }
 
 /** What buildTaskView reads of a circuit: a DG circuit row, or a closure
@@ -140,7 +144,7 @@ interface CircuitRow {
   signatureSentAt: Date | null;
   signedAt: Date | null;
   pendingReviewAt: Date | null;
-  closure?: { taskId: string; phaseCode: string; status: string; document: { fileUrl: string; mimeType: string | null } };
+  closure?: { taskId: string; phaseCode: string; status: string; document: { fileUrl: string; mimeType: string | null }; fb24?: boolean };
 }
 
 interface RequestRow {
@@ -221,7 +225,7 @@ async function loadTaskContext(
 
 /** WORKFLOW-FOUNDATION-1B - a closure courrier on the DG circuit steps:
  *  deposited -> with the DG -> returned (signed_returned: the phase closed). */
-function closureCircuitRow({ row, phaseCode, currentFileUrl, currentMimeType }: ClosureEntry): CircuitRow {
+function closureCircuitRow({ row, phaseCode, currentFileUrl, currentMimeType, fb24 }: ClosureEntry): CircuitRow {
   const fileUrl = row.signedDocumentUrl ?? row.draftDocumentUrl;
   return {
     id: row.id,
@@ -237,6 +241,7 @@ function closureCircuitRow({ row, phaseCode, currentFileUrl, currentMimeType }: 
       phaseCode,
       status: row.status,
       document: { fileUrl, mimeType: currentFileUrl === fileUrl ? currentMimeType : null },
+      ...(fb24 ? { fb24: true } : {}),
     },
   };
 }
@@ -244,12 +249,18 @@ function closureCircuitRow({ row, phaseCode, currentFileUrl, currentMimeType }: 
 /** The closure courriers (or one): one query, phase code and current
  *  document (owner phase_closure_document) joined. */
 async function loadClosureRows(closureId?: number): Promise<ClosureEntry[]> {
-  return db
+  // INSPECTION-V2F - an FB-24 circuit's document is the attempt's pinned
+  // official courrier (business-owned), not a phase_closure_document version.
+  const fb24Official = alias(documentVersions, 'fb24_official');
+  const rows = await db
     .select({
       row: phaseClosureCircuits,
       phaseCode: phases.phaseCode,
       currentFileUrl: documentVersions.fileUrl,
       currentMimeType: documentVersions.mimeType,
+      fb24AttemptId: inspectionM6Closures.id,
+      fb24FileUrl: fb24Official.fileUrl,
+      fb24MimeType: fb24Official.mimeType,
     })
     .from(phaseClosureCircuits)
     .innerJoin(phases, eq(phases.id, phaseClosureCircuits.phaseId))
@@ -261,8 +272,13 @@ async function loadClosureRows(closureId?: number): Promise<ClosureEntry[]> {
         eq(documentVersions.isCurrent, true)
       )
     )
+    .leftJoin(inspectionM6Closures, eq(inspectionM6Closures.closureCircuitId, phaseClosureCircuits.id))
+    .leftJoin(fb24Official, eq(fb24Official.id, inspectionM6Closures.officialDocumentVersionId))
     .where(and(ne(phaseClosureCircuits.status, 'cancelled'), closureId === undefined ? undefined : eq(phaseClosureCircuits.id, closureId)))
     .orderBy(desc(phaseClosureCircuits.submittedAt));
+  return rows.map(({ fb24AttemptId, fb24FileUrl, fb24MimeType, ...entry }) => fb24AttemptId === null
+    ? entry
+    : { ...entry, currentFileUrl: fb24FileUrl, currentMimeType: fb24MimeType, fb24: true });
 }
 
 async function closureTaskView(closureId: number): Promise<CourrierTaskView> {
@@ -310,6 +326,9 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
   const phaseCode = phaseCodeFor(row.entityType);
   const phaseBlocked = !flags.dossierClosed && pending && phaseCode !== null && !ctx.openPhases.has(`${row.requestId}:${phaseCode}`);
   const formalGateBlocked = row.entityType === 'formal_request_letter' && pending && !ctx.formalGates.get(row.requestId);
+  // INSPECTION-V2F-F1 - FB-24 circuits are visible but not actionable through
+  // the generic closure commands (refused by the E3 guard) until F2 routes them.
+  const fb24Pending = pending && row.closure?.fb24 === true;
   const inSignature = row.status === 'in_signature_circuit' && row.signatureSentAt !== null;
   const signatureWorkingDays = inSignature ? Math.floor(workingDaysBetween(row.signatureSentAt!, ctx.now, ctx.holidays)) : null;
   // Exactly the alert job's cutoff: sent before it = more than N working days.
@@ -322,6 +341,7 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
   let op: Operational;
   if (pending && flags.dossierClosed) op = inactive('done', null, 'dossier_closed');
   else if (phaseBlocked || formalGateBlocked) op = inactive('blocked', OPERATIONAL_OWNERS.dn, 'phase_not_open');
+  else if (fb24Pending) op = inactive('waiting', null, null);
   else if (row.status === 'submitted') {
     op = {
       bucket: 'to_print', state: 'action_required', owner: OPERATIONAL_OWNERS.reception, actionKey: 'print_for_dg', blockReason: null,
@@ -365,7 +385,7 @@ function buildTaskView(row: CircuitRow, ctx: TaskContext): CourrierQueueItem | n
     signatureSentAt: row.signatureSentAt,
     signedAt: row.signedAt,
     pendingReviewAt: row.pendingReviewAt,
-    availableActions: flags.dossierClosed || phaseBlocked || formalGateBlocked ? [] : statusActions,
+    availableActions: flags.dossierClosed || phaseBlocked || formalGateBlocked || fb24Pending ? [] : statusActions,
     signatureWorkingDays,
     signatureLate,
   };

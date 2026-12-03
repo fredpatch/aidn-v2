@@ -184,10 +184,12 @@ describe('PAC closure readiness and managed M6/M7 guards', { skip: !process.env.
     const data = await managed(1);
     await assert.rejects(closure.startPhaseClosure(data.phase, data.user, await attachment(data.user, 'close-early')), /INSPECTION_M6_GENERIC_CLOSURE_NOT_ALLOWED/);
     const locked = (phase: number) => dbModule.db.transaction(tx => guard.lockM6ClosureWorkflowReadiness(tx, phase));
-    assert.deepEqual(await locked(data.phase), { managed: true, readiness: { fncCount: 1, acceptedCount: 0, allRequiredPacsAccepted: false, blockers: [`pac_missing:${data.fncs[0]}`], readyForClosureWorkflow: false } });
+    const early = await locked(data.phase);
+    assert.deepEqual({ managed: early.managed, readiness: early.readiness }, { managed: true, readiness: { fncCount: 1, acceptedCount: 0, allRequiredPacsAccepted: false, blockers: [`pac_missing:${data.fncs[0]}`], readyForClosureWorkflow: false } });
     await accept(data, data.fncs[0]);
     assert.equal((await readiness(data))?.readyForClosureWorkflow, true);
-    assert.deepEqual(await locked(data.phase), { managed: true, readiness: await readiness(data) });
+    const late = await locked(data.phase);
+    assert.deepEqual({ managed: late.managed, readiness: late.readiness }, { managed: true, readiness: await readiness(data) });
     await assert.rejects(closure.startPhaseClosure(data.phase, data.user, await attachment(data.user, 'close-ready')), /INSPECTION_M6_GENERIC_CLOSURE_NOT_ALLOWED/);
     assert.equal((await one('SELECT count(*)::int count FROM phase_closure_circuits WHERE phase_id=$1', [data.phase])).count, 0);
     // Historical/manual residue: a circuit already in signature.

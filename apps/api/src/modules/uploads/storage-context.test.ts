@@ -16,6 +16,7 @@ function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
     inspectionResultPackage: async () => undefined,
     inspectionFnc: async () => undefined,
     inspectionFncPac: async () => undefined,
+    inspectionM6Closure: async () => undefined,
     dossierTeamProposal:async()=>undefined,
     legalDecision: async () => undefined,
     dgCircuitDocument: async () => undefined,

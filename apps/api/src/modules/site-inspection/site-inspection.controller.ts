@@ -15,6 +15,7 @@ import { parsePaymentRejection } from '../payments/payment-rejection-input.js';
 import * as resultEvidenceService from './result-evidence/result-evidence.service.js';
 import * as pacService from './pac/pac.service.js';
 import * as pacReviewService from './pac/pac.review.service.js';
+import * as m6ClosureService from './m6-closure/m6-closure.service.js';
 import { toApplicantPacView } from './applicant-view.js';
 
 async function checkApplicantOwnership(req: Request, requestId: number): Promise<boolean> {
@@ -268,6 +269,36 @@ export async function submitInspectionFncPac(req: Request, res: Response): Promi
   try {
     const result = await pacService.submitInspectionFncPac(positiveRouteId(req.params.fncId), req.applicant!.applicantId, req.body);
     res.status(201).json({ pac: toApplicantPacView(result.pac) });
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+function m6ClosureRouteId(value: unknown): number {
+  const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('INSPECTION_M6_CLOSURE_INPUT_INVALID');
+  return id;
+}
+
+export async function depositM6ClosureCourrier(req: Request, res: Response): Promise<void> {
+  try {
+    res.status(201).json(await m6ClosureService.depositM6ClosureCourrier(m6ClosureRouteId(req.params.requestId), { userId: req.user!.userId }, req.body));
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+export async function cancelM6ClosureAttempt(req: Request, res: Response): Promise<void> {
+  try {
+    res.json(await m6ClosureService.cancelM6ClosureAttempt(m6ClosureRouteId(req.params.closureId), { userId: req.user!.userId }, req.body));
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
+
+export async function recoverLegacyM6ClosureCircuit(req: Request, res: Response): Promise<void> {
+  try {
+    res.json(await m6ClosureService.recoverLegacyM6ClosureCircuit(m6ClosureRouteId(req.params.circuitId), { userId: req.user!.userId }, req.body));
   } catch (error) {
     handleSiteInspectionError(res, error);
   }

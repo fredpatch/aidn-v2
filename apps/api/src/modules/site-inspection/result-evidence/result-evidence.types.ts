@@ -1,4 +1,5 @@
 import type { PacReadinessView } from '../pac/pac.readiness.policy.js';
+import type { M6ClosureView } from '../m6-closure/m6-closure.facts.js';
 
 export type ResultEvidenceStage =
   | 'awaiting_result_evidence'
@@ -92,6 +93,8 @@ export interface InspectionResultEvidenceView {
   /** E3 - server-derived dossier PAC readiness; present once PAC views are
    *  attached, null before the D3 result is completed. Internal only. */
   pacReadiness?: PacReadinessView | null;
+  /** INSPECTION-V2F - FB-24 closure projection (internal staff only). */
+  m6Closure?: M6ClosureView;
 }
 
 export interface ResultEvidenceCommandResult {

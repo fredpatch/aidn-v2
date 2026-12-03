@@ -92,6 +92,11 @@ router.post('/fncs/:fncId/pac-submissions', authenticateApplicant, inspectionCon
 router.post('/pac-submissions/:submissionId/review', authenticate, inspectionController.reviewPacSubmission);
 router.post('/phases/:phaseId/closure-meeting-cr/report', authenticate, inspectionController.recordClosureMeetingPreparedCr);
 router.post('/phases/:phaseId/closure-meeting-cr/signed-report', authenticate, inspectionController.recordClosureMeetingSignedReturn);
+// INSPECTION-V2F-F1 - FB-24 managed M6 closure courrier. Authority is live
+// final-team membership checked by the service, never a global role.
+router.post('/requests/:requestId/m6-closure/courrier', authenticate, inspectionController.depositM6ClosureCourrier);
+router.post('/m6-closures/:closureId/cancel', authenticate, inspectionController.cancelM6ClosureAttempt);
+router.post('/m6-closure/legacy-circuits/:circuitId/cancel', authenticate, inspectionController.recoverLegacyM6ClosureCircuit);
 
 // R3 verdict - R3 only, auto-closes the phase
 router.post(

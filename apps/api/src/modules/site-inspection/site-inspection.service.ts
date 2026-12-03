@@ -31,6 +31,7 @@ import { loadInspectionResultFacts, loadInspectionResultFactsByPhase, toInspecti
 import type { InspectionResultEvidenceView } from './result-evidence/result-evidence.types.js';
 import { loadPacViewsByFnc, type PacReviewReadContext } from './pac/pac.facts.js';
 import { pacReadinessOfEvidence } from './pac/pac.readiness.facts.js';
+import { closureContextOf, loadM6ClosureRecordsByPhase, toM6ClosureView } from './m6-closure/m6-closure.facts.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
   return {
@@ -165,6 +166,11 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
       });
     resultEvidence.fncs = resultEvidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
     resultEvidence.pacReadiness = pacReadinessOfEvidence(resultEvidence, pacs);
+    // Internal only: the applicant projection is a whitelist and never carries it.
+    if (audience !== 'applicant') {
+      const records = (await loadM6ClosureRecordsByPhase(db, [phase.id])).get(phase.id);
+      if (records) resultEvidence.m6Closure = toM6ClosureView(records, closureContextOf(resultFacts!, resultEvidence));
+    }
   }
   return {
     ...(execution?.managedInspection ? { managedInspection: true, executionStage: execution.executionStage, performedAt: execution.performedAt, recordedAt: execution.recordedAt, performedBy: execution.performedBy, resultPackageId: execution.resultPackageId, executionPlanId: execution.planId, executionDocumentVersionId: execution.documentVersionId, executionBlocker: execution.blockerCode } : {}),
@@ -528,9 +534,12 @@ export async function getMyQueue(viewer: { userId: number; roles: readonly strin
   }
   const fncIds = [...reviewContexts.keys()];
   const pacs = await loadPacViewsByFnc(db, fncIds, false, reviewContexts, true);
-  for (const evidence of evidenceByPhase.values()) {
+  const closures = await loadM6ClosureRecordsByPhase(db, [...evidenceByPhase.keys()], { queryWhenEmpty: true, validateHistory: false });
+  for (const [phaseId, evidence] of evidenceByPhase) {
     evidence.fncs = evidence.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
     evidence.pacReadiness = pacReadinessOfEvidence(evidence, pacs);
+    const records = closures.get(phaseId);
+    if (records) evidence.m6Closure = toM6ClosureView(records, closureContextOf(resultFacts.get(phaseId)!, evidence));
   }
   const items = visible.map(row => buildInspectionItem({
     ...row,

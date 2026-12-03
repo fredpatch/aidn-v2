@@ -19,6 +19,7 @@ import type { ResultEvidenceResult } from '../../../../lib/api/site-inspection.a
 import { uploadFile } from '../../../../lib/uploads';
 import { queryKeys } from '../../../../lib/react-query/queryKeys';
 import { useDossierReadOnly } from '../../components/DossierReadOnly';
+import M6ClosureSection from './M6ClosureSection';
 
 export default function InspectionResultEvidenceCard({ phaseId, requestId, evidence }: { phaseId: number; requestId?: string; evidence: InspectionResultEvidenceView }) {
   const client = useQueryClient();
@@ -197,6 +198,7 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
       </div>}
     </div>
     {evidence.pacReadiness && <PacReadinessPanel readiness={evidence.pacReadiness} fncs={evidence.fncs} />}
+    {evidence.completedAt && evidence.m6Closure && <M6ClosureSection closure={evidence.m6Closure} requestId={requestId} readOnly={readOnly} busy={busy} run={run} />}
     <p className="text-xs text-anac-muted"><FileText size={12} className="mr-1 inline" />Chaque FNC conserve sa propre identité et son propre PDF. Cette préparation ne clôture pas M6.</p>
     {review && <Modal title={review.decision === 'accepted' ? 'Accepter le PAC' : 'Demander une révision du PAC'} onClose={() => { if (!busy) { setReview(null); setReviewReason(''); } }}>
       <form onSubmit={submitReview} className="space-y-4">

@@ -14,6 +14,7 @@ import {
   inspectionAuditPlans,
   inspectionFncs,
   inspectionFncPacSubmissions,
+  inspectionM6Closures,
   inspectionResultPackages,
   legalDecisionTasks,
   dossierTeamProposals,
@@ -61,6 +62,8 @@ export const RELOCATABLE_OWNER_TYPES_LIST: readonly UploadOwnerType[] = [
   'inspection_fnc_pac',
   'inspection_closure_meeting_cr',
   'inspection_closure_meeting_cr_signed',
+  'inspection_m6_closure_courrier',
+  'inspection_m6_closure_courrier_signed',
   'legal_decision',
   'orientation_report_final',
   'dossier_team_proposal',
@@ -88,6 +91,7 @@ export interface StorageContextDeps {
   inspectionResultPackage: (id: number) => Promise<{ reference: string } | undefined>;
   inspectionFnc: (id: number) => Promise<{ reference: string; fncId: number } | undefined>;
   inspectionFncPac: (id: number) => Promise<{ reference: string; fncId: number; submissionId: number } | undefined>;
+  inspectionM6Closure: (id: number) => Promise<{ reference: string } | undefined>;
   dossierTeamProposal:(id:number)=>Promise<{reference:string}|undefined>;
   legalDecision: (id: number) => Promise<{ reference: string } | undefined>;
   dgCircuitDocument: (
@@ -130,6 +134,11 @@ export function defaultStorageContextDeps(executor: DbExecutor = db): StorageCon
         .innerJoin(phases, eq(phases.id, inspectionResultPackages.phaseId))
         .innerJoin(requests, eq(requests.id, phases.requestId))
         .where(eq(inspectionFncPacSubmissions.id, id));
+      return row;
+    },
+    inspectionM6Closure: async (id) => {
+      const [row] = await executor.select({ reference: requests.reference }).from(inspectionM6Closures)
+        .innerJoin(requests, eq(requests.id, inspectionM6Closures.requestId)).where(eq(inspectionM6Closures.id, id));
       return row;
     },
     dossierTeamProposal:async(id)=>{const [row]=await executor.select({reference:requests.reference}).from(dossierTeamProposals).innerJoin(requests,eq(requests.id,dossierTeamProposals.requestId)).where(eq(dossierTeamProposals.id,id));return row;},
@@ -236,6 +245,17 @@ export async function resolveStorageContext(
         categorySlug: ownerType === 'inspection_closure_meeting_cr'
           ? 'closure-meeting-cr/prepared'
           : 'closure-meeting-cr/signed',
+      } : null;
+    }
+    case 'inspection_m6_closure_courrier':
+    case 'inspection_m6_closure_courrier_signed': {
+      const row = await deps.inspectionM6Closure(ownerId);
+      return row ? {
+        requestReference: row.reference,
+        phaseFolder: PHASE_FOLDERS.M6,
+        categorySlug: ownerType === 'inspection_m6_closure_courrier'
+          ? `closure-courrier/${ownerId}/official`
+          : `closure-courrier/${ownerId}/signed`,
       } : null;
     }
     case 'dossier_team_proposal': {const row=await deps.dossierTeamProposal(ownerId);return row?{requestReference:row.reference,phaseFolder:PHASE_FOLDERS.M3,categorySlug:'team-proposals'}:null;}

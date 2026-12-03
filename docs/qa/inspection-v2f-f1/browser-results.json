@@ -1,0 +1,50 @@
+{
+  "startedAt": "2026-12-03T07:27:26.260Z",
+  "database": "inspection_f1_browser_1796282834482",
+  "checks": [
+    {
+      "name": "A - zero FNC: team deposits; one trusted attempt + submitted circuit; M6 open; M7 denied; applicant blind",
+      "status": "PASS",
+      "detail": {
+        "attempt": 1,
+        "circuit": "submitted",
+        "m6": "open",
+        "m7": "M6_NOT_CLOSED",
+        "applicantRead": 404,
+        "applicantPost": 401
+      }
+    },
+    {
+      "name": "B - two accepted PACs: a non-primary team member deposits",
+      "status": "PASS",
+      "detail": {
+        "attempt": 2,
+        "depositedBy": "memberB"
+      }
+    },
+    {
+      "name": "C - PAC not accepted: no deposit control, direct HTTP refused, nothing written",
+      "status": "PASS",
+      "detail": {
+        "direct": "INSPECTION_M6_CLOSURE_NOT_READY"
+      }
+    },
+    {
+      "name": "D - cancel with reason, then redeposit: v1 kept internally, one active attempt",
+      "status": "PASS",
+      "detail": {
+        "cancelled": 3,
+        "active": 4
+      }
+    },
+    {
+      "name": "E - pre-E3 generic circuit: deposit blocked, audited recovery, then deposit",
+      "status": "PASS",
+      "detail": {
+        "legacyCancelled": 5,
+        "newAttempt": 5
+      }
+    }
+  ],
+  "finishedAt": "2026-12-03T07:28:23.750Z"
+}

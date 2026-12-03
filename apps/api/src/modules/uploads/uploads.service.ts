@@ -4,7 +4,7 @@ import { db } from '../../shared/db/index.js';
 import { uploadAssets } from '../../shared/db/schema.js';
 import { getIntegerValue } from '../system-parameters/system-parameters.service.js';
 import { logAudit } from '../auth/auth.service.js';
-import { isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, type UploadOwnerType } from './uploads.types.js';
+import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, type UploadOwnerType } from './uploads.types.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { resolveStoragePath } from '../files/file-delivery.js';
 import { RELOCATABLE_OWNER_TYPES_LIST } from './storage-context.js';
@@ -23,6 +23,7 @@ export async function linkOrRelinkUploadAsset(params: {
   if (params.ownerType === 'inspection_audit_plan') throw new Error('INSPECTION_AUDIT_PLAN_IMMUTABLE');
   if (isInspectionPacOwnerType(params.ownerType)) throw new Error('INSPECTION_FNC_PAC_BUSINESS_OWNED');
   if (isInspectionResultEvidenceOwnerType(params.ownerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
+  if (isInspectionM6ClosureOwnerType(params.ownerType)) throw new Error('INSPECTION_M6_CLOSURE_BUSINESS_OWNED');
   const [asset] = await db
     .select()
     .from(uploadAssets)
@@ -32,6 +33,7 @@ export async function linkOrRelinkUploadAsset(params: {
   if (asset.linkedOwnerType === 'inspection_audit_plan') throw new Error('INSPECTION_AUDIT_PLAN_IMMUTABLE');
   if (isInspectionPacOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_FNC_PAC_BUSINESS_OWNED');
   if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
+  if (isInspectionM6ClosureOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_M6_CLOSURE_BUSINESS_OWNED');
 
   if (params.expectedFileUrl && asset.fileUrl !== params.expectedFileUrl) {
     throw new Error('UPLOAD_ASSET_FILE_MISMATCH');
@@ -59,7 +61,9 @@ export async function linkOrRelinkUploadAsset(params: {
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_audit_plan'`,
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_supervision_report'`,
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_fnc'`,
-      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_fnc_pac'`))
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_fnc_pac'`,
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_m6_closure_courrier'`,
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_m6_closure_courrier_signed'`))
     .returning({ id: uploadAssets.id });
   if (linked.length !== 1) throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
 

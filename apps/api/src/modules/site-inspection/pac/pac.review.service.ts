@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { db, type DbTx } from '../../../shared/db/index.js';
+import { db } from '../../../shared/db/index.js';
 import {
   inspectionFncPacSubmissions,
   inspectionFncs,
@@ -10,32 +10,13 @@ import {
 import { logAudit } from '../../auth/auth.service.js';
 import { lockAssignedDossierTeamMember } from '../../dossier-teams/dossier-team-membership.js';
 import { isDossierClosed } from '../../requests/dossier-open.js';
-import { loadInspectionResultFacts, toInspectionResultEvidenceView, type InspectionResultFacts } from '../result-evidence/result-evidence.facts.js';
-import type { InspectionResultEvidenceView, ResultEvidenceCommandResult } from '../result-evidence/result-evidence.types.js';
-import { loadPacViewsByFnc, type PacReviewReadContext } from './pac.facts.js';
+import { loadInspectionResultFacts, toInspectionResultEvidenceView } from '../result-evidence/result-evidence.facts.js';
+import type { ResultEvidenceCommandResult } from '../result-evidence/result-evidence.types.js';
+import { loadAuthoritativeResultEvidence } from '../m6-closure/m6-closure.facts.js';
+import { loadPacViewsByFnc } from './pac.facts.js';
 import { decidePacReview, parsePacReviewCommand } from './pac.review.policy.js';
-import { pacReadinessOfEvidence } from './pac.readiness.facts.js';
 
 type Actor = { userId: number };
-
-async function authoritativeView(tx: DbTx, facts: InspectionResultFacts, actor: Actor): Promise<InspectionResultEvidenceView> {
-  const view = toInspectionResultEvidenceView(facts);
-  if (!view) throw new Error('PAC_REVIEW_RESULT_NOT_COMPLETED');
-  const context: PacReviewReadContext = {
-    actorUserId: actor.userId,
-    activeFinalTeamMember: facts.member,
-    dossierOpen: !isDossierClosed(facts.request.status),
-    phaseCode: facts.phase.phaseCode,
-    phaseStatus: facts.phase.status,
-    hasM7: facts.hasM7,
-    resultCompleted: !!facts.resultPackage?.completedAt,
-    resultIntegrityValid: view.completeness.complete,
-  };
-  const pacs = await loadPacViewsByFnc(tx, view.fncs.map(fnc => fnc.id), false, context);
-  view.fncs = view.fncs.map(fnc => ({ ...fnc, pac: pacs.get(fnc.id) }));
-  view.pacReadiness = pacReadinessOfEvidence(view, pacs);
-  return view;
-}
 
 export async function reviewPacSubmission(submissionId: number, actor: Actor, rawInput: unknown): Promise<ResultEvidenceCommandResult> {
   const command = parsePacReviewCommand(rawInput);
@@ -106,8 +87,6 @@ export async function reviewPacSubmission(submissionId: number, actor: Actor, ra
       }, tx);
     }
 
-    const authoritativeFacts = await loadInspectionResultFacts(tx, phase.id, actor);
-    if (!authoritativeFacts) throw new Error('PAC_REVIEW_RESULT_NOT_COMPLETED');
-    return { resultEvidence: await authoritativeView(tx, authoritativeFacts, actor) };
+    return { resultEvidence: await loadAuthoritativeResultEvidence(tx, phase.id, actor) };
   });
 }

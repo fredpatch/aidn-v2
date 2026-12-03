@@ -6,7 +6,7 @@ import { currentApplicantSession, PASSWORD_CHANGE_REQUIRED_BODY } from '../../sh
 import { createFileGrant, fileGrantSecret, verifyFileGrant, verifyFileGrantSubject, type FileDisposition } from './file-grant.js';
 import { buildFileHeaders, resolveFileActor } from './file-delivery.js';
 import { authorizeFile, authorizeProtectedEvidenceGrant, findAsset, locateAssetFile, type StoredAsset } from './files.service.js';
-import { isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
+import { isInspectionM6ClosureOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
 import type { FileActor } from './file-access.policy.js';
 
 const NOT_FOUND = { message: 'Fichier introuvable.' };
@@ -161,7 +161,8 @@ export async function content(req: Request, res: Response): Promise<void> {
       res.status(404).json(NOT_FOUND);
       return;
     }
-    if (asset.linkedOwnerType === 'inspection_audit_plan' || isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)) {
+    if (asset.linkedOwnerType === 'inspection_audit_plan' || isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)
+      || isInspectionM6ClosureOwnerType(asset.linkedOwnerType)) {
       const subject = verifyFileGrantSubject(token, id, { secret: fileGrantSecret() });
       if (!subject || !(await authorizeProtectedEvidenceGrant(subject, id))) {
         res.status(403).json(INVALID_GRANT);

@@ -116,6 +116,9 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'site-inspection POST /pac-submissions/:submissionId/review': 'E2 PAC review policy checks the locked request before any review write',
   'site-inspection POST /phases/:phaseId/closure-meeting-cr/report': 'D3 shared result-evidence policy checks closed dossier under lock',
   'site-inspection POST /phases/:phaseId/closure-meeting-cr/signed-report': 'D3 shared result-evidence policy checks closed dossier under lock',
+  'site-inspection POST /requests/:requestId/m6-closure/courrier': 'F1 M6 closure policy checks the share-locked request (DOSSIER_CLOSED) before any write',
+  'site-inspection POST /m6-closures/:closureId/cancel': 'F1 M6 closure policy checks the share-locked request (DOSSIER_CLOSED) before any write',
+  'site-inspection POST /m6-closure/legacy-circuits/:circuitId/cancel': 'F1 M6 closure policy checks the share-locked request (DOSSIER_CLOSED) before any write',
 };
 
 function writeRoutes(): string[] {

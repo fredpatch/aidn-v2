@@ -190,6 +190,13 @@
       "when": 1796107817393,
       "tag": "0026_inspection_v2e_e1_pac_submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796282253957,
+      "tag": "0027_inspection_v2f_f1_m6_closures",
+      "breakpoints": true
     }
   ]
 }

@@ -61,9 +61,9 @@ export async function assertGenericM6ClosureAllowed(tx: DbTx, phaseId: number): 
  *  FB-24 entry): locks request -> M6 phase -> result package -> FNCs -> PAC
  *  submissions (the E1/E2 order) and re-evaluates the authoritative aggregate.
  *  Read paths use the unlocked bundle/queue projection instead. */
-export async function lockM6ClosureWorkflowReadiness(tx: DbTx, phaseId: number): Promise<{ managed: boolean; readiness: PacReadinessView | null }> {
-  const { managed } = await lockManagedM6Phase(tx, phaseId);
-  if (!managed) return { managed, readiness: null };
+export async function lockM6ClosureWorkflowReadiness(tx: DbTx, phaseId: number): Promise<{ phase: typeof phases.$inferSelect; managed: boolean; readiness: PacReadinessView | null }> {
+  const { phase, managed } = await lockManagedM6Phase(tx, phaseId);
+  if (!managed) return { phase, managed, readiness: null };
   const packages = await tx.select({ id: inspectionResultPackages.id }).from(inspectionResultPackages)
     .where(eq(inspectionResultPackages.phaseId, phaseId)).orderBy(asc(inspectionResultPackages.id)).for('share');
   const packageIds = packages.map(row => row.id);
@@ -73,5 +73,5 @@ export async function lockM6ClosureWorkflowReadiness(tx: DbTx, phaseId: number):
   await tx.select({ id: inspectionFncPacSubmissions.id }).from(inspectionFncPacSubmissions)
     .where(fncIds.length ? inArray(inspectionFncPacSubmissions.fncId, fncIds) : sql`false`)
     .orderBy(asc(inspectionFncPacSubmissions.fncId), asc(inspectionFncPacSubmissions.id)).for('share');
-  return { managed, readiness: await loadM6ClosureWorkflowReadiness(tx, phaseId) };
+  return { phase, managed, readiness: await loadM6ClosureWorkflowReadiness(tx, phaseId) };
 }

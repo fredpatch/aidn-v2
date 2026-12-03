@@ -36,6 +36,12 @@ export type FileContext =
       preparedClosureForSignature?: boolean;
       /** Exact current signed-return CR, authoritative after completion. */
       finalClosureCr?: boolean;
+      /** INSPECTION-V2F - exact pinned FB-24 courrier document and asset. */
+      currentM6ClosureCourrier?: boolean;
+      /** The FB-24 attempt is unsigned, not cancelled, and its DG circuit is open. */
+      m6ClosureAttemptActive?: boolean;
+      /** The FB-24 attempt has its trusted completion (F2). */
+      m6ClosureCompleted?: boolean;
     }
   | { kind: 'template'; active: boolean; isCurrent: boolean }
   | { kind: 'report' }
@@ -92,6 +98,16 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
         return actor.kind === 'applicant'
           ? context.applicantId === actor.applicantId && context.currentAuditPlan === true
           : hasRole(actor, DN);
+      }
+      if (context.ownerType === 'inspection_m6_closure_courrier' || context.ownerType === 'inspection_m6_closure_courrier_signed') {
+        if (context.currentM6ClosureCourrier !== true) return false;
+        // Model B: the unsigned courrier is internal; the signed copy is published by F2 only.
+        if (actor.kind === 'applicant') return false;
+        if (context.resultEvidenceMember === true || hasRole(actor, DN)) return true;
+        // Reception / Assistant DG work the DG circuit: the exact pinned official courrier of an open attempt only.
+        return context.ownerType === 'inspection_m6_closure_courrier'
+          && context.m6ClosureAttemptActive === true
+          && hasRole(actor, CLOSURE_COURRIER_ROLES);
       }
       if (context.ownerType === 'inspection_fnc_pac') {
         return actor.kind === 'applicant'

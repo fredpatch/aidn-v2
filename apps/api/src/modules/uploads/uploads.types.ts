@@ -5,6 +5,8 @@ export const UPLOAD_OWNER_TYPES = [
   'inspection_fnc_pac',
   'inspection_closure_meeting_cr',
   'inspection_closure_meeting_cr_signed',
+  'inspection_m6_closure_courrier',
+  'inspection_m6_closure_courrier_signed',
   'dg_circuit_document',
   'formal_request_document',
   'preliminary_evaluation_form',
@@ -38,4 +40,17 @@ export function isInspectionResultEvidenceOwnerType(value: string | null | undef
 
 export function isInspectionPacOwnerType(value: string | null | undefined): value is 'inspection_fnc_pac' {
   return value === 'inspection_fnc_pac';
+}
+
+/** INSPECTION-V2F - FB-24 closure courrier evidence, owned exclusively by the
+ *  managed M6 closure workflow (ownerId = inspection_m6_closures.id). */
+export const INSPECTION_M6_CLOSURE_OWNER_TYPES = [
+  'inspection_m6_closure_courrier',
+  'inspection_m6_closure_courrier_signed',
+] as const;
+
+export type InspectionM6ClosureOwnerType = (typeof INSPECTION_M6_CLOSURE_OWNER_TYPES)[number];
+
+export function isInspectionM6ClosureOwnerType(value: string | null | undefined): value is InspectionM6ClosureOwnerType {
+  return INSPECTION_M6_CLOSURE_OWNER_TYPES.some(owner => owner === value);
 }

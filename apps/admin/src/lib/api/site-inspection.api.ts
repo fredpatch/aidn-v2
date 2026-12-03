@@ -83,6 +83,22 @@ export async function reviewPacSubmission(
   return data;
 }
 
+/** INSPECTION-V2F-F1 - FB-24 official M6 closure courrier (final dossier team). */
+export async function depositM6ClosureCourrier(requestId: string, uploadAssetId: number): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/requests/${requestId}/m6-closure/courrier`, { uploadAssetId });
+  return data;
+}
+
+export async function cancelM6ClosureAttempt(closureId: number, reason: string): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/m6-closures/${closureId}/cancel`, { reason });
+  return data;
+}
+
+export async function recoverLegacyM6ClosureCircuit(circuitId: number, reason: string): Promise<ResultEvidenceResult> {
+  const { data } = await api.post(`/site-inspection/m6-closure/legacy-circuits/${circuitId}/cancel`, { reason });
+  return data;
+}
+
 export async function recordSupervisionReport(phaseId: number, command: { uploadAssetId: number; expectedRevision: number; expectedDocumentVersionId: number | null }): Promise<ResultEvidenceResult> {
   const { data } = await api.post(`/site-inspection/phases/${phaseId}/supervision-report`, command);
   return data;

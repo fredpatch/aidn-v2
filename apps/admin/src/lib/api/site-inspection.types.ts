@@ -91,6 +91,22 @@ export interface InspectionResultEvidenceView {
   };
   /** E3 - server-derived; null before the result is completed. */
   pacReadiness?: PacReadinessView | null;
+  /** INSPECTION-V2F-F1 - server-derived FB-24 closure projection. */
+  m6Closure?: M6ClosureView;
+}
+export interface M6ClosureAttemptView {
+  id: number; depositedAt: string; cancelledAt: string | null; cancelReason: string | null;
+  officialDocument: ResultEvidenceFileView | null;
+}
+export interface M6ClosureView {
+  state: 'not_ready' | 'ready_for_courrier' | 'awaiting_dg_signature' | 'anomaly';
+  circuitStatus: 'submitted' | 'in_signature_circuit' | null;
+  blockers: string[];
+  anomalies: string[];
+  activeAttempt: M6ClosureAttemptView | null;
+  attemptHistory: M6ClosureAttemptView[];
+  legacyCircuit: { id: number; status: string } | null;
+  capabilities: { canDeposit: boolean; canCancel: boolean; canRecoverLegacyCircuit: boolean };
 }
 export interface PacReadinessView {
   fncCount: number; acceptedCount: number; allRequiredPacsAccepted: boolean;
