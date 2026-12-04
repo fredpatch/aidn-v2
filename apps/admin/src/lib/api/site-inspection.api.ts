@@ -148,3 +148,9 @@ export async function uploadAuditPlan({ phaseId, ...command }: UploadAuditPlanCo
   const { data } = await api.post('/site-inspection/phases/' + phaseId + '/audit-plans', command);
   return data;
 }
+
+/** INSPECTION-V2G-G2 - FB-25: the only source of the Cellule Inspection list. */
+export async function fetchInspectionOversight(): Promise<import('@aidn/shared').InspectionOversightResponse> {
+  const { data } = await api.get('/site-inspection/oversight');
+  return data;
+}

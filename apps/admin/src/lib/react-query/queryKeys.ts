@@ -48,6 +48,7 @@ export const queryKeys = {
     all: ['siteInspection'] as const,
     bundle: (requestId: string) => ['siteInspection', 'bundle', requestId] as const,
     myQueue: () => ['siteInspection', 'my-queue'] as const,
+    oversight: () => ['siteInspection', 'oversight'] as const,
     usersByRole: (role: string) => ['siteInspection', 'users-by-role', role] as const,
   },
   certificates: {

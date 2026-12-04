@@ -21,7 +21,7 @@ import {
   Route as RouteIcon,
 } from 'lucide-react';
 
-import { PRODUCT_NAME, PRODUCT_SERVICE_LINE, internalRoleLabel, type InternalRole } from '@aidn/shared';
+import { INSPECTION_OVERSIGHT_ROLES, PRODUCT_NAME, PRODUCT_SERVICE_LINE, internalRoleLabel, type InternalRole } from '@aidn/shared';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { useAuth } from '../../hooks/useAuth';
@@ -62,10 +62,12 @@ const NAV_ITEMS: NavItem[] = [
   },
   { to: '/circuit-direction-juridique', label: 'Direction Juridique', icon: RouteIcon, roles: ['assistant_dj', 'SU'] },
   {
+    // INSPECTION-V2G-G2 - FB-25: the oversight readers' entry (« Pilotage des
+    // inspections » page); same route, no second « Pilotage » menu.
     to: '/mes-inspections',
-    label: 'Mes inspections',
+    label: 'Inspections',
     icon: ClipboardList,
-    roles: ['r3_agent', 'SU'],
+    roles: [...INSPECTION_OVERSIGHT_ROLES],
   },
   {
     to: '/paiements-s5',
