@@ -63,6 +63,8 @@ export interface FileContextStore {
   findSignedPreliminaryClosure(phaseId: number): Promise<{ fileUrl: string } | null>;
   findOwnerPhaseId(ownerType: PhaseOwnedType, ownerId: number): Promise<number | null>;
   findCertificateRequest(certificateId: number): Promise<number | null>;
+  /** INSPECTION-V2H-H2A - the M7 letter row, and whether this asset is its current version. */
+  findM7Deliverable(deliverableId: number, assetId: number): Promise<{ requestId: number; finalized: boolean; current: boolean } | null>;
   findLegalDecisionRequest(taskId: number): Promise<number | null>;
   findProposalRequest(proposalId:number):Promise<number|null>;
   findTemplate(templateId: number): Promise<{ active: boolean; fileUrl: string | null } | null>;
@@ -171,6 +173,14 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
   }
   if (ownerType === 'certificate_document') {
     return dossier(store, ownerType, await store.findCertificateRequest(ownerId), 'M7');
+  }
+  if (ownerType === 'm7_document_deliverable') {
+    const deliverable = await store.findM7Deliverable(ownerId, asset.id);
+    if (!deliverable) return UNRESOLVABLE;
+    const context = await dossier(store, ownerType, deliverable.requestId, 'M7');
+    return context.kind === 'dossier'
+      ? { ...context, currentM7Deliverable: deliverable.current, m7DeliverableFinalized: deliverable.finalized }
+      : context;
   }
   if (ownerType === 'document_template') {
     const template = await store.findTemplate(ownerId);
@@ -367,6 +377,18 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         executor.select({ requestId: schema.certificates.requestId }).from(schema.certificates).where(eq(schema.certificates.id, id))
       );
       return row?.requestId ?? null;
+    },
+    async findM7Deliverable(id, assetId) {
+      const row = await one(
+        executor
+          .select({ requestId: schema.m7DocumentDeliverables.requestId, finalizedAt: schema.m7DocumentDeliverables.finalizedAt, fileUrl: schema.documentVersions.fileUrl, isCurrent: schema.documentVersions.isCurrent, ownerType: schema.documentVersions.ownerType, ownerId: schema.documentVersions.ownerId })
+          .from(schema.m7DocumentDeliverables)
+          .leftJoin(schema.documentVersions, eq(schema.documentVersions.id, schema.m7DocumentDeliverables.currentDocumentVersionId))
+          .where(eq(schema.m7DocumentDeliverables.id, id))
+      );
+      if (!row) return null;
+      const pinnedHere = row.ownerType === 'm7_document_deliverable' && row.ownerId === id;
+      return { requestId: row.requestId, finalized: row.finalizedAt !== null, current: pinnedHere && row.isCurrent === true && row.fileUrl === fileAddress(assetId) };
     },
     async findTemplate(id) {
       return one(

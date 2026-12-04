@@ -53,6 +53,9 @@ const store: FileContextStore = {
   async findCertificateRequest(id) {
     return id === 70 ? 1 : null;
   },
+  async findM7Deliverable(id, assetId) {
+    return id === 75 ? { requestId: 1, finalized: assetId === 100, current: assetId !== 101 } : null;
+  },
   async findTemplate(id) {
     return id === 80 ? { active: true, fileUrl: '/api/files/100' } : id === 81 ? { active: false, fileUrl: '/uploads/t/legacy.docx' } : null;
   },
@@ -206,6 +209,16 @@ describe('resolveAssetContext', () => {
   it('resolves certificates to M7', async () => {
     const context = await resolveAssetContext(asset({ linkedOwnerType: 'certificate_document', linkedOwnerId: 70 }), store);
     assert.equal(context.kind === 'dossier' && context.stage, 'M7');
+  });
+
+  it('INSPECTION-V2H-H2A - resolves an M7 letter to M7 with its currentness and finalization', async () => {
+    const ctx = async (id: number) => resolveAssetContext(asset({ id, linkedOwnerType: 'm7_document_deliverable', linkedOwnerId: 75 }), store);
+    const finalized = await ctx(100);
+    assert.ok(finalized.kind === 'dossier');
+    assert.deepEqual([finalized.stage, finalized.currentM7Deliverable, finalized.m7DeliverableFinalized], ['M7', true, true]);
+    const replaced = await ctx(101);
+    assert.ok(replaced.kind === 'dossier' && replaced.currentM7Deliverable === false);
+    assert.deepEqual(await resolveAssetContext(asset({ linkedOwnerType: 'm7_document_deliverable', linkedOwnerId: 76 }), store), { kind: 'unresolvable' });
   });
 
   it('marks templates current when the template points at this asset (stable or legacy address)', async () => {

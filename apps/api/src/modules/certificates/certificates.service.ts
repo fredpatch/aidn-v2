@@ -40,6 +40,7 @@ import {
 import { rejectPhasePayment, validatePhasePaymentInTx } from '../payments/payment-decisions.js';
 import { assertCertificateDossierOpen, assertDossierOpen } from '../requests/dossier-open.js';
 import { assertLockedDossierOpen, lockCertificateForTransition } from './certificate-lock.js';
+import { initializeM7Deliverables } from './deliverables/m7-deliverables.service.js';
 import {
   certificateRenderSnapshot,
   decideCertificateTransition,
@@ -152,6 +153,8 @@ export async function openDeliveryPhase(
     const [phase] = await tx.insert(phases).values({ requestId, phaseCode: 'M7' }).returning();
 
     await tx.insert(payments).values({ phaseId: phase.id });
+    // INSPECTION-V2H-H2A - the eight « Approbation documentaire » rows, with M7.
+    await initializeM7Deliverables(tx, phase);
 
     await logAudit({
       userId: actorUserId,

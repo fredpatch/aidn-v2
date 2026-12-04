@@ -57,6 +57,14 @@ router.post(
   certificatesController.rejectPayment
 );
 
+// INSPECTION-V2H-H2A - M7 « Approbation documentaire »: DN / SU only. The
+// applicant reads returned letters through /by-request (approvalDocuments).
+const DN_OR_SU = requireRole('dn_agent', 'dn_supervisor', 'SU');
+router.get('/requests/:requestId/deliverables', authenticate, DN_OR_SU, certificatesController.getDeliverables);
+router.patch('/requests/:requestId/deliverables/applicability/:subject', authenticate, DN_OR_SU, certificatesController.setApplicability);
+router.post('/requests/:requestId/deliverables/:deliverableType/document', authenticate, DN_OR_SU, certificatesController.uploadDeliverable);
+router.post('/requests/:requestId/deliverables/:deliverableType/finalize', authenticate, DN_OR_SU, certificatesController.finalizeDeliverable);
+
 // DN data entry - header fields, scope details, type override. Only while
 // the certificate is still 'in_preparation' (enforced in the service).
 router.patch(

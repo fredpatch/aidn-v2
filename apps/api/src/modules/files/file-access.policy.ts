@@ -45,6 +45,10 @@ export type FileContext =
       /** INSPECTION-V2G - live Cellule Inspection oversight authority, re-read
        *  from the database (active account + role), never from the token. */
       oversightReader?: boolean;
+      /** INSPECTION-V2H-H2A - the asset is the M7 letter's current version. */
+      currentM7Deliverable?: boolean;
+      /** The M7 letter is validated and returned to the applicant. */
+      m7DeliverableFinalized?: boolean;
     }
   | { kind: 'template'; active: boolean; isCurrent: boolean }
   | { kind: 'report' }
@@ -155,6 +159,15 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
       // the proof, which keep the stage rule), not the CI, not Reception /
       // Assistant DG, never an applicant (collection in person, Sprint 6).
       if (context.ownerType === 'certificate_document') return hasRole(actor, DN);
+      // INSPECTION-V2H-H2A - M7 acceptance / approval letters: the current
+      // version only; DN (SU passed above), and the owning applicant once the
+      // letter is returned. No M7 stage fallback (Finance, CI, courrier roles).
+      if (context.ownerType === 'm7_document_deliverable') {
+        if (context.currentM7Deliverable !== true) return false;
+        return actor.kind === 'applicant'
+          ? context.applicantId === actor.applicantId && context.m7DeliverableFinalized === true
+          : hasRole(actor, DN);
+      }
       if (actor.kind === 'applicant') {
         if (context.ownerType === 'phase_closure_document') {
           return context.applicantId === actor.applicantId && context.stage === 'M3' && context.applicantSignedClosure === true;

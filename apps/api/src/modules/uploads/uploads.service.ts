@@ -4,7 +4,7 @@ import { db } from '../../shared/db/index.js';
 import { uploadAssets } from '../../shared/db/schema.js';
 import { getIntegerValue } from '../system-parameters/system-parameters.service.js';
 import { logAudit } from '../auth/auth.service.js';
-import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, type UploadOwnerType } from './uploads.types.js';
+import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, isM7DeliverableOwnerType, type UploadOwnerType } from './uploads.types.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { resolveStoragePath } from '../files/file-delivery.js';
 import { RELOCATABLE_OWNER_TYPES_LIST } from './storage-context.js';
@@ -24,6 +24,7 @@ export async function linkOrRelinkUploadAsset(params: {
   if (isInspectionPacOwnerType(params.ownerType)) throw new Error('INSPECTION_FNC_PAC_BUSINESS_OWNED');
   if (isInspectionResultEvidenceOwnerType(params.ownerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
   if (isInspectionM6ClosureOwnerType(params.ownerType)) throw new Error('INSPECTION_M6_CLOSURE_BUSINESS_OWNED');
+  if (isM7DeliverableOwnerType(params.ownerType)) throw new Error('M7_DELIVERABLE_BUSINESS_OWNED');
   const [asset] = await db
     .select()
     .from(uploadAssets)
@@ -34,6 +35,7 @@ export async function linkOrRelinkUploadAsset(params: {
   if (isInspectionPacOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_FNC_PAC_BUSINESS_OWNED');
   if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
   if (isInspectionM6ClosureOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_M6_CLOSURE_BUSINESS_OWNED');
+  if (isM7DeliverableOwnerType(asset.linkedOwnerType)) throw new Error('M7_DELIVERABLE_BUSINESS_OWNED');
 
   if (params.expectedFileUrl && asset.fileUrl !== params.expectedFileUrl) {
     throw new Error('UPLOAD_ASSET_FILE_MISMATCH');
@@ -63,7 +65,9 @@ export async function linkOrRelinkUploadAsset(params: {
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_fnc'`,
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_fnc_pac'`,
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_m6_closure_courrier'`,
-      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_m6_closure_courrier_signed'`))
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_m6_closure_courrier_signed'`,
+      // INSPECTION-V2H-H2A - nor a letter claimed by the M7 deliverable workflow meanwhile.
+      sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'm7_document_deliverable'`))
     .returning({ id: uploadAssets.id });
   if (linked.length !== 1) throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
 

@@ -11,6 +11,13 @@ import {
 } from '../uploads/upload-attachment.js';
 import { parsePaymentRejection } from '../payments/payment-rejection-input.js';
 import { toApplicantCertificateBundle } from './certificates.types.js';
+import {
+  finalizeM7Deliverable,
+  getM7DeliverablesView,
+  loadApplicantApprovalDocuments,
+  setM7Applicability,
+  uploadM7Deliverable,
+} from './deliverables/m7-deliverables.service.js';
 
 async function checkApplicantOwnership(req: Request, requestId: number): Promise<boolean> {
   if (!req.applicant) return true;
@@ -40,7 +47,10 @@ export async function getBundle(req: Request, res: Response): Promise<void> {
     const bundle = await certificatesService.getBundleForRequest(requestId);
     // INSPECTION-V2H-H1 - the applicant gets the Portal projection only
     // (status and its own milestones); staff keep the full CertificateView.
-    res.json(req.applicant ? toApplicantCertificateBundle(bundle) : bundle);
+    // INSPECTION-V2H-H2A - plus the letters returned to the applicant (finalized only).
+    res.json(req.applicant
+      ? { ...toApplicantCertificateBundle(bundle), approvalDocuments: await loadApplicantApprovalDocuments(requestId) }
+      : bundle);
   } catch (error) {
     handleCertificatesError(res, error);
   }
@@ -207,6 +217,46 @@ export async function collected(req: Request, res: Response): Promise<void> {
       req.user!.userId
     );
     res.json(certificate);
+  } catch (error) {
+    handleCertificatesError(res, error);
+  }
+}
+
+// ── INSPECTION-V2H-H2A - M7 « Approbation documentaire » (DN / SU) ─────────
+
+export async function getDeliverables(req: Request, res: Response): Promise<void> {
+  try {
+    res.json(await getM7DeliverablesView(Number(req.params.requestId)));
+  } catch (error) {
+    handleCertificatesError(res, error);
+  }
+}
+
+export async function setApplicability(req: Request, res: Response): Promise<void> {
+  try {
+    const requestId = Number(req.params.requestId);
+    await setM7Applicability(requestId, req.params.subject, req.body, { userId: req.user!.userId });
+    res.json(await getM7DeliverablesView(requestId));
+  } catch (error) {
+    handleCertificatesError(res, error);
+  }
+}
+
+export async function uploadDeliverable(req: Request, res: Response): Promise<void> {
+  try {
+    const requestId = Number(req.params.requestId);
+    await uploadM7Deliverable(requestId, req.params.deliverableType, (req.body ?? {}).uploadAssetId, { userId: req.user!.userId });
+    res.json(await getM7DeliverablesView(requestId));
+  } catch (error) {
+    handleCertificatesError(res, error);
+  }
+}
+
+export async function finalizeDeliverable(req: Request, res: Response): Promise<void> {
+  try {
+    const requestId = Number(req.params.requestId);
+    await finalizeM7Deliverable(requestId, req.params.deliverableType, { userId: req.user!.userId });
+    res.json(await getM7DeliverablesView(requestId));
   } catch (error) {
     handleCertificatesError(res, error);
   }

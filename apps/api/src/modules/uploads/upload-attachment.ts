@@ -19,7 +19,7 @@ import { db, type DbTx } from '../../shared/db/index.js';
 import { documentVersions, uploadAssets } from '../../shared/db/schema.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { storedFileExistsIn } from '../files/stored-file.js';
-import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, type UploadOwnerType } from './uploads.types.js';
+import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, isM7DeliverableOwnerType, type UploadOwnerType } from './uploads.types.js';
 
 export type AttachActor = { kind: 'staff'; userId: number } | { kind: 'applicant'; applicantId: number };
 
@@ -63,6 +63,7 @@ export function assertGenericUploadMutationAllowed(ownerType: string): void {
   if (isInspectionPacOwnerType(ownerType)) throw new Error('INSPECTION_FNC_PAC_BUSINESS_OWNED');
   if (isInspectionResultEvidenceOwnerType(ownerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
   if (isInspectionM6ClosureOwnerType(ownerType)) throw new Error('INSPECTION_M6_CLOSURE_BUSINESS_OWNED');
+  if (isM7DeliverableOwnerType(ownerType)) throw new Error('M7_DELIVERABLE_BUSINESS_OWNED');
 }
 
 // ── Request parsing ─────────────────────────────────────────────────────────

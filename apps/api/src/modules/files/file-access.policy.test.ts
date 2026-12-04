@@ -136,6 +136,22 @@ describe('canAccessFile', () => {
     }
   });
 
+  it('INSPECTION-V2H-H2A - M7 letters: current version only; DN and SU; the owning applicant once returned; no M7 stage fallback', () => {
+    const letter = (current: boolean, finalized: boolean, applicantId = 7): FileContext => ({ ...dossier('M7', 'm7_document_deliverable', applicantId), currentM7Deliverable: current, m7DeliverableFinalized: finalized } as FileContext);
+    for (const finalized of [false, true]) {
+      for (const role of ['dn_agent', 'dn_supervisor', 'SU']) assert.equal(canAccessFile(staff(role), letter(true, finalized)), true, role + finalized);
+      for (const role of ['s5_agent', 'r3_agent', 'reception', 'assistant_dg', 'assistant_dn', 'assistant_dj']) {
+        assert.equal(canAccessFile(staff(role), letter(true, finalized)), false, role + finalized);
+      }
+    }
+    assert.equal(canAccessFile(applicant(7), letter(true, false)), false, 'uploaded, not returned');
+    assert.equal(canAccessFile(applicant(7), letter(true, true)), true, 'returned');
+    assert.equal(canAccessFile(applicant(8), letter(true, true)), false, 'foreign applicant');
+    assert.equal(canAccessFile(applicant(7), letter(false, true)), false, 'replaced version');
+    assert.equal(canAccessFile(staff('dn_agent'), letter(false, false)), false, 'replaced version, DN');
+    assert.equal(canAccessFile(staff('SU'), letter(false, false)), true, 'SU maintenance');
+  });
+
   it('keeps the Directeur DN annotation internal: no applicant, no reception, SU yes', () => {
     const annotation = dossier('dn_annotation', 'dg_circuit_document');
     assert.equal(canAccessFile(applicant(7), annotation), false);

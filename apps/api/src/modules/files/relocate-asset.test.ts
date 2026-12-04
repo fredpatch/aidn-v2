@@ -157,6 +157,7 @@ describe('relocateDossierAssetAfterCommit', () => {
         meetingReport: async () => undefined,
         phaseClosure: async () => undefined,
         certificate: async () => ({ reference: 'DEM-REF' }),
+        m7Deliverable: async () => undefined,
       },
     };
     return { deps: d, getKey: () => key };
