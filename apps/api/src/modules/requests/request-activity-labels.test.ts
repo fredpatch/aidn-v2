@@ -55,6 +55,16 @@ describe('resolveRequestActivityPresentation', () => {
     assert.equal(resolveRequestActivityPresentation('PHASE_OPENED', 'toString').title, 'Phase ouverte');
   });
 
+  it('INSPECTION-V2H-H2B - the M7 closure courrier reads as the delivery courrier; other phases unchanged', () => {
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_CREATED', 'M7').title, 'Courrier de clôture de délivrance déposé');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_SENT_TO_DG', 'M7').title, 'Courrier de clôture de délivrance transmis au circuit DG');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_RETURNED', 'M7').title, 'Courrier de clôture de délivrance signé reçu');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_CANCELLED', 'M7').title, 'Courrier de clôture de délivrance annulé');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_RETURNED', 'M4').title, 'Courrier de clôture signé par le DG reçu');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_CREATED', 'M3').title, 'Courrier de clôture déposé');
+    assert.equal(resolveRequestActivityPresentation('M7_DELIVERABLE_FINALIZED', 'M7').title, 'Courrier d’approbation documentaire validé et retourné');
+  });
+
   it('an uncatalogued meeting status reads « Réunion mise à jour »', () => {
     assert.deepEqual(resolveRequestActivityPresentation('MEETING_SOME_NEW_STATUS'), { title: 'Réunion mise à jour', tone: 'info' });
   });

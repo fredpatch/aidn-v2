@@ -188,6 +188,17 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
     return { launches: () => launches };
   }
 
+  /** INSPECTION-V2H-H2B - the invitation needs a trusted M7 closure: a
+   *  DG-signed return pinned as the M7 phase's current closure document. */
+  async function trustedClosure(d: { user: number; request: number; phase: number }) {
+    const draft = await asset(d.user, true);
+    const signed = await asset(d.user, true);
+    for (const file of [draft, signed]) await pool.query(`UPDATE upload_assets SET linked_owner_type = 'phase_closure_document', linked_owner_id = $2, linked_at = now() WHERE id = $1`, [file.assetId, d.phase]);
+    await pool.query(`INSERT INTO document_versions (owner_type, owner_id, file_url, mime_type, uploaded_by, is_current, trashed_at) VALUES ('phase_closure_document', $1, $2, 'application/pdf', $3, false, now())`, [d.phase, draft.fileUrl, d.user]);
+    await pool.query(`INSERT INTO document_versions (owner_type, owner_id, file_url, mime_type, uploaded_by, is_current) VALUES ('phase_closure_document', $1, $2, 'application/pdf', $3, true)`, [d.phase, signed.fileUrl, d.user]);
+    await pool.query(`INSERT INTO phase_closure_circuits (phase_id, request_id, status, draft_document_url, signed_document_url, signature_sent_at, signed_at, created_by) VALUES ($1, $2, 'signed_returned', $3, $4, now(), now(), $5)`, [d.phase, d.request, draft.fileUrl, signed.fileUrl, d.user]);
+  }
+
   const currentDocument = async (certificate: number) =>
     (await one(`SELECT file_url FROM document_versions WHERE owner_type = 'certificate_document' AND owner_id = $1 AND is_current`, [certificate]))?.file_url ?? null;
 
@@ -314,6 +325,8 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
 
   it('two concurrent notifications: one transition, one CERTIFICATE_READY row, one audit', async () => {
     const d = await dossier('archived');
+    await assert.rejects(cert.notifyApplicant(d.certificate, d.user), { message: 'M7_CLOSURE_NOT_TRUSTED' });
+    await trustedClosure(d);
     const gate = await barrier('SELECT id FROM phases WHERE id = $1 FOR UPDATE', [d.phase]);
     const both = Promise.all([settle(cert.notifyApplicant(d.certificate, d.user)), settle(cert.notifyApplicant(d.certificate, d.user))]);
     await gate.waiters(2);

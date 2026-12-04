@@ -15,6 +15,7 @@ import {
   finalizeM7Deliverable,
   getM7DeliverablesView,
   loadApplicantApprovalDocuments,
+  loadApplicantClosureDocument,
   setM7Applicability,
   uploadM7Deliverable,
 } from './deliverables/m7-deliverables.service.js';
@@ -49,7 +50,12 @@ export async function getBundle(req: Request, res: Response): Promise<void> {
     // (status and its own milestones); staff keep the full CertificateView.
     // INSPECTION-V2H-H2A - plus the letters returned to the applicant (finalized only).
     res.json(req.applicant
-      ? { ...toApplicantCertificateBundle(bundle), approvalDocuments: await loadApplicantApprovalDocuments(requestId) }
+      ? {
+          ...toApplicantCertificateBundle(bundle),
+          approvalDocuments: await loadApplicantApprovalDocuments(requestId),
+          // INSPECTION-V2H-H2B - the DG-signed M7 closure courrier, once recorded.
+          closureDocument: await loadApplicantClosureDocument(requestId),
+        }
       : bundle);
   } catch (error) {
     handleCertificatesError(res, error);

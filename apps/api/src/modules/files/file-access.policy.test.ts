@@ -152,6 +152,23 @@ describe('canAccessFile', () => {
     assert.equal(canAccessFile(staff('SU'), letter(false, false)), true, 'SU maintenance');
   });
 
+  it('INSPECTION-V2H-H2B - M7 closure courrier: DN, SU and courrier roles; the applicant only its signed return; never Finance or CI', () => {
+    const courrier = (signed: boolean, applicantId = 7): FileContext => ({ ...dossier('M7', 'phase_closure_document', applicantId), closureCourrier: true, ...(signed ? { applicantSignedClosure: true } : {}) } as FileContext);
+    for (const role of ['dn_agent', 'dn_supervisor', 'SU', 'reception', 'assistant_dg']) assert.equal(canAccessFile(staff(role), courrier(false)), true, role);
+    for (const role of ['s5_agent', 'r3_agent', 'assistant_dn', 'assistant_dj']) {
+      assert.equal(canAccessFile(staff(role), courrier(false)), false, role);
+      assert.equal(canAccessFile(staff(role), courrier(true)), false, role);
+    }
+    assert.equal(canAccessFile(applicant(7), courrier(false)), false, 'draft');
+    assert.equal(canAccessFile(applicant(7), courrier(true)), true, 'signed return');
+    assert.equal(canAccessFile(applicant(8), courrier(true)), false, 'foreign applicant');
+    const noCircuit = { ...dossier('M7', 'phase_closure_document'), closureCourrier: false } as FileContext;
+    assert.equal(canAccessFile(staff('reception'), noCircuit), false);
+    assert.equal(canAccessFile(staff('s5_agent'), noCircuit), false, 'no M7 stage fallback for Finance');
+    // M5 keeps its stage rule (Finance included), unchanged.
+    assert.equal(canAccessFile(staff('s5_agent'), dossier('M5', 'phase_closure_document')), true);
+  });
+
   it('keeps the Directeur DN annotation internal: no applicant, no reception, SU yes', () => {
     const annotation = dossier('dn_annotation', 'dg_circuit_document');
     assert.equal(canAccessFile(applicant(7), annotation), false);

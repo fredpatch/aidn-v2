@@ -583,11 +583,15 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
       assert.equal((await phaseRow(d.phase.M3)).closure_document_url, '/api/files/9');
     });
 
-    it('M6 and M7: PHASE_CLOSURE_NOT_SUPPORTED (deferred to Inspection V2 / Delivery)', async () => {
+    it('M6: PHASE_CLOSURE_NOT_SUPPORTED (FB-24 owns it); M7: refused by its own H2A readiness (INSPECTION-V2H-H2B)', async () => {
       const d = await dossier(['M6', 'M7']);
-      for (const code of ['M6', 'M7'] as const) {
-        await assert.rejects(closure.startPhaseClosure(d.phase[code], d.actor, await asset(d.actor)), { message: 'PHASE_CLOSURE_NOT_SUPPORTED' }, code);
-      }
+      await assert.rejects(closure.startPhaseClosure(d.phase.M6, d.actor, await asset(d.actor)), { message: 'PHASE_CLOSURE_NOT_SUPPORTED' }, 'M6');
+      await assert.rejects(
+        closure.startPhaseClosure(d.phase.M7, d.actor, await asset(d.actor, true)),
+        (error: Error) => /^M7_(PAYMENT_NOT_VALIDATED|CERTIFICATE_NOT_ARCHIVED|DELIVERABLE_APPLICABILITY_PENDING|DELIVERABLE_NOT_FINALIZED)$/.test(error.message),
+        'M7'
+      );
+      assert.equal((await one('SELECT count(*)::int AS c FROM phase_closure_circuits WHERE phase_id = $1', [d.phase.M7])).c, 0);
     });
 
     it('closed dossier: DOSSIER_CLOSED; unknown phase: PHASE_NOT_FOUND', async () => {

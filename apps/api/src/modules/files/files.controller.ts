@@ -167,7 +167,8 @@ export async function content(req: Request, res: Response): Promise<void> {
     // the DN-only rule (or before a role removal) opens nothing.
     if (asset.linkedOwnerType === 'inspection_audit_plan' || isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)
       || isInspectionM6ClosureOwnerType(asset.linkedOwnerType) || isInspectionPacOwnerType(asset.linkedOwnerType)
-      || asset.linkedOwnerType === 'certificate_document' || asset.linkedOwnerType === 'm7_document_deliverable') {
+      || asset.linkedOwnerType === 'certificate_document' || asset.linkedOwnerType === 'm7_document_deliverable'
+      || asset.linkedOwnerType === 'phase_closure_document') {
       const subject = verifyFileGrantSubject(token, id, { secret: fileGrantSecret() });
       if (!subject || !(await authorizeProtectedEvidenceGrant(subject, id))) {
         res.status(403).json(INVALID_GRANT);

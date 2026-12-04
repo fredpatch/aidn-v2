@@ -170,7 +170,8 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
       }
       if (actor.kind === 'applicant') {
         if (context.ownerType === 'phase_closure_document') {
-          return context.applicantId === actor.applicantId && context.stage === 'M3' && context.applicantSignedClosure === true;
+          // INSPECTION-V2H-H2B - also the DG-signed M7 closure courrier, never its draft.
+          return context.applicantId === actor.applicantId && (context.stage === 'M3' || context.stage === 'M7') && context.applicantSignedClosure === true;
         }
         return (
           context.applicantId === actor.applicantId &&
@@ -185,6 +186,10 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
       ) {
         return true;
       }
+      // INSPECTION-V2H-H2B - the M7 closure courrier: DN (SU passed above) and,
+      // through closureCourrier above, Reception / Assistant DG. Never the M7
+      // stage fallback, which would add Finance.
+      if (context.ownerType === 'phase_closure_document' && context.stage === 'M7') return hasRole(actor, DN);
       if (context.ownerType === 'formal_request_document' && context.stage === 'M4'
         && context.formalGateCircuitSource === true && hasRole(actor, CLOSURE_COURRIER_ROLES)) return true;
       return hasRole(actor, STAFF_ROLES_BY_STAGE[context.stage] ?? []);

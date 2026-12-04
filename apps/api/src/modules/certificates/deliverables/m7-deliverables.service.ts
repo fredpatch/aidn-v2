@@ -24,6 +24,8 @@ import { resolveStoragePath } from '../../files/file-delivery.js';
 import { relocateDossierAssetAfterCommit, type RelocationTarget } from '../../files/relocate-asset.js';
 import { assertDossierOpen, isDossierClosed } from '../../requests/dossier-open.js';
 import { validPinnedPdf } from '../../site-inspection/m6-closure/m6-closure.trust.js';
+import { findSignedM7ClosureDocument } from '../../files/file-context.js';
+import { activeM7ClosureCircuit, hasTrustedM7Closure } from '../closure/m7-closure.trust.js';
 import { validateFileContent } from '../../uploads/file-content-validation.js';
 import {
   claimUploadAsset,
@@ -329,6 +331,22 @@ export interface M7DeliverablesView {
   available: boolean;
   deliverables: M7DeliverableView[];
   readiness: { ready: boolean; blockers: M7ReadinessBlocker[] };
+  closure: M7ClosureView;
+}
+
+/** INSPECTION-V2H-H2B - the M7 closure courrier as the screens show it. */
+export interface M7ClosureView {
+  state: 'not_ready' | 'ready' | 'submitted' | 'in_signature' | 'signed_returned' | 'anomaly';
+  submittedAt: Date | null;
+  signatureSentAt: Date | null;
+  signedReturnedAt: Date | null;
+  /** The certificate is archived and the signed return is trusted. */
+  canInvite: boolean;
+  /** For an invited / collected certificate: 'trusted_closure', or
+   *  'pre_h2' when the invitation predates H2B (no signed-returned M7
+   *  courrier exists; every invitation since H2B requires one), or
+   *  'closure_anomaly' when that signed courrier is no longer intact. */
+  invitationBasis: 'trusted_closure' | 'closure_anomaly' | 'pre_h2' | null;
 }
 
 /** DN / SU view. Initializes an open pre-H2A M7 on first access. */
@@ -340,6 +358,7 @@ export async function getM7DeliverablesView(requestId: number): Promise<M7Delive
     locked = await db.transaction((tx) => lockM7Deliverables(tx, requestId));
   }
   const mutable = mutabilityBlocker(mutability(locked)) === null;
+  const readiness = await getM7ClosureReadiness(db, requestId);
   const documents = await currentDocuments(db, locked.rows);
   const subjectFinalized = (type: M7DeliverableType) => {
     const subject = Object.values(M7_APPLICABILITY_SUBJECTS).find((types) => (types as readonly string[]).includes(type));
@@ -366,8 +385,47 @@ export async function getM7DeliverablesView(requestId: number): Promise<M7Delive
   return {
     available: locked.rows.length > 0,
     deliverables,
-    readiness: await getM7ClosureReadiness(db, requestId),
+    readiness,
+    closure: await getM7ClosureView(locked, readiness.ready),
   };
+}
+
+async function getM7ClosureView(locked: LockedM7, ready: boolean): Promise<M7ClosureView> {
+  const circuit = await activeM7ClosureCircuit(db, locked.phase.id);
+  const trusted = circuit?.status === 'signed_returned' && (await hasTrustedM7Closure(db, locked.phase.id));
+  const [certificate] = await db.select({ status: certificates.status }).from(certificates).where(eq(certificates.requestId, locked.request.id));
+  const state: M7ClosureView['state'] = !circuit ? (ready ? 'ready' : 'not_ready')
+    : circuit.status === 'submitted' ? 'submitted'
+    : circuit.status === 'in_signature_circuit' ? 'in_signature'
+    : trusted ? 'signed_returned' : 'anomaly';
+  const invited = certificate?.status === 'notified' || certificate?.status === 'collected';
+  return {
+    state,
+    submittedAt: circuit?.submittedAt ?? null,
+    signatureSentAt: circuit?.signatureSentAt ?? null,
+    signedReturnedAt: circuit?.signedAt ?? null,
+    canInvite: trusted && certificate?.status === 'archived' && locked.phase.status === 'open' && !isDossierClosed(locked.request.status),
+    // 'closure_anomaly': invited on a signed return whose evidence is no longer
+    // intact (reported, never repaired; the handover stays possible).
+    invitationBasis: !invited ? null : circuit?.status !== 'signed_returned' ? 'pre_h2' : trusted ? 'trusted_closure' : 'closure_anomaly',
+  };
+}
+
+export interface ApplicantClosureDocument {
+  label: string;
+  returnedAt: Date;
+  fileUrl: string;
+}
+
+/** The DG-signed M7 closure courrier of the applicant's own dossier, once
+ *  recorded; never the draft, no circuit or document ids. */
+export async function loadApplicantClosureDocument(requestId: number): Promise<ApplicantClosureDocument | null> {
+  const [phase] = await db.select({ id: phases.id }).from(phases).where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M7')));
+  if (!phase) return null;
+  const signed = await findSignedM7ClosureDocument(db, phase.id);
+  const circuit = await activeM7ClosureCircuit(db, phase.id);
+  if (!signed || !circuit?.signedAt) return null;
+  return { label: 'Courrier de clôture de la phase de délivrance', returnedAt: circuit.signedAt, fileUrl: signed.fileUrl };
 }
 
 export interface ApplicantApprovalDocument {

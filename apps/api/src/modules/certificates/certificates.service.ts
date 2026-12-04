@@ -41,6 +41,7 @@ import { rejectPhasePayment, validatePhasePaymentInTx } from '../payments/paymen
 import { assertCertificateDossierOpen, assertDossierOpen } from '../requests/dossier-open.js';
 import { assertLockedDossierOpen, lockCertificateForTransition } from './certificate-lock.js';
 import { initializeM7Deliverables } from './deliverables/m7-deliverables.service.js';
+import { hasTrustedM7Closure } from './closure/m7-closure.trust.js';
 import {
   certificateRenderSnapshot,
   decideCertificateTransition,
@@ -647,6 +648,10 @@ export async function notifyApplicant(
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
     assertLockedDossierOpen(locked);
     if (decideCertificateTransition(locked.certificate.status, 'notified') === 'replay') return locked.certificate;
+    // INSPECTION-V2H-H2B - the invitation requires the trusted M7 closure
+    // courrier (DG-signed return recorded, pinned, intact). Read under the M7
+    // lock that every closure transition also takes.
+    if (!locked.phase || !(await hasTrustedM7Closure(tx, locked.phase.id))) throw new Error('M7_CLOSURE_NOT_TRUSTED');
     const [row] = await tx
       .update(certificates)
       .set({ status: 'notified', notifiedAt: new Date() })

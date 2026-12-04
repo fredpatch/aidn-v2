@@ -19,6 +19,7 @@ const store: FileContextStore = {
   async findInspectionM6ClosureCourrier() { return null; },
   async isFormalGateCircuitSource() { return false; },
   async findSignedPreliminaryClosure() { return null; },
+  async findSignedM7Closure() { return null; },
   async findProposalRequest(id){return id===96?1:null;},
   async findLegalDecisionRequest(id) { return id === 95 ? 1 : null; },
   async findRequestApplicant(requestId) {

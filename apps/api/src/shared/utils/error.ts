@@ -79,6 +79,8 @@ const COMMON_ERRORS: ErrorMap = {
   PHASE_CLOSURE_CANCEL_REASON_REQUIRED: { status: 400, message: 'Le motif d’annulation de la clôture est requis.' },
   PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED: { status: 409, message: 'Cette tentative de clôture ne peut plus être annulée.' },
   PHASE_CLOSURE_CANCELLED: { status: 409, message: 'Cette tentative de clôture a été annulée. Utilisez la tentative courante.' },
+  // INSPECTION-V2H-H2B
+  M7_CLOSURE_FILE_INVALID: { status: 409, message: 'Le courrier de clôture de délivrance doit être un PDF lisible, et le courrier déposé doit être intact.' },
   M5_SUPPORTING_EVIDENCE_REQUIRED: { status: 409, message: 'Un document courant, déposé et accessible est requis pour rendre un avis.' },
   M5_NOT_OPEN: { status: 409, message: 'La phase d’évaluation approfondie doit être ouverte pour cette action.' },
   SUPPORTING_DOCUMENT_ALREADY_SUBMITTED: { status: 409, message: 'Ce document a déjà été déposé. Utilisez la demande de correction si nécessaire.' },
@@ -902,6 +904,7 @@ export const handleCertificatesError = createErrorHandler(
       message: 'Le certificat a été modifié pendant la génération. Relancez la génération.',
     },
     // INSPECTION-V2H-H2A - M7 « Approbation documentaire »
+    M7_CLOSURE_NOT_TRUSTED: { status: 409, message: 'Le courrier de clôture signé par le DG doit être enregistré avant d’inviter le postulant au retrait.' },
     M7_PHASE_NOT_FOUND: { status: 404, message: 'La phase de délivrance n’est pas ouverte pour ce dossier.' },
     M7_PHASE_NOT_OPEN: { status: 409, message: 'La phase de délivrance est close : les courriers ne peuvent plus être modifiés.' },
     M7_DELIVERABLES_NOT_AVAILABLE: { status: 409, message: 'Les courriers d’approbation documentaire ne sont pas disponibles pour ce dossier.' },
