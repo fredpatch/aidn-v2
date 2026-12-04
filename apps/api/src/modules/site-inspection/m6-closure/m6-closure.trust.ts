@@ -18,11 +18,19 @@ export const M6_SIGNED_OWNER = 'inspection_m6_closure_courrier_signed' as const;
 type ClosureRow = typeof inspectionM6Closures.$inferSelect;
 type CircuitRow = typeof phaseClosureCircuits.$inferSelect;
 
-/** Live integrity of a pinned PDF: owner, asset link, address, physical file and content. */
-export async function validPinnedPdf(document: typeof documentVersions.$inferSelect, asset: typeof uploadAssets.$inferSelect, ownerType: string, ownerId: number): Promise<ResultEvidenceFileView | null> {
+/** INSPECTION-V2G - the database half of the pinned-PDF check (owner, asset
+ *  link, address, PDF mime, current, not trashed/orphaned). No disk access:
+ *  list read models use it alone; every protected read adds validPinnedPdf. */
+export function pinnedPdfRecord(document: typeof documentVersions.$inferSelect, asset: typeof uploadAssets.$inferSelect, ownerType: string, ownerId: number): ResultEvidenceFileView | null {
   if (document.ownerType !== ownerType || document.ownerId !== ownerId || asset.linkedOwnerType !== ownerType || asset.linkedOwnerId !== ownerId
     || document.fileUrl !== asset.fileUrl || asset.fileUrl !== fileAddress(asset.id) || document.mimeType !== 'application/pdf' || asset.mimeType !== 'application/pdf'
     || !document.isCurrent || document.trashedAt || asset.orphanedAt) return null;
+  return { documentVersionId: document.id, assetId: asset.id, fileUrl: asset.fileUrl, originalName: asset.originalName, mimeType: 'application/pdf', sizeBytes: asset.sizeBytes };
+}
+
+/** Live integrity of a pinned PDF: owner, asset link, address, physical file and content. */
+export async function validPinnedPdf(document: typeof documentVersions.$inferSelect, asset: typeof uploadAssets.$inferSelect, ownerType: string, ownerId: number): Promise<ResultEvidenceFileView | null> {
+  if (!pinnedPdfRecord(document, asset, ownerType, ownerId)) return null;
   const path = resolveStoragePath(UPLOADS_ROOT, asset.storageKey);
   if (!path) return null;
   try {

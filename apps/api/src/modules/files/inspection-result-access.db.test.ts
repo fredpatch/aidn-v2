@@ -87,7 +87,7 @@ describe('D2 result-evidence file and grant access', { skip: !process.env.DATABA
     return { asset, documentVersion };
   }
 
-  it('allows current evidence to final-team members and DN readers, but not applicants, Finance or CI', async () => {
+  it('allows current evidence to final-team members, DN readers and live Cellule Inspection oversight, but not applicants or Finance', async () => {
     const data = await fixture();
     const supervision = await evidence('inspection_supervision_report', data.resultPackage, data.member);
     const fnc = await evidence('inspection_fnc', data.fnc, data.member);
@@ -96,7 +96,8 @@ describe('D2 result-evidence file and grant access', { skip: !process.env.DATABA
       assert.ok(await files.authorizeFile({ kind: 'staff', userId: data.dn, roles: ['dn_agent'] }, asset));
       assert.ok(await files.authorizeFile({ kind: 'staff', userId: data.supervisor, roles: ['dn_supervisor'] }, asset));
       assert.ok(await files.authorizeFile({ kind: 'staff', userId: data.su, roles: ['SU'] }, asset));
-      assert.equal(await files.authorizeFile({ kind: 'staff', userId: data.ci, roles: ['r3_agent'] }, asset), null);
+      // INSPECTION-V2G (FB-25): read-only oversight, from the live database role.
+      assert.ok(await files.authorizeFile({ kind: 'staff', userId: data.ci, roles: ['r3_agent'] }, asset));
       assert.equal(await files.authorizeFile({ kind: 'staff', userId: data.finance, roles: ['s5_agent'] }, asset), null);
       assert.equal(await files.authorizeFile({ kind: 'applicant', applicantId: data.applicant }, asset), null);
       assert.equal(await files.authorizeFile({ kind: 'applicant', applicantId: data.foreignApplicant }, asset), null);

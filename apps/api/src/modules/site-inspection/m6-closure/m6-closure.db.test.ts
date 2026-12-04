@@ -351,7 +351,9 @@ describe('FB-24 trusted M6 closure foundation', { skip: !process.env.DATABASE_UR
     assert.ok(await files.authorizeFile(await staff('reception', 'reception'), assetId));
     assert.ok(await files.authorizeFile(await staff('assistantDg', 'assistant_dg'), assetId));
     assert.equal(await files.authorizeFile(await staff('finance', 's5_agent'), assetId), null);
-    assert.equal(await files.authorizeFile(await staff('ci', 'r3_agent'), assetId), null);
+    // INSPECTION-V2G (FB-25): the Cellule Inspection reads the official courrier
+    // of an active attempt read-only, from its live database role.
+    assert.ok(await files.authorizeFile(await staff('ci', 'r3_agent'), assetId));
     assert.equal(await files.authorizeFile({ kind: 'applicant', applicantId: data.applicant }, assetId), null);
     assert.equal(await files.authorizeFile({ kind: 'applicant', applicantId: foreign.applicant }, assetId), null);
     const applicantBundle = applicantView.toApplicantSiteInspectionBundle(await inspection.getBundleForRequest(data.request, 'applicant'));

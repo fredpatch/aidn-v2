@@ -32,6 +32,7 @@ import type { InspectionResultEvidenceView } from './result-evidence/result-evid
 import { loadPacViewsByFnc, type PacReviewReadContext } from './pac/pac.facts.js';
 import { pacReadinessOfEvidence } from './pac/pac.readiness.facts.js';
 import { closureContextOf, loadM6ClosureRecordsByPhase, toM6ClosureView } from './m6-closure/m6-closure.facts.js';
+import { canReadManagedInspectionAsOversight, loadInspectionOversightReader, requestHasM6Phase } from './oversight/oversight.access.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
   return {
@@ -214,11 +215,35 @@ export async function assertR3AssignedToRequest(
   if (!siteVisit) throw new Error('SITE_VISIT_NOT_ASSIGNED');
 }
 
-export async function assertInspectionReadAccess(requestId: number, userId: number, roles: readonly string[]): Promise<void> {
-  if (roles.some(role => ['dn_agent','dn_supervisor','s5_agent','SU'].includes(role))) return;
-  if (await isAssignedDossierTeamMember(db, requestId, userId)) return;
-  if (roles.includes('r3_agent')) return assertR3AssignedToRequest(requestId, userId);
+export type InspectionReadAudience = 'dn' | 'finance' | 'other' | 'oversight';
+
+/** Staff read audience of a dossier's M6 bundle, in a fixed order. Existing
+ *  audiences are unchanged (DN/SU, Finance, final team, legacy assigned
+ *  r3_agent). INSPECTION-V2G - anyone else is served only as the read-only
+ *  `oversight` audience, from a database re-read of the Cellule Inspection
+ *  authority and an M6 phase on the request (FB-25). */
+export async function resolveInspectionReadAudience(requestId: number, userId: number, roles: readonly string[]): Promise<InspectionReadAudience> {
+  if (roles.some(role => ['dn_agent','dn_supervisor','SU'].includes(role))) return 'dn';
+  if (roles.includes('s5_agent')) return 'finance';
+  if (await isAssignedDossierTeamMember(db, requestId, userId)) return 'dn';
+  // The legacy assigned agent keeps its own mission view (held / verdict),
+  // only while the database still says it is an active r3_agent.
+  const reader = await loadInspectionOversightReader(db, userId);
+  if (reader.active && reader.hasR3Agent && await isLegacyAssignedMission(requestId, userId)) return 'other';
+  if (canReadManagedInspectionAsOversight(reader, { hasM6Phase: await requestHasM6Phase(db, requestId) })) return 'oversight';
   throw new Error('SITE_VISIT_NOT_ASSIGNED');
+}
+
+/** Current visit assigned to this agent on an M6 that is not managed (no
+ *  audit plan, no result package): the only remaining operational CI scope. */
+async function isLegacyAssignedMission(requestId: number, userId: number): Promise<boolean> {
+  try {
+    await assertR3AssignedToRequest(requestId, userId);
+  } catch {
+    return false;
+  }
+  const [phase] = await db.select({ id: phases.id }).from(phases).where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
+  return !!phase && !(await isManagedInspection(db, phase.id));
 }
 
 // ── Invoice ───────────────────────────────────────────────────────────────

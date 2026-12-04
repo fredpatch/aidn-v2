@@ -33,6 +33,8 @@ const COMMON_ERRORS: ErrorMap = {
   INSPECTION_M6_LEGACY_CIRCUIT_TRUSTED: { status: 409, message: 'Ce circuit appartient à une tentative de clôture M6 ; utilisez son annulation.' },
   INSPECTION_M6_LEGACY_CIRCUIT_NOT_ACTIVE: { status: 409, message: 'Seul un ancien circuit non signé peut être annulé.' },
   INSPECTION_M6_CLOSURE_SIGNATURE_ROLE_REQUIRED: { status: 403, message: 'Seuls la Réception, l’Assistant(e) DG ou un SU conduisent le circuit de signature DG.' },
+  // INSPECTION-V2G - FB-25 Cellule Inspection read-only oversight, re-read from the database.
+  INSPECTION_OVERSIGHT_FORBIDDEN: { status: 403, message: 'Le pilotage des inspections est réservé à la Cellule Inspection.' },
   INSPECTION_M6_CLOSURE_STALE: { status: 409, message: 'Ce courrier de clôture n’est plus la tentative en cours. Actualisez la tâche.' },
   INSPECTION_M6_CLOSURE_ALREADY_COMPLETED: { status: 409, message: 'Le retour signé de ce courrier est déjà enregistré ; la phase M6 est clôturée.' },
   INSPECTION_M6_CLOSURE_ALREADY_IN_SIGNATURE: { status: 409, message: 'Ce courrier est déjà en circuit de signature DG.' },

@@ -107,7 +107,8 @@ describe('canAccessFile', () => {
       M3: ['dn_agent', 'dn_supervisor'],
       M4: ['dn_agent', 'dn_supervisor'],
       M5: ['dn_agent', 'dn_supervisor', 's5_agent'],
-      M6: ['dn_agent', 'dn_supervisor', 's5_agent', 'r3_agent'],
+      // INSPECTION-V2G - r3_agent no longer reads every generic M6 file (Finance documents included).
+      M6: ['dn_agent', 'dn_supervisor', 's5_agent'],
       M7: ['dn_agent', 'dn_supervisor', 's5_agent'],
     };
     const roles = ['reception', 'assistant_dg', 'assistant_dn', 'dn_agent', 'dn_supervisor', 's5_agent', 'r3_agent'];
@@ -257,5 +258,56 @@ describe('INSPECTION-V2F-F2 - FB-24 closure courriers', () => {
     }
     assert.equal(canAccessFile(staff('r3_agent'), courrier(SIGNED, { completed: true, member: true })), true);
     assert.equal(canAccessFile(applicant(7), { ...courrier(SIGNED, { completed: true }), currentM6ClosureCourrier: false } as FileContext), false);
+  });
+});
+
+describe('INSPECTION-V2G-G1 - Cellule Inspection oversight file grants', () => {
+  // `oversightReader` is the database re-read; the token role alone never grants.
+  const ci = staff('r3_agent');
+  const reader = <T extends object>(context: T, oversightReader = true) => ({ ...context, oversightReader }) as unknown as FileContext;
+  const OFFICIAL = 'inspection_m6_closure_courrier';
+  const SIGNED = 'inspection_m6_closure_courrier_signed';
+  const courrier = (ownerType: string, flags: { active?: boolean; completed?: boolean }) => ({
+    ...dossier('M6', ownerType), currentM6ClosureCourrier: true,
+    m6ClosureAttemptActive: flags.active ?? false, m6ClosureCompleted: flags.completed ?? false,
+  });
+
+  it('allows exactly the approved owners, each under its current/authoritative condition', () => {
+    assert.equal(canAccessFile(ci, reader({ ...dossier('M6', 'inspection_audit_plan'), currentAuditPlan: true })), true);
+    assert.equal(canAccessFile(ci, reader({ ...dossier('M6', 'inspection_audit_plan'), currentAuditPlan: false })), false, 'superseded plan');
+    for (const ownerType of ['inspection_supervision_report', 'inspection_fnc']) {
+      assert.equal(canAccessFile(ci, reader({ ...dossier('M6', ownerType), currentResultEvidence: true })), true, ownerType);
+      assert.equal(canAccessFile(ci, reader({ ...dossier('M6', ownerType), currentResultEvidence: false })), false, ownerType);
+    }
+    assert.equal(canAccessFile(ci, reader({ ...dossier('M6', 'inspection_fnc_pac'), currentResultEvidence: true })), true, 'PAC current or history');
+    const signedCr = { ...dossier('M6', 'inspection_closure_meeting_cr_signed'), currentResultEvidence: true, finalClosureCr: true };
+    assert.equal(canAccessFile(ci, reader({ ...signedCr, resultEvidenceCompleted: true })), true);
+    assert.equal(canAccessFile(ci, reader({ ...signedCr, resultEvidenceCompleted: false })), false, 'signed CR before completion');
+    assert.equal(canAccessFile(ci, reader({ ...dossier('M6', 'inspection_closure_meeting_cr'), currentResultEvidence: true, preparedClosureForSignature: true, resultEvidenceCompleted: true })), false, 'prepared CR');
+    assert.equal(canAccessFile(ci, reader(courrier(OFFICIAL, { active: true }))), true);
+    assert.equal(canAccessFile(ci, reader(courrier(OFFICIAL, { completed: true }))), true);
+    assert.equal(canAccessFile(ci, reader(courrier(SIGNED, { completed: true }))), true);
+    assert.equal(canAccessFile(ci, reader(courrier(SIGNED, { active: true }))), false, 'signed before trusted completion');
+    assert.equal(canAccessFile(ci, reader(courrier(OFFICIAL, {}))), false, 'cancelled attempt');
+    assert.equal(canAccessFile(ci, reader({ ...courrier(SIGNED, { completed: true }), currentM6ClosureCourrier: false })), false);
+  });
+
+  it('denies Finance, generic closure, certificate and unrelated files even with live oversight', () => {
+    for (const ownerType of ['payment_invoice', 'payment_proof', 'meeting_report', 'phase_closure_document']) {
+      assert.equal(canAccessFile(ci, reader(dossier('M6', ownerType))), false, ownerType);
+    }
+    assert.equal(canAccessFile(ci, reader({ ...dossier('M6', 'phase_closure_document'), closureCourrier: true })), false);
+    assert.equal(canAccessFile(ci, reader(dossier('M7', 'certificate_document'))), false);
+    assert.equal(canAccessFile(ci, reader(dossier('M5', 'payment_invoice'))), false);
+    assert.equal(canAccessFile(ci, reader(dossier('team_proposal', 'dossier_team_proposal'))), false);
+  });
+
+  it('the token role alone (no live oversight) opens no inspection owner', () => {
+    for (const context of [
+      { ...dossier('M6', 'inspection_audit_plan'), currentAuditPlan: true },
+      { ...dossier('M6', 'inspection_fnc'), currentResultEvidence: true },
+      { ...dossier('M6', 'inspection_fnc_pac'), currentResultEvidence: true },
+      courrier(SIGNED, { completed: true }),
+    ]) assert.equal(canAccessFile(ci, reader(context, false)), false);
   });
 });
