@@ -163,8 +163,11 @@ export async function content(req: Request, res: Response): Promise<void> {
     }
     // INSPECTION-V2G - PAC submissions are revalidated too: their grants can
     // be issued to the Cellule Inspection, whose authority is re-read live.
+    // INSPECTION-V2H-H1 - certificate documents too: a grant issued before
+    // the DN-only rule (or before a role removal) opens nothing.
     if (asset.linkedOwnerType === 'inspection_audit_plan' || isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)
-      || isInspectionM6ClosureOwnerType(asset.linkedOwnerType) || isInspectionPacOwnerType(asset.linkedOwnerType)) {
+      || isInspectionM6ClosureOwnerType(asset.linkedOwnerType) || isInspectionPacOwnerType(asset.linkedOwnerType)
+      || asset.linkedOwnerType === 'certificate_document') {
       const subject = verifyFileGrantSubject(token, id, { secret: fileGrantSecret() });
       if (!subject || !(await authorizeProtectedEvidenceGrant(subject, id))) {
         res.status(403).json(INVALID_GRANT);

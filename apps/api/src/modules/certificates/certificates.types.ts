@@ -102,3 +102,31 @@ export interface CertificateTemplateData {
   qualificationSpecialiseeEn: string;
   limitationsSpecialisee: string;
 }
+
+/** INSPECTION-V2H-H1 - what the applicant receives about the certificate:
+ *  only what the Portal renders (status and the two applicant milestones).
+ *  No document address, reference, staff id, DN-entered field or internal
+ *  date: the certificate is collected in person (Sprint 6), never
+ *  downloaded. */
+export interface ApplicantCertificateView {
+  status: string;
+  notifiedAt: Date | null;
+  collectedAt: Date | null;
+}
+
+export interface ApplicantCertificateBundle {
+  phase: CertificateBundle['phase'];
+  payment: PaymentView | null;
+  certificate: ApplicantCertificateView | null;
+}
+
+export function toApplicantCertificateBundle(bundle: CertificateBundle): ApplicantCertificateBundle {
+  const { certificate } = bundle;
+  return {
+    phase: bundle.phase,
+    payment: bundle.payment,
+    certificate: certificate
+      ? { status: certificate.status, notifiedAt: certificate.notifiedAt, collectedAt: certificate.collectedAt }
+      : null,
+  };
+}

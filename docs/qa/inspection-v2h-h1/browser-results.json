@@ -1,0 +1,97 @@
+{
+  "startedAt": "2026-12-04T09:07:23.163Z",
+  "database": "inspection_h1_browser_1796374974500",
+  "checks": [
+    {
+      "name": "A - normal cycle: trusted M6, M7 open, invoice, proof, validation, certificate, generate, printed, signed, archived, notify, collect",
+      "status": "PASS",
+      "detail": {
+        "m7": 28,
+        "certificate": 3,
+        "reference": "CERT-2026-0003"
+      }
+    },
+    {
+      "name": "B - regeneration freeze: generate after the signed scan is refused; the scan stays current",
+      "status": "PASS",
+      "detail": {
+        "generate": 409,
+        "message": "Le certificat a été imprimé : son document ne peut plus être régénéré.",
+        "fieldsAfterPrint": 409
+      }
+    },
+    {
+      "name": "C - duplicate notify: two simultaneous invitations, one notification row, one audit",
+      "status": "PASS",
+      "detail": {
+        "responses": [
+          200,
+          200
+        ],
+        "notifications": 1
+      }
+    },
+    {
+      "name": "D - duplicate collect: one completion, one M7 close, one dossier completion",
+      "status": "PASS",
+      "detail": {
+        "responses": [
+          200,
+          200
+        ],
+        "counts": {
+          "collected": 1,
+          "phaseClosed": 1,
+          "completed": 1
+        }
+      }
+    },
+    {
+      "name": "E - S5 file boundary: invoice and proof readable, certificate PDF refused (CI refused too)",
+      "status": "PASS",
+      "detail": {
+        "financeInvoice": {
+          "direct": 200,
+          "grant": 200
+        },
+        "financeProof": {
+          "direct": 200,
+          "grant": 200
+        },
+        "financeCertificate": {
+          "direct": 404,
+          "grant": 404
+        },
+        "ciCertificate": {
+          "direct": 404,
+          "grant": 404
+        },
+        "receptionCertificate": {
+          "direct": 404,
+          "grant": 404
+        },
+        "dnCertificate": {
+          "direct": 200,
+          "grant": 200
+        },
+        "ownerCertificate": {
+          "direct": 404,
+          "grant": 404
+        }
+      }
+    },
+    {
+      "name": "F - applicant projection: Portal statuses intact, bundle carries status and milestones only; foreign applicant 404",
+      "status": "PASS",
+      "detail": {
+        "applicantKeys": [
+          "status",
+          "notifiedAt",
+          "collectedAt"
+        ],
+        "foreign": 404
+      }
+    }
+  ],
+  "finishedAt": "2026-12-04T09:08:06.462Z"
+}

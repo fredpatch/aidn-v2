@@ -150,6 +150,11 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
         }
         return true;
       }
+      // INSPECTION-V2H-H1 - the generated certificate and its signed scan are
+      // DN work (SU passed above). Not Finance (its M7 work is the invoice and
+      // the proof, which keep the stage rule), not the CI, not Reception /
+      // Assistant DG, never an applicant (collection in person, Sprint 6).
+      if (context.ownerType === 'certificate_document') return hasRole(actor, DN);
       if (actor.kind === 'applicant') {
         if (context.ownerType === 'phase_closure_document') {
           return context.applicantId === actor.applicantId && context.stage === 'M3' && context.applicantSignedClosure === true;

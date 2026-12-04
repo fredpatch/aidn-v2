@@ -119,6 +119,23 @@ describe('canAccessFile', () => {
     }
   });
 
+  it('INSPECTION-V2H-H1 - certificate documents are DN / SU only; Finance keeps the M7 invoice and proof', () => {
+    const certificate = dossier('M7', 'certificate_document');
+    for (const role of ['dn_agent', 'dn_supervisor', 'SU']) assert.equal(canAccessFile(staff(role), certificate), true, role);
+    for (const role of ['s5_agent', 'r3_agent', 'reception', 'assistant_dg', 'assistant_dn', 'assistant_dj']) {
+      assert.equal(canAccessFile(staff(role), certificate), false, role);
+    }
+    assert.equal(canAccessFile(applicant(7), certificate), false, 'owning applicant');
+    assert.equal(canAccessFile(applicant(8), certificate), false, 'foreign applicant');
+    for (const ownerType of ['payment_invoice', 'payment_proof']) {
+      const finance = dossier('M7', ownerType);
+      assert.equal(canAccessFile(staff('s5_agent'), finance), true, ownerType);
+      assert.equal(canAccessFile(staff('dn_agent'), finance), true, ownerType);
+      assert.equal(canAccessFile(applicant(7), finance), true, ownerType);
+      assert.equal(canAccessFile(applicant(8), finance), false, ownerType);
+    }
+  });
+
   it('keeps the Directeur DN annotation internal: no applicant, no reception, SU yes', () => {
     const annotation = dossier('dn_annotation', 'dg_circuit_document');
     assert.equal(canAccessFile(applicant(7), annotation), false);

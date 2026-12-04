@@ -1,10 +1,10 @@
-import { eq, and } from 'drizzle-orm';
+import { eq, and, notInArray } from 'drizzle-orm';
 import { readFile, mkdir, writeFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { randomUUID } from 'crypto';
 import puppeteer from 'puppeteer';
-import { db } from '../../shared/db/index.js';
+import { db, type DbExecutor } from '../../shared/db/index.js';
 import {
   phases,
   requests,
@@ -39,6 +39,13 @@ import {
 } from './certificates.types.js';
 import { rejectPhasePayment, validatePhasePaymentInTx } from '../payments/payment-decisions.js';
 import { assertCertificateDossierOpen, assertDossierOpen } from '../requests/dossier-open.js';
+import { assertLockedDossierOpen, lockCertificateForTransition } from './certificate-lock.js';
+import {
+  certificateRenderSnapshot,
+  decideCertificateTransition,
+  isCertificateContentEditable,
+  isCoherentCollection,
+} from './certificate-transitions.js';
 import { decideDeliveryOpening, lockManagedM6Phase } from '../site-inspection/pac/m6-closure.guard.js';
 import { hasTrustedManagedM6Closure } from '../site-inspection/m6-closure/m6-closure.trust.js';
 
@@ -288,12 +295,6 @@ export async function updateCertificateFields(
     scopeDetails?: ScopeDetails;
   }
 ): Promise<CertificateView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertCertificateDossierOpen(db, certificateId);
-  const [existing] = await db.select().from(certificates).where(eq(certificates.id, certificateId));
-  if (!existing) throw new Error('CERTIFICATE_NOT_FOUND');
-  if (existing.status !== 'in_preparation') throw new Error('CERTIFICATE_NOT_EDITABLE');
-
   const updates: Partial<typeof certificates.$inferInsert> = {};
   if (fields.approvalReferenceNumber !== undefined)
     updates.approvalReferenceNumber = fields.approvalReferenceNumber;
@@ -306,17 +307,18 @@ export async function updateCertificateFields(
     updates.dgFullNameOverride = fields.dgFullNameOverride;
   if (fields.scopeDetails !== undefined) updates.scopeDetails = fields.scopeDetails;
 
-  const [updated] = await db
-    .update(certificates)
-    .set(updates)
-    .where(eq(certificates.id, certificateId))
-    .returning();
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'CERTIFICATE_FIELDS_UPDATED',
-    module: 'M7',
-    entityId: certificateId,
+  // H1 - checked and written under the certificate lock: a concurrent
+  // markPrinted either committed first (refused here) or sees these values.
+  const updated = await db.transaction(async (tx) => {
+    const locked = await lockCertificateForTransition(tx, certificateId);
+    assertLockedDossierOpen(locked);
+    if (!isCertificateContentEditable(locked.certificate.status)) throw new Error('CERTIFICATE_NOT_EDITABLE');
+    const [row] = await tx.update(certificates).set(updates).where(eq(certificates.id, certificateId)).returning();
+    await logAudit(
+      { userId: actorUserId, action: 'CERTIFICATE_FIELDS_UPDATED', module: 'M7', entityId: certificateId, requestId: locked.request.id },
+      tx
+    );
+    return row;
   });
 
   return toCertificateView(updated);
@@ -327,24 +329,28 @@ export async function overrideCertificateType(
   actorUserId: number,
   certificateType: 'agreement' | 'recognition'
 ): Promise<CertificateView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertCertificateDossierOpen(db, certificateId);
-  const [existing] = await db.select().from(certificates).where(eq(certificates.id, certificateId));
-  if (!existing) throw new Error('CERTIFICATE_NOT_FOUND');
-  if (existing.status !== 'in_preparation') throw new Error('CERTIFICATE_NOT_EDITABLE');
-
-  const [updated] = await db
-    .update(certificates)
-    .set({ certificateType, typeOverriddenBy: actorUserId })
-    .where(eq(certificates.id, certificateId))
-    .returning();
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'CERTIFICATE_TYPE_OVERRIDDEN',
-    module: 'M7',
-    entityId: certificateId,
-    details: { certificateType },
+  // H1 - same lock and freeze as updateCertificateFields.
+  const updated = await db.transaction(async (tx) => {
+    const locked = await lockCertificateForTransition(tx, certificateId);
+    assertLockedDossierOpen(locked);
+    if (!isCertificateContentEditable(locked.certificate.status)) throw new Error('CERTIFICATE_NOT_EDITABLE');
+    const [row] = await tx
+      .update(certificates)
+      .set({ certificateType, typeOverriddenBy: actorUserId })
+      .where(eq(certificates.id, certificateId))
+      .returning();
+    await logAudit(
+      {
+        userId: actorUserId,
+        action: 'CERTIFICATE_TYPE_OVERRIDDEN',
+        module: 'M7',
+        entityId: certificateId,
+        requestId: locked.request.id,
+        details: { certificateType },
+      },
+      tx
+    );
+    return row;
   });
 
   return toCertificateView(updated);
@@ -355,6 +361,20 @@ function formatDateFr(d: Date | null): string {
   const day = String(d.getDate()).padStart(2, '0');
   const month = String(d.getMonth() + 1).padStart(2, '0');
   return `${day}/${month}/${d.getFullYear()}`;
+}
+
+/** H1 - everything the PDF renders from: the certificate fields, the
+ *  organisation identity and the DG name (override or system parameter).
+ *  Taken before rendering and again under the lock; a difference means the
+ *  PDF is stale and is not committed. */
+async function renderInputsSnapshot(executor: DbExecutor, row: typeof certificates.$inferSelect): Promise<string> {
+  const [organisation] = await executor
+    .select({ name: organisations.name, legalAddress: organisations.legalAddress, phone: organisations.phone, email: organisations.email })
+    .from(requests)
+    .innerJoin(organisations, eq(organisations.id, requests.organisationId))
+    .where(eq(requests.id, row.requestId));
+  const dgFullName = row.dgFullNameOverride ?? (await getTextValue('certificate_dg_full_name', 'Directeur Général'));
+  return JSON.stringify([certificateRenderSnapshot(row), organisation ?? null, dgFullName]);
 }
 
 // ── Generate the filled certificate (Puppeteer: load template, call
@@ -370,6 +390,9 @@ export async function generateCertificateDocument(
     .from(certificates)
     .where(eq(certificates.id, certificateId));
   if (!certificate) throw new Error('CERTIFICATE_NOT_FOUND');
+  // H1 - early refusal before rendering; decided again under the lock below.
+  if (!isCertificateContentEditable(certificate.status)) throw new Error('CERTIFICATE_GENERATION_FROZEN');
+  const renderedFrom = await renderInputsSnapshot(db, certificate);
 
   const [request] = await db.select().from(requests).where(eq(requests.id, certificate.requestId));
   if (!request) throw new Error('REQUEST_NOT_FOUND');
@@ -465,7 +488,13 @@ export async function generateCertificateDocument(
     // prior generated version first means a regenerate-before-signing
     // replaces it instead of accumulating a second current row.
     fileUrl = await db.transaction(async (tx) => {
-      await tx.select({ id: certificates.id }).from(certificates).where(eq(certificates.id, certificateId)).for('update');
+      // H1 - generation is frozen once printed: the printed paper and then
+      // its signed scan are the certificate; an unsigned PDF never replaces
+      // them. A PDF rendered from values changed meanwhile is not committed.
+      const locked = await lockCertificateForTransition(tx, certificateId);
+      assertLockedDossierOpen(locked);
+      if (!isCertificateContentEditable(locked.certificate.status)) throw new Error('CERTIFICATE_GENERATION_FROZEN');
+      if ((await renderInputsSnapshot(tx, locked.certificate)) !== renderedFrom) throw new Error('CERTIFICATE_CHANGED_DURING_GENERATION');
       await trashCurrentVersions(tx, 'certificate_document', certificateId);
 
       const { address } = await insertAssetWithAddress(tx, {
@@ -513,41 +542,45 @@ export async function generateCertificateDocument(
 }
 
 // ── Status lifecycle: printed -> signed -> archived -> notified -> collected
-async function setStatus(
+// INSPECTION-V2H-H1 - every step runs in one transaction under
+// lockCertificateForTransition (request -> M7 -> certificate) and decides
+// from the locked rows. Exact replay (already at the target) writes nothing
+// and returns the current state; any other move is INVALID_STATUS_TRANSITION.
+async function advanceSimpleStatus(
   certificateId: number,
   actorUserId: number,
-  status: 'printed' | 'signed' | 'archived',
-  timestampField: 'printedAt' | 'signedAt' | 'archivedAt'
+  status: 'printed' | 'archived',
+  timestampField: 'printedAt' | 'archivedAt'
 ): Promise<CertificateView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts). Covers markPrinted / markArchived.
-  await assertCertificateDossierOpen(db, certificateId);
-  const [existing] = await db.select().from(certificates).where(eq(certificates.id, certificateId));
-  if (!existing) throw new Error('CERTIFICATE_NOT_FOUND');
-
-  const order = ['in_preparation', 'printed', 'signed', 'archived', 'notified', 'collected'];
-  const currentIdx = order.indexOf(existing.status);
-  const targetIdx = order.indexOf(status);
-  if (targetIdx !== currentIdx + 1) throw new Error('INVALID_STATUS_TRANSITION');
-
-  const [updated] = await db
-    .update(certificates)
-    .set({ status, [timestampField]: new Date() })
-    .where(eq(certificates.id, certificateId))
-    .returning();
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'CERTIFICATE_STATUS_CHANGED',
-    module: 'M7',
-    entityId: certificateId,
-    details: { status },
+  const updated = await db.transaction(async (tx) => {
+    const locked = await lockCertificateForTransition(tx, certificateId);
+    // K7 - closed dossier: read-only (requests/dossier-open.ts).
+    assertLockedDossierOpen(locked);
+    if (decideCertificateTransition(locked.certificate.status, status) === 'replay') return locked.certificate;
+    const [row] = await tx
+      .update(certificates)
+      .set({ status, [timestampField]: new Date() })
+      .where(and(eq(certificates.id, certificateId), eq(certificates.status, locked.certificate.status)))
+      .returning();
+    if (!row) throw new Error('INVALID_STATUS_TRANSITION');
+    await logAudit(
+      {
+        userId: actorUserId,
+        action: 'CERTIFICATE_STATUS_CHANGED',
+        module: 'M7',
+        entityId: certificateId,
+        requestId: locked.request.id,
+        details: { status },
+      },
+      tx
+    );
+    return row;
   });
-
   return toCertificateView(updated);
 }
 
 export const markPrinted = (id: number, userId: number) =>
-  setStatus(id, userId, 'printed', 'printedAt');
+  advanceSimpleStatus(id, userId, 'printed', 'printedAt');
 
 export async function markSigned(
   certificateId: number,
@@ -556,15 +589,12 @@ export async function markSigned(
 ): Promise<CertificateView> {
   const target: RelocationTarget = { ownerType: 'certificate_document', ownerId: certificateId };
   const updated = await db.transaction(async (tx) => {
+    // H1 - same lock path as every other step; asset claimed after the target.
+    const locked = await lockCertificateForTransition(tx, certificateId);
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
-    await assertCertificateDossierOpen(tx, certificateId);
-    // Target first: the certificate row, then the upload asset.
-    const [existing] = await tx
-      .select()
-      .from(certificates)
-      .where(eq(certificates.id, certificateId))
-      .for('update');
-    if (!existing) throw new Error('CERTIFICATE_NOT_FOUND');
+    assertLockedDossierOpen(locked);
+    const existing = locked.certificate;
+    // Exact replay: this very scan is already the signed return.
     if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') return existing;
     if (existing.status !== 'printed') throw new Error('INVALID_STATUS_TRANSITION');
 
@@ -578,8 +608,9 @@ export async function markSigned(
     const [signed] = await tx
       .update(certificates)
       .set({ status: 'signed', signedAt: new Date(), signedFileUrl: attachment.fileUrl })
-      .where(eq(certificates.id, certificateId))
+      .where(and(eq(certificates.id, certificateId), eq(certificates.status, 'printed')))
       .returning();
+    if (!signed) throw new Error('INVALID_STATUS_TRANSITION');
 
     await logAudit(
       {
@@ -587,57 +618,60 @@ export async function markSigned(
         action: 'CERTIFICATE_SIGNED_RETURN_REGISTERED',
         module: 'M7',
         entityId: certificateId,
+        requestId: locked.request.id,
         details: { fileUrl: attachment.fileUrl },
       },
       tx
     );
     return signed;
   });
-
   await relocateDossierAssetAfterCommit(attachment.assetId, target);
   return toCertificateView(updated);
 }
 
 export const markArchived = (id: number, userId: number) =>
-  setStatus(id, userId, 'archived', 'archivedAt');
+  advanceSimpleStatus(id, userId, 'archived', 'archivedAt');
 
+/** archived -> notified, with exactly one CERTIFICATE_READY row: the row is
+ *  written in the transition's transaction, never on a replay. No mail is
+ *  sent (M11). */
 export async function notifyApplicant(
   certificateId: number,
   actorUserId: number
 ): Promise<CertificateView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertCertificateDossierOpen(db, certificateId);
-  const [existing] = await db.select().from(certificates).where(eq(certificates.id, certificateId));
-  if (!existing) throw new Error('CERTIFICATE_NOT_FOUND');
-  if (existing.status !== 'archived') throw new Error('INVALID_STATUS_TRANSITION');
-
-  const [request] = await db.select().from(requests).where(eq(requests.id, existing.requestId));
-  if (!request) throw new Error('REQUEST_NOT_FOUND');
-
-  const [updated] = await db
-    .update(certificates)
-    .set({ status: 'notified', notifiedAt: new Date() })
-    .where(eq(certificates.id, certificateId))
-    .returning();
-
-  await db.insert(notifications).values({
-    recipientType: 'applicant',
-    applicantId: request.applicantId,
-    channel: 'email',
-    eventType: 'CERTIFICATE_READY',
-    message:
-      'Votre certificat est prêt. Merci de vous présenter à nos bureaux pour le retirer en personne.',
-    requestId: request.id,
+  const updated = await db.transaction(async (tx) => {
+    const locked = await lockCertificateForTransition(tx, certificateId);
+    // K7 - closed dossier: read-only (requests/dossier-open.ts).
+    assertLockedDossierOpen(locked);
+    if (decideCertificateTransition(locked.certificate.status, 'notified') === 'replay') return locked.certificate;
+    const [row] = await tx
+      .update(certificates)
+      .set({ status: 'notified', notifiedAt: new Date() })
+      .where(and(eq(certificates.id, certificateId), eq(certificates.status, 'archived')))
+      .returning();
+    if (!row) throw new Error('INVALID_STATUS_TRANSITION');
+    await tx.insert(notifications).values({
+      recipientType: 'applicant',
+      applicantId: locked.request.applicantId,
+      channel: 'email',
+      eventType: 'CERTIFICATE_READY',
+      message:
+        'Votre certificat est prêt. Merci de vous présenter à nos bureaux pour le retirer en personne.',
+      requestId: locked.request.id,
+    });
+    await logAudit(
+      {
+        userId: actorUserId,
+        action: 'CERTIFICATE_STATUS_CHANGED',
+        module: 'M7',
+        entityId: certificateId,
+        requestId: locked.request.id,
+        details: { status: 'notified' },
+      },
+      tx
+    );
+    return row;
   });
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'CERTIFICATE_STATUS_CHANGED',
-    module: 'M7',
-    entityId: certificateId,
-    details: { status: 'notified' },
-  });
-
   return toCertificateView(updated);
 }
 
@@ -648,61 +682,89 @@ export async function notifyApplicant(
 // courrier rule (modules/phase-closure): the Delivery integration moves M7 to
 // collected -> closure courrier -> M7 closed -> dossier completed, and drops
 // this auto-close; until then the courrier is refused on M7 (deferred policy).
+//
+// INSPECTION-V2H-H1 - one transaction: request locked FOR UPDATE (it is
+// completed here), then M7, then the certificate. Certificate collected, M7
+// closed and request completed share one timestamp with their three audit
+// rows; any failure rolls all of it back. A replay on a coherent completed
+// dossier returns it unchanged; an incoherent one is reported, not repaired.
 export async function markCollected(
   certificateId: number,
   actorUserId: number
 ): Promise<CertificateView> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertCertificateDossierOpen(db, certificateId);
-  const [existing] = await db.select().from(certificates).where(eq(certificates.id, certificateId));
-  if (!existing) throw new Error('CERTIFICATE_NOT_FOUND');
-  if (existing.status !== 'notified') throw new Error('INVALID_STATUS_TRANSITION');
+  const updated = await db.transaction(async (tx) => {
+    const locked = await lockCertificateForTransition(tx, certificateId, 'update');
+    const { request, phase, certificate } = locked;
+    if (certificate.status === 'collected') {
+      const coherent = isCoherentCollection({
+        certificateStatus: certificate.status,
+        collectedAt: certificate.collectedAt,
+        phaseStatus: phase?.status ?? null,
+        phaseClosedAt: phase?.closedAt ?? null,
+        requestStatus: request.status,
+      });
+      if (!coherent) throw new Error('CERTIFICATE_COLLECTION_INCONSISTENT');
+      return certificate;
+    }
+    // K7 - closed dossier: read-only (requests/dossier-open.ts).
+    assertLockedDossierOpen(locked);
+    decideCertificateTransition(certificate.status, 'collected');
+    if (!phase || phase.status !== 'open') throw new Error('CERTIFICATE_COLLECTION_INCONSISTENT');
 
-  const [updated] = await db
-    .update(certificates)
-    .set({ status: 'collected', collectedAt: new Date() })
-    .where(eq(certificates.id, certificateId))
-    .returning();
-
-  const [phase] = await db
-    .select()
-    .from(phases)
-    .where(and(eq(phases.requestId, existing.requestId), eq(phases.phaseCode, 'M7')));
-  if (phase) {
-    await db
+    const now = new Date();
+    const [collected] = await tx
+      .update(certificates)
+      .set({ status: 'collected', collectedAt: now })
+      .where(and(eq(certificates.id, certificateId), eq(certificates.status, 'notified')))
+      .returning();
+    if (!collected) throw new Error('INVALID_STATUS_TRANSITION');
+    const [closed] = await tx
       .update(phases)
-      .set({ status: 'closed', closedAt: new Date() })
-      .where(eq(phases.id, phase.id));
-  }
+      .set({ status: 'closed', closedAt: now })
+      .where(and(eq(phases.id, phase.id), eq(phases.status, 'open')))
+      .returning({ id: phases.id });
+    if (!closed) throw new Error('CERTIFICATE_COLLECTION_INCONSISTENT');
+    const [completed] = await tx
+      .update(requests)
+      .set({ status: 'completed', updatedAt: now })
+      .where(and(eq(requests.id, request.id), notInArray(requests.status, ['completed', 'cancelled', 'rejected'])))
+      .returning({ id: requests.id });
+    if (!completed) throw new Error('DOSSIER_CLOSED');
 
-  await db
-    .update(requests)
-    .set({ status: 'completed', updatedAt: new Date() })
-    .where(eq(requests.id, existing.requestId));
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'CERTIFICATE_STATUS_CHANGED',
-    module: 'M7',
-    entityId: certificateId,
-    details: { status: 'collected' },
+    await logAudit(
+      {
+        userId: actorUserId,
+        action: 'CERTIFICATE_STATUS_CHANGED',
+        module: 'M7',
+        entityId: certificateId,
+        requestId: request.id,
+        details: { status: 'collected' },
+      },
+      tx
+    );
+    await logAudit(
+      {
+        userId: actorUserId,
+        action: 'PHASE_CLOSED',
+        module: 'M7',
+        entityId: phase.id,
+        requestId: request.id,
+        details: { trigger: 'auto_on_collection' },
+      },
+      tx
+    );
+    await logAudit(
+      {
+        userId: actorUserId,
+        action: 'REQUEST_COMPLETED',
+        module: 'M7',
+        entityId: request.id,
+        requestId: request.id,
+        details: { trigger: 'certificate_collected' },
+      },
+      tx
+    );
+    return collected;
   });
-  if (phase) {
-    await logAudit({
-      userId: actorUserId,
-      action: 'PHASE_CLOSED',
-      module: 'M7',
-      entityId: phase.id,
-      details: { trigger: 'auto_on_collection' },
-    });
-  }
-  await logAudit({
-    userId: actorUserId,
-    action: 'REQUEST_COMPLETED',
-    module: 'M7',
-    entityId: existing.requestId,
-    details: { trigger: 'certificate_collected' },
-  });
-
   return toCertificateView(updated);
 }

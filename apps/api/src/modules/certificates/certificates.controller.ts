@@ -10,6 +10,7 @@ import {
   prepareUploadAttachment,
 } from '../uploads/upload-attachment.js';
 import { parsePaymentRejection } from '../payments/payment-rejection-input.js';
+import { toApplicantCertificateBundle } from './certificates.types.js';
 
 async function checkApplicantOwnership(req: Request, requestId: number): Promise<boolean> {
   if (!req.applicant) return true;
@@ -37,11 +38,9 @@ export async function getBundle(req: Request, res: Response): Promise<void> {
       return;
     }
     const bundle = await certificatesService.getBundleForRequest(requestId);
-    // "Avis R3" precedent: apply the same principle here - certificate prep
-    // fields (dgFullNameOverride etc.) are DN-internal until notified/
-    // collected. For now the certificate view itself is fine to share since
-    // it's the postulant's own certificate, not another party's judgement.
-    res.json(bundle);
+    // INSPECTION-V2H-H1 - the applicant gets the Portal projection only
+    // (status and its own milestones); staff keep the full CertificateView.
+    res.json(req.applicant ? toApplicantCertificateBundle(bundle) : bundle);
   } catch (error) {
     handleCertificatesError(res, error);
   }

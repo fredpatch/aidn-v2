@@ -892,6 +892,19 @@ export const handleCertificatesError = createErrorHandler(
       status: 409,
       message: 'Transition de statut invalide pour ce certificat.',
     },
+    // INSPECTION-V2H-H1
+    CERTIFICATE_GENERATION_FROZEN: {
+      status: 409,
+      message: 'Le certificat a été imprimé : son document ne peut plus être régénéré.',
+    },
+    CERTIFICATE_CHANGED_DURING_GENERATION: {
+      status: 409,
+      message: 'Le certificat a été modifié pendant la génération. Relancez la génération.',
+    },
+    CERTIFICATE_COLLECTION_INCONSISTENT: {
+      status: 409,
+      message: 'L’état de remise de ce certificat est incohérent avec la phase ou le dossier. Contactez un administrateur.',
+    },
   },
   '[certificates]'
 );
