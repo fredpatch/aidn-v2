@@ -27,6 +27,7 @@ concurrency:
 permissions:
   contents: read
   pull-requests: write
+  statuses: write
 
 jobs:
   frontend-review:
@@ -173,7 +174,7 @@ jobs:
               description = 'Frontend review: Approved with follow-up items';
             }
             
-            github.rest.repos.createCommitStatus({
+            await github.rest.repos.createCommitStatus({
               owner: context.repo.owner,
               repo: context.repo.repo,
               sha: context.payload.pull_request.head.sha,
