@@ -33,9 +33,16 @@ export const CLOSURE_SOURCE_LABELS: Record<string, string> = {
   M3: 'Clôture - Phase préliminaire',
   M4: 'Clôture - Demande formelle',
   M5: 'Clôture - Évaluation approfondie',
+  M7: 'Courrier de clôture - Phase de délivrance',
 };
 
 const isClosure = (item: Pick<CourrierTask, 'source'>) => item.source === 'phase_closure';
+/** INSPECTION-V2H-H2C - the M7 closure courrier: its signed return unlocks
+ *  the invitation, it does not close the phase (the handover does). */
+export const isM7Closure = (item: Pick<CourrierTask, 'source' | 'phaseCode'>) =>
+  isClosure(item) && item.phaseCode === 'M7';
+export const M7_PHASE_STAYS_OPEN =
+  'La phase de délivrance reste ouverte jusqu’à la remise physique du certificat.';
 
 /** The courrier's name on the row, the reading pane, the viewer and the dialogs. */
 export function courrierSourceLabel(item: Pick<CourrierTask, 'source' | 'phaseCode'>): string {
@@ -90,6 +97,14 @@ export function courrierCallout(
   }
   switch (item.actionKey) {
     case 'print_for_dg':
+      if (isM7Closure(item)) {
+        return {
+          title: 'Envoyer au circuit DG',
+          description:
+            'Imprimez le courrier de clôture de la phase de délivrance, signé par la DN, puis confirmez son envoi au circuit DG.',
+          blockReason: null,
+        };
+      }
       if (isClosure(item)) {
         return {
           title: 'Impression et mise en circuit DG',
@@ -107,6 +122,13 @@ export function courrierCallout(
         item.signatureWorkingDays === null
           ? ''
           : `En circuit DG depuis ${item.signatureWorkingDays} j ouvrés (alerte au-delà de ${t.dgAlertWorkingDays}). `;
+      if (isM7Closure(item)) {
+        return {
+          title: 'Retour signé du DG attendu',
+          description: `${since}Enregistrez le courrier de clôture signé dès réception. ${M7_PHASE_STAYS_OPEN}`,
+          blockReason: null,
+        };
+      }
       if (isClosure(item)) {
         return {
           title: 'Retour signé du DG attendu',
@@ -127,6 +149,13 @@ export function courrierCallout(
         blockReason: null,
       };
     case 'handed_to_dn':
+      if (isM7Closure(item)) {
+        return {
+          title: 'Courrier de clôture signé enregistré',
+          description: `Le retour signé est enregistré : la DN peut inviter le postulant au retrait. ${M7_PHASE_STAYS_OPEN}`,
+          blockReason: null,
+        };
+      }
       if (isClosure(item)) {
         return {
           title: 'Courrier de clôture signé enregistré',
@@ -157,7 +186,7 @@ export function courrierRowLabel(item: CourrierTask): string {
     return isClosure(item) ? 'Retour signé attendu' : 'Annotation du DG attendue';
   if (item.actionKey === 'handed_to_assistant_dn') return "Transmis à l'Assistante DN";
   if (item.actionKey === 'handed_to_dn')
-    return isClosure(item) ? 'Phase clôturée' : 'Transmis à la DN';
+    return isM7Closure(item) ? 'Courrier signé reçu' : isClosure(item) ? 'Phase clôturée' : 'Transmis à la DN';
   return 'Ancien circuit';
 }
 

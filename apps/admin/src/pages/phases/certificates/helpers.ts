@@ -1,9 +1,22 @@
+import { OPERATIONAL_OWNERS } from '@aidn/shared';
 import type { ChecklistItem, CertificateBundle } from './types';
+import type { M7DeliverablesView } from '../../../lib/api/certificates.types';
 import type { PhaseWorkflowSummaryState } from '../components/workflow-state';
-import { DN_OWNER, FINANCE_OWNER, paymentPendingState } from '../owners';
+import { ASSISTANT_DG_OWNER, DN_OWNER, FINANCE_OWNER, RECEPTION_OWNER, paymentPendingState } from '../owners';
+import { m7BlockerLabel } from './constants';
 
-export function buildChecklist(bundle: CertificateBundle): ChecklistItem[] {
+const INVITATION_GATE = 'L’invitation au retrait sera disponible après réception du courrier de clôture signé.';
+
+/** INSPECTION-V2H-H2C - `m7` is the server's delivery view (DN / SU): the
+ *  documentary approval and the closure courrier are read from it, never
+ *  re-derived. A grandfathered (pre-H2) invitation has neither. */
+export function buildChecklist(bundle: CertificateBundle, m7?: M7DeliverablesView | null): ChecklistItem[] {
   const { payment, certificate } = bundle;
+  const preH2 = m7?.closure.invitationBasis === 'pre_h2';
+  const lettersDone =
+    !!m7?.available && !m7.readiness.blockers.some((blocker) => blocker.code.startsWith('M7_DELIVERABLE_'));
+  const closureSigned =
+    m7?.closure.state === 'signed_returned' || m7?.closure.invitationBasis === 'trusted_closure';
   return [
     { label: 'Facture envoyée au postulant', done: !!payment?.invoiceFileUrl },
     { label: 'Preuve de paiement soumise', done: !!payment?.proofFileUrl },
@@ -13,12 +26,17 @@ export function buildChecklist(bundle: CertificateBundle): ChecklistItem[] {
     { label: 'Imprimé', done: !!certificate?.printedAt },
     { label: 'Retour signé enregistré', done: !!certificate?.signedAt && !!certificate?.signedFileUrl },
     { label: 'Archivé', done: !!certificate?.archivedAt },
-    { label: 'Postulant notifié', done: !!certificate?.notifiedAt },
-    { label: 'Retiré par le postulant (phase clôturée)', done: !!certificate?.collectedAt },
+    { label: 'Approbation documentaire finalisée', done: lettersDone, optional: preH2 },
+    { label: 'Courrier de clôture signé reçu', done: closureSigned, optional: preH2 },
+    { label: 'Postulant invité au retrait', done: !!certificate?.notifiedAt },
+    { label: 'Certificat remis (phase clôturée, dossier terminé)', done: !!certificate?.collectedAt },
   ];
 }
 
-export function certificateWorkflowSummary(bundle: CertificateBundle): PhaseWorkflowSummaryState {
+export function certificateWorkflowSummary(
+  bundle: CertificateBundle,
+  m7?: M7DeliverablesView | null
+): PhaseWorkflowSummaryState {
   const phaseStatus = bundle.phase?.status ?? 'open';
   const certificate = bundle.certificate;
   const paymentLabel =
@@ -35,7 +53,7 @@ export function certificateWorkflowSummary(bundle: CertificateBundle): PhaseWork
     : certificate.collectedAt
       ? 'Retiré'
       : certificate.notifiedAt
-        ? 'Postulant notifié'
+        ? 'Postulant invité'
         : certificate.archivedAt
           ? 'Archivé'
           : certificate.signedAt
@@ -151,12 +169,93 @@ export function certificateWorkflowSummary(bundle: CertificateBundle): PhaseWork
   }
 
   if (!certificate.notifiedAt) {
+    // Server projection only: the closure courrier state and canInvite.
+    if (!m7) {
+      return {
+        title: 'Suivi de la délivrance indisponible',
+        description: 'L’état de l’approbation documentaire et du courrier de clôture n’est pas disponible.',
+        state: 'information',
+        owner: DN_OWNER,
+        phaseStatus,
+        blockReason: INVITATION_GATE,
+        metrics,
+      };
+    }
+    const closure = m7.closure;
+    if (closure.canInvite) {
+      return {
+        title: 'Postulant à inviter au retrait',
+        description: 'Le courrier de clôture signé est reçu : inviter le postulant à retirer le certificat.',
+        state: 'action_required',
+        owner: DN_OWNER,
+        phaseStatus,
+        metrics,
+      };
+    }
+    if (closure.state === 'anomaly') {
+      return {
+        title: 'Anomalie du courrier de clôture',
+        description: 'Le courrier de clôture signé enregistré est indisponible ou n’est plus intègre.',
+        state: 'blocked',
+        owner: DN_OWNER,
+        phaseStatus,
+        blockReason: INVITATION_GATE,
+        metrics,
+      };
+    }
+    if (closure.state === 'in_signature') {
+      return {
+        title: 'Retour DG du courrier de clôture attendu',
+        description: 'Le courrier de clôture est en signature DG. La phase reste ouverte jusqu’à la remise du certificat.',
+        state: 'waiting',
+        owner: ASSISTANT_DG_OWNER,
+        phaseStatus,
+        blockReason: INVITATION_GATE,
+        metrics,
+      };
+    }
+    if (closure.state === 'signed_returned') {
+      return {
+        title: 'Courrier de clôture signé reçu',
+        description: 'La phase reste ouverte jusqu’à la remise physique du certificat.',
+        state: 'information',
+        owner: DN_OWNER,
+        phaseStatus,
+        metrics,
+      };
+    }
+    if (closure.state === 'submitted') {
+      return {
+        title: 'Courrier de clôture à mettre en circuit',
+        description: 'Le courrier de clôture est déposé : la Réception l’envoie au circuit DG.',
+        state: 'action_required',
+        owner: RECEPTION_OWNER,
+        phaseStatus,
+        blockReason: INVITATION_GATE,
+        metrics,
+      };
+    }
+    if (closure.state === 'ready') {
+      return {
+        title: 'Courrier de clôture à déposer',
+        description: 'L’approbation documentaire est complète. Le Chef de service DN dépose le courrier de clôture signé.',
+        state: 'action_required',
+        owner: OPERATIONAL_OWNERS.dnSupervisor,
+        phaseStatus,
+        blockReason: INVITATION_GATE,
+        metrics,
+      };
+    }
+    const first = m7.readiness.blockers[0];
     return {
-      title: 'Postulant à notifier',
-      description: 'Notifier le postulant que le certificat est disponible.',
+      title: 'Approbation documentaire à finaliser',
+      description: first
+        ? `${m7BlockerLabel(first.code)}.`
+        : 'Déposer, valider et retourner les courriers d’acceptation et d’approbation, puis déposer le courrier de clôture.',
       state: 'action_required',
       owner: DN_OWNER,
       phaseStatus,
+      blockReason: INVITATION_GATE,
       metrics,
     };
   }
@@ -166,8 +265,8 @@ export function certificateWorkflowSummary(bundle: CertificateBundle): PhaseWork
   // cockpit says « En attente du postulant » (retrait en personne).
   if (!certificate.collectedAt) {
     return {
-      title: 'Retrait à enregistrer',
-      description: 'Enregistrer le retrait du certificat par le postulant pour terminer la phase.',
+      title: 'Remise du certificat à enregistrer',
+      description: 'Enregistrer la remise du certificat au postulant : la phase de délivrance sera clôturée et le dossier terminé.',
       state: 'action_required',
       owner: DN_OWNER,
       phaseStatus,
@@ -177,7 +276,7 @@ export function certificateWorkflowSummary(bundle: CertificateBundle): PhaseWork
 
   return {
     title: 'Délivrance terminée',
-    description: 'Le certificat a été retiré par le postulant.',
+    description: 'Certificat remis au postulant : phase de délivrance clôturée, dossier terminé.',
     state: 'done',
     owner: DN_OWNER,
     phaseStatus,

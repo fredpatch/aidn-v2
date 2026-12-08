@@ -172,6 +172,24 @@ export interface CertificatesBundle {
     notifiedAt: string | null;
     collectedAt: string | null;
   } | null;
+  /** INSPECTION-V2H-H2C - the acceptance / approval letters returned to the
+   *  applicant (finalized only: no applicability, reason, draft or staff). */
+  approvalDocuments?: ApplicantApprovalDocument[];
+  /** The DG-signed M7 closure courrier, once recorded (never the draft). */
+  closureDocument?: ApplicantClosureDocument | null;
+}
+
+export interface ApplicantApprovalDocument {
+  type: string;
+  label: string;
+  finalizedAt: string;
+  fileUrl: string;
+}
+
+export interface ApplicantClosureDocument {
+  label: string;
+  returnedAt: string;
+  fileUrl: string;
 }
 
 export interface SubmitMyRequestInput {

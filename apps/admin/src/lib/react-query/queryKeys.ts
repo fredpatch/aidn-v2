@@ -54,6 +54,8 @@ export const queryKeys = {
   certificates: {
     all: ['certificates'] as const,
     bundle: (requestId: string) => ['certificates', 'bundle', requestId] as const,
+    /** Under the bundle key: refreshing the bundle refreshes it too. */
+    deliverables: (requestId: string) => ['certificates', 'bundle', requestId, 'deliverables'] as const,
   },
   phaseClosure: {
     all: ['phaseClosure'] as const,

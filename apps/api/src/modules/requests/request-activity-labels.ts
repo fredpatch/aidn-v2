@@ -119,6 +119,20 @@ const M7_CLOSURE_LABELS: Record<string, RequestActivityPresentation> = {
   PHASE_CLOSURE_CANCELLED: { title: 'Courrier de clôture de délivrance annulé', tone: 'warning' },
 };
 
+/** INSPECTION-V2H-H2C - the certificate status events that carry their own
+ *  business meaning (read from the event's recorded status, a presentation
+ *  detail only). */
+const CERTIFICATE_STATUS_LABELS: Record<string, RequestActivityPresentation> = {
+  notified: { title: 'Postulant invité au retrait du certificat', tone: 'success' },
+  collected: { title: 'Certificat remis au postulant', tone: 'success' },
+};
+
+/** The recorded `status` of a CERTIFICATE_STATUS_CHANGED event, if any. */
+export function certificateStatusOf(details: unknown): string | null {
+  const status = (details as { status?: unknown } | null)?.status;
+  return typeof status === 'string' ? status : null;
+}
+
 /** Whether the catalog names this action (exactly, or as a meeting status). */
 export function isCataloguedRequestActivity(action: string): boolean {
   return Object.hasOwn(ACTIVITY_LABELS, action) || action.startsWith('MEETING_');
@@ -127,8 +141,15 @@ export function isCataloguedRequestActivity(action: string): boolean {
 /** Title and tone of a dossier event. Phase events name the phase
  *  (« Phase ouverte - Demande formelle »); the audit module is the phase code
  *  for those actions, and an unknown module is simply left out. */
-export function resolveRequestActivityPresentation(action: string, module?: string | null): RequestActivityPresentation {
+export function resolveRequestActivityPresentation(
+  action: string,
+  module?: string | null,
+  certificateStatus?: string | null
+): RequestActivityPresentation {
   if (module === 'M7' && Object.hasOwn(M7_CLOSURE_LABELS, action)) return M7_CLOSURE_LABELS[action];
+  if (action === 'CERTIFICATE_STATUS_CHANGED' && certificateStatus && Object.hasOwn(CERTIFICATE_STATUS_LABELS, certificateStatus)) {
+    return CERTIFICATE_STATUS_LABELS[certificateStatus];
+  }
   const known = Object.hasOwn(ACTIVITY_LABELS, action) ? ACTIVITY_LABELS[action] : undefined;
   if (known && (action === 'PHASE_OPENED' || action === 'PHASE_CLOSED')) {
     const phase = module && Object.hasOwn(PHASE_LABELS, module) ? PHASE_LABELS[module] : undefined;

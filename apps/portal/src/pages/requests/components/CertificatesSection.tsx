@@ -1,4 +1,5 @@
-import { FileBadge2, PackageCheck } from 'lucide-react';
+import { FileBadge2, FileCheck2, PackageCheck } from 'lucide-react';
+import FileLink from '../../../components/files/FileLink';
 import { uploadFile } from '../../../lib/uploads';
 import { formatDate } from '../../../lib/format';
 import type { CertificatesBundle } from '../../../lib/api/requests.types';
@@ -34,7 +35,7 @@ export function buildCertificatesPresentation(bundle: CertificatesBundle) {
     description = 'Le certificat a été retiré et le workflow est terminé.';
     tone = 'success';
   } else if (simplifiedStatus === 'notified') {
-    title = 'Certificat prêt';
+    title = 'Certificat prêt au retrait';
     description = "Présentez-vous aux bureaux de l'ANAC pour retirer le certificat en personne.";
     // SESSION1-UX-1 - passive: the certificate_collection action adds the call to action.
     tone = 'info';
@@ -152,6 +153,43 @@ export function CertificatesSection({ requestId }: { requestId: number }) {
           </p>
         )}
       </SectionCard>
+
+      <ReturnedDocuments bundle={bundle} />
     </section>
+  );
+}
+
+/** INSPECTION-V2H-H2C - the M7 documents returned to the applicant: the
+ *  finalized acceptance / approval letters and, once recorded, the DG-signed
+ *  closure courrier. Never the certificate itself (collected in person). */
+function ReturnedDocuments({ bundle }: { bundle: CertificatesBundle }) {
+  const letters = bundle.approvalDocuments ?? [];
+  const closure = bundle.closureDocument ?? null;
+  if (!letters.length && !closure) return null;
+  return (
+    <SectionCard id="documents-delivrance" icon={FileCheck2} title="Documents d’acceptation et d’approbation">
+      <ul className="mt-3 divide-y divide-anac-border">
+        {letters.map((document) => (
+          <DocumentRow key={document.type} label={document.label} date={document.finalizedAt} fileUrl={document.fileUrl} />
+        ))}
+        {closure && (
+          <DocumentRow label="Courrier de clôture signé" date={closure.returnedAt} fileUrl={closure.fileUrl} />
+        )}
+      </ul>
+    </SectionCard>
+  );
+}
+
+function DocumentRow({ label, date, fileUrl }: { label: string; date: string; fileUrl: string }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 py-2" aria-label={label}>
+      <div>
+        <p className="text-sm text-anac-navy">{label}</p>
+        <p className="text-xs text-anac-muted">{formatDate(date)}</p>
+      </div>
+      <FileLink address={fileUrl} download className="text-sm text-anac-blue underline">
+        Télécharger
+      </FileLink>
+    </li>
   );
 }

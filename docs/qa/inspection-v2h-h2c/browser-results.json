@@ -1,0 +1,241 @@
+{
+  "summary": "H2C browser acceptance on disposable PostgreSQL databases (all dropped). Final run on the committed code (after the review fixes): scenarios A-G all PASS on one database. Earlier attempts are kept below as history; their non-PASS entries were recipe corrections or infrastructure failures (low free RAM, Chrome targets closing, API Puppeteer EBUSY), not product failures.",
+  "finalRun": {
+    "startedAt": "2026-12-08T06:53:13.370Z",
+    "database": "inspection_h2c_browser_1796712784050",
+    "checks": [
+      {
+        "name": "A - full modern M7 in the UI: letters, DN closure courrier, Reception send, Assistant DG return, M7 open, invitation, handover, dossier completed",
+        "status": "PASS",
+        "database": "inspection_h2c_browser_1796712784050",
+        "at": "2026-12-08T06:53:53.620Z",
+        "detail": {
+          "certificate": 1,
+          "circuit": 2,
+          "afterReturn": {
+            "phase": "open",
+            "closed_at": null,
+            "request": "in_progress",
+            "certificate": "archived"
+          },
+          "done": {
+            "phase": "closed",
+            "closed_at": "2026-12-08T05:53:51.253Z",
+            "request": "completed",
+            "certificate": "collected"
+          },
+          "portal": [
+            "Courrier d’acceptation du Dirigeant responsable",
+            "Courrier d’acceptation du Responsable entretien",
+            "Courrier d’acceptation du Responsable SGS",
+            "Courrier d’acceptation du Responsable qualité",
+            "Courrier d’acceptation du MPM",
+            "Courrier d’acceptation du Manuel Qualité",
+            "Courrier d’approbation du Manuel Qualité",
+            "Courrier d’approbation de la liste des capacités"
+          ]
+        }
+      },
+      {
+        "name": "B - Quality Manual integrated: both QM letters not applicable, closure available, applicant never sees them",
+        "status": "PASS",
+        "database": "inspection_h2c_browser_1796712784050",
+        "at": "2026-12-08T06:54:14.727Z",
+        "detail": {
+          "portal": [
+            "Courrier d’acceptation du Dirigeant responsable",
+            "Courrier d’acceptation du Responsable entretien",
+            "Courrier d’acceptation du Responsable SGS",
+            "Courrier d’acceptation du Responsable qualité",
+            "Courrier d’acceptation du MPM",
+            "Courrier d’approbation de la liste des capacités"
+          ]
+        }
+      },
+      {
+        "name": "C - Quality Manual separate: both letters required; one missing blocks the closure, both finalized make it available",
+        "status": "PASS",
+        "database": "inspection_h2c_browser_1796712784050",
+        "at": "2026-12-08T06:54:34.684Z",
+        "detail": {
+          "required": [
+            "responsible_manager_acceptance",
+            "maintenance_manager_acceptance",
+            "sms_manager_acceptance",
+            "quality_manager_acceptance",
+            "mpm_acceptance",
+            "quality_manual_acceptance",
+            "quality_manual_approval"
+          ]
+        }
+      },
+      {
+        "name": "D - capability list integrated: its approval letter is not required and never reaches the applicant",
+        "status": "PASS",
+        "database": "inspection_h2c_browser_1796712784050",
+        "at": "2026-12-08T06:54:54.560Z",
+        "detail": {
+          "portal": [
+            "Courrier d’acceptation du Dirigeant responsable",
+            "Courrier d’acceptation du Responsable entretien",
+            "Courrier d’acceptation du Responsable SGS",
+            "Courrier d’acceptation du Responsable qualité",
+            "Courrier d’acceptation du MPM",
+            "Courrier d’acceptation du Manuel Qualité",
+            "Courrier d’approbation du Manuel Qualité"
+          ]
+        }
+      },
+      {
+        "name": "E - one required letter left unfinalized: safe blocker shown, no deposit action, deposit refused, no circuit",
+        "status": "PASS",
+        "database": "inspection_h2c_browser_1796712784050",
+        "at": "2026-12-08T06:55:14.403Z",
+        "detail": {
+          "status": 409,
+          "code": "M7_DELIVERABLE_NOT_FINALIZED",
+          "portal": [
+            "Courrier d’acceptation du Dirigeant responsable",
+            "Courrier d’acceptation du Responsable entretien",
+            "Courrier d’acceptation du Responsable SGS",
+            "Courrier d’acceptation du Responsable qualité"
+          ]
+        }
+      },
+      {
+        "name": "F - access boundaries: Finance payment only, CI no M7 documents, Reception the closure courrier task only, foreign applicant nothing",
+        "status": "PASS",
+        "database": "inspection_h2c_browser_1796712784050",
+        "at": "2026-12-08T06:55:24.734Z",
+        "detail": {
+          "dnControl": {
+            "letter": 200,
+            "closure": 200,
+            "certificate": 200
+          },
+          "finance": {
+            "deliverables": 403,
+            "letter": 404,
+            "closure": 404,
+            "certificate": 404
+          },
+          "ci": {
+            "deliverables": 403,
+            "letter": 404,
+            "closure": 404,
+            "certificate": 404
+          },
+          "reception": {
+            "deliverables": 403,
+            "letter": 404,
+            "closure": 200,
+            "certificate": 404
+          },
+          "foreign": {
+            "bundle": 404,
+            "letter": 404,
+            "closure": 404
+          }
+        }
+      },
+      {
+        "name": "G - grandfathered pre-H2 invitation: historical notices, handover available, no synthetic document, completion",
+        "status": "PASS",
+        "database": "inspection_h2c_browser_1796712784050",
+        "at": "2026-12-08T06:55:30.580Z",
+        "detail": {
+          "circuits": 0,
+          "letter_rows": 8,
+          "letter_documents": 0
+        }
+      }
+    ],
+    "finishedAt": "2026-12-08T06:55:30.582Z"
+  },
+  "scenarios": {
+    "A": "full modern M7 in the UI: letters, DN closure courrier, Reception send, Assistant DG return, M7 open, invitation, handover, dossier completed",
+    "B": "Quality Manual integrated: both QM letters not applicable, closure available, applicant never sees them",
+    "C": "Quality Manual separate: one missing blocks the closure, both finalized make it available",
+    "D": "capability list integrated: not required, never reaches the applicant",
+    "E": "one required letter unfinalized: safe blocker, no deposit action, deposit refused 409 M7_DELIVERABLE_NOT_FINALIZED, no circuit",
+    "F": "access: Finance payment only (deliverables 403, files 404), CI (deliverables 403, files 404), Reception closure courrier only (closure 200, letters/certificate 404), foreign applicant (bundle/files 404)",
+    "G": "grandfathered pre-H2 invitation: historical notices, handover available, 0 circuits and 0 letter documents, completion"
+  },
+  "history": [
+    {
+      "database": "inspection_h2c_browser_1796392161752",
+      "codeState": "pre-review",
+      "results": {
+        "A": "FAIL (recipe check too broad: the whole inbox page also listed the M6 closure courrier; scoped to the M7 pane)"
+      }
+    },
+    {
+      "database": "inspection_h2c_browser_1796392674724",
+      "codeState": "pre-review",
+      "results": {
+        "A": "FAIL (recipe: Portal downloads counted before the collapsed closed phase loaded; fixed)"
+      }
+    },
+    {
+      "database": "inspection_h2c_browser_1796393124760",
+      "codeState": "pre-review",
+      "results": {
+        "A": "INFRA (Puppeteer: navigating frame detached)"
+      }
+    },
+    {
+      "database": "inspection_h2c_browser_1796393555834",
+      "codeState": "pre-review",
+      "results": {
+        "A": "PASS",
+        "B": "PASS",
+        "C": "PASS",
+        "D": "PASS",
+        "E": "PASS",
+        "F": "PASS (after correcting the recipe: file refusals answer 404 by design, the DN control gets 200)",
+        "G": "INFRA (applicant tab frame detached after the DN handover had passed)"
+      }
+    },
+    {
+      "database": "inspection_h2c_browser_1796394318115",
+      "codeState": "pre-review",
+      "results": {
+        "A": "PASS",
+        "B": "INFRA (Chrome client disconnected)",
+        "C": "PASS",
+        "D": "PASS",
+        "E": "PASS",
+        "F": "PASS",
+        "G": "PASS"
+      }
+    },
+    {
+      "database": "inspection_h2c_browser_1796394734182",
+      "codeState": "post-review",
+      "results": {
+        "A": "PASS",
+        "B": "INFRA (detached frame during the pre-existing M6 setup)"
+      }
+    },
+    {
+      "database": "inspection_h2c_browser_1796425901994",
+      "codeState": "post-review",
+      "results": {
+        "A": "INFRA (Failed to fetch under memory pressure)",
+        "B": "INFRA",
+        "C": "INFRA",
+        "D": "INFRA",
+        "E": "INFRA (target closed)",
+        "G": "PASS"
+      }
+    },
+    {
+      "database": "inspection_h2c_browser_1796427333819",
+      "codeState": "post-review",
+      "results": {
+        "A": "INFRA (target closed; then the API process exited in certificate PDF generation)",
+        "B-G": "INFRA (API down, login 500)"
+      }
+    }
+  ]
+}

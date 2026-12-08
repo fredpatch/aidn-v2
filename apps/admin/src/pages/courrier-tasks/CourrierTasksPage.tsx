@@ -34,6 +34,7 @@ import {
   REQUEST_TYPE_LABELS,
   courrierSourceLabel,
   courrierMetrics,
+  isM7Closure,
   type CourrierTab,
 } from './courrierCopy';
 
@@ -210,7 +211,9 @@ export default function CourrierTasksPage() {
           printTask?.availableActions.includes('confirm_signature_circuit')
             ? busyId === printTask.id
               ? 'Confirmation...'
-              : 'Impression OK - mettre en circuit DG'
+              : isM7Closure(printTask)
+                ? 'Envoyer au circuit DG'
+                : 'Impression OK - mettre en circuit DG'
             : undefined
         }
         primaryActionDisabled={!printTask?.availableActions.includes('confirm_signature_circuit') || busyId !== null}
@@ -234,7 +237,7 @@ export default function CourrierTasksPage() {
           title={returnTask.source === 'phase_closure' ? 'Scanner le courrier de clôture signé' : 'Scanner le retour annoté'}
           subtitle={`${courrierSourceLabel(returnTask)} - ${returnTask.requestReference}`}
           label={returnTask.source === 'phase_closure' ? 'Courrier de clôture signé par le DG' : 'Document annoté par le DG'}
-          accept={returnTask.managedM6Closure ? '.pdf' : '.pdf,.doc,.docx,.png,.jpg,.jpeg'}
+          accept={returnTask.managedM6Closure || isM7Closure(returnTask) ? '.pdf' : '.pdf,.doc,.docx,.png,.jpg,.jpeg'}
           submitLabel="Enregistrer le retour"
           busySubmitLabel="Enregistrement..."
           file={returnFile}

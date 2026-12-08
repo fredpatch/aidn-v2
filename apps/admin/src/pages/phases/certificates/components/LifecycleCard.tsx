@@ -146,51 +146,24 @@ export default function LifecycleCard({
         </div>
       )}
 
-      {certificate.status === 'archived' && (
+      {['archived', 'notified', 'collected'].includes(certificate.status) && (
         <div className="space-y-1">
           <p className="text-xs text-anac-muted">
-            Archive le {formatDateTime(certificate.archivedAt)}.
+            Archivé le {formatDateTime(certificate.archivedAt)}. L’invitation au retrait et la remise
+            sont suivies plus bas.
           </p>
-          {!readOnly && (
-            <Button size="sm" onClick={() => advance(certificate.id, 'notify')} disabled={busy}>
-              Notifier le postulant (prêt pour retrait)
-            </Button>
-          )}
-        </div>
-      )}
-
-      {certificate.status === 'notified' && (
-        <div className="space-y-1">
-          <p className="text-xs text-anac-muted">
-            Postulant notifie le {formatDateTime(certificate.notifiedAt)} - en attente de retrait en
-            personne.
-          </p>
-          {!readOnly && (
-            <Button size="sm" onClick={() => advance(certificate.id, 'collected')} disabled={busy}>
-              Marquer comme retire
-            </Button>
-          )}
-        </div>
-      )}
-
-      {certificate.status === 'collected' && (
-        <div className="space-y-1 text-xs">
-          <p className="text-anac-success">
-            Retire le {formatDateTime(certificate.collectedAt)} - phase clôturée automatiquement.
-          </p>
-          {certificate.daysToDeliver !== null && (
-            <p className="text-anac-muted">
-              Délai de délivrance (paiement vers notification) : {certificate.daysToDeliver} jour(s).
-            </p>
-          )}
-          {certificate.daysToCollect !== null && (
-            <p className="text-anac-muted">
-              Délai de retrait (notification vers retrait) : {certificate.daysToCollect} jour(s).
+          {certificate.signedFileUrl && (
+            <p className="text-xs">
+              <DocumentPreviewLink
+                title="Certificat signé retourné"
+                url={certificate.signedFileUrl}
+                label="Consulter le certificat signé retourné"
+              />
             </p>
           )}
         </div>
       )}
-      {readOnly && certificate.status !== 'collected' && <ClosedDossierNote />}
+      {readOnly && !['archived', 'notified', 'collected'].includes(certificate.status) && <ClosedDossierNote />}
     </div>
   );
 }

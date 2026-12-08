@@ -73,15 +73,17 @@ describe('certificateWorkflowSummary (SESSION1-UX-1 §7.6)', () => {
       'Document à générer',
       'Retour signé à enregistrer',
       'Archivage à effectuer',
-      'Postulant à notifier',
-      'Retrait à enregistrer',
+      // INSPECTION-V2H-H2C - without the server's M7 view: a neutral state;
+      // the invitation is never offered by default.
+      'Suivi de la délivrance indisponible',
+      'Remise du certificat à enregistrer',
     ]);
     expect(certificateWorkflowSummary(bundle({ certificate: certificate({}) })).owner).toEqual(DN_OWNER);
   });
 });
 
 describe('certificate collection ruling (final review I2)', () => {
-  it('Retrait à enregistrer stays DN action_required on the phase page (the cockpit says the applicant is awaited)', () => {
+  it('Remise du certificat à enregistrer stays DN action_required on the phase page (the cockpit says the applicant is awaited)', () => {
     const notified = certificate({
       status: 'notified',
       printedAt: 'x',
@@ -91,7 +93,7 @@ describe('certificate collection ruling (final review I2)', () => {
       notifiedAt: 'x',
     });
     const s = certificateWorkflowSummary(bundle({ certificate: notified }));
-    expect(s.title).toBe('Retrait à enregistrer');
+    expect(s.title).toBe('Remise du certificat à enregistrer');
     expect(s.owner).toEqual(DN_OWNER);
     expect(s.state).toBe('action_required');
   });
@@ -103,5 +105,31 @@ describe('accents in phase helpers', () => {
       const src = readFileSync(resolve(process.cwd(), 'src/pages/phases', dir, 'helpers.ts'), 'utf-8');
       expect(src).not.toMatch(/ a (résoudre|clôturer|créer|générer|enregistrer|effectuer|notifier)\b/);
     }
+  });
+});
+
+describe('INSPECTION-V2H-H2C - M7 summary from the server view', () => {
+  const archived = certificate({ status: 'archived', printedAt: 'x', signedAt: 'x', signedFileUrl: 'u', archivedAt: 'x' });
+  const m7 = (state: string, canInvite = false) =>
+    ({
+      available: true,
+      deliverables: [],
+      readiness: { ready: state !== 'not_ready', blockers: state === 'not_ready' ? [{ code: 'M7_DELIVERABLE_NOT_FINALIZED' }] : [] },
+      closure: { state, submittedAt: null, signatureSentAt: null, signedReturnedAt: null, canInvite, invitationBasis: null },
+    }) as never;
+  const title = (state: string, canInvite = false) =>
+    certificateWorkflowSummary(bundle({ certificate: archived }), m7(state, canInvite)).title;
+
+  it('follows the closure courrier, then the server canInvite', () => {
+    expect(title('not_ready')).toBe('Approbation documentaire à finaliser');
+    expect(certificateWorkflowSummary(bundle({ certificate: archived }), m7('not_ready')).description).toBe(
+      'Des courriers d’acceptation ou d’approbation restent à finaliser.'
+    );
+    expect(title('ready')).toBe('Courrier de clôture à déposer');
+    expect(title('submitted')).toBe('Courrier de clôture à mettre en circuit');
+    expect(title('in_signature')).toBe('Retour DG du courrier de clôture attendu');
+    expect(title('signed_returned')).toBe('Courrier de clôture signé reçu');
+    expect(title('signed_returned', true)).toBe('Postulant à inviter au retrait');
+    expect(title('anomaly')).toBe('Anomalie du courrier de clôture');
   });
 });

@@ -1,6 +1,9 @@
 import { api } from '../axios';
 import type {
   CertificateBundle,
+  M7ApplicabilitySubject,
+  M7DeliverableType,
+  M7DeliverablesView,
   ScopeDetails,
 } from './certificates.types';
 
@@ -80,3 +83,33 @@ export async function markCollected(certificateId: number): Promise<void> {
 
 // STORAGE-0B - one shared upload helper (returns uploadAssetId).
 export { uploadFile } from '../uploads';
+
+// INSPECTION-V2H-H2C - M7 « Approbation documentaire » (DN / SU). Each command
+// answers with the refreshed view.
+export async function fetchM7Deliverables(requestId: string): Promise<M7DeliverablesView> {
+  const { data } = await api.get(`/certificates/requests/${requestId}/deliverables`);
+  return data;
+}
+
+export async function setM7Applicability(
+  requestId: string,
+  subject: M7ApplicabilitySubject,
+  decision: { integratedInMpm: boolean; reason?: string }
+): Promise<M7DeliverablesView> {
+  const { data } = await api.patch(`/certificates/requests/${requestId}/deliverables/applicability/${subject}`, decision);
+  return data;
+}
+
+export async function uploadM7Deliverable(
+  requestId: string,
+  type: M7DeliverableType,
+  uploadAssetId: number
+): Promise<M7DeliverablesView> {
+  const { data } = await api.post(`/certificates/requests/${requestId}/deliverables/${type}/document`, { uploadAssetId });
+  return data;
+}
+
+export async function finalizeM7Deliverable(requestId: string, type: M7DeliverableType): Promise<M7DeliverablesView> {
+  const { data } = await api.post(`/certificates/requests/${requestId}/deliverables/${type}/finalize`);
+  return data;
+}

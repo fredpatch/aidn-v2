@@ -57,3 +57,65 @@ export interface CertificateBundle {
   payment: PaymentView | null;
   certificate: CertificateView | null;
 }
+
+/** INSPECTION-V2H-H2A/H2B - GET /certificates/requests/:id/deliverables (DN / SU).
+ *  Every capability and the closure readiness are the server's; the screens
+ *  never derive them from raw statuses. */
+export type M7DeliverableType =
+  | 'responsible_manager_acceptance'
+  | 'maintenance_manager_acceptance'
+  | 'sms_manager_acceptance'
+  | 'quality_manager_acceptance'
+  | 'mpm_acceptance'
+  | 'quality_manual_acceptance'
+  | 'quality_manual_approval'
+  | 'capability_list_approval';
+
+export type M7ApplicabilitySubject = 'quality_manual' | 'capability_list';
+
+export type M7ReadinessBlockerCode =
+  | 'M7_NOT_OPEN'
+  | 'M7_PAYMENT_NOT_VALIDATED'
+  | 'M7_CERTIFICATE_NOT_ARCHIVED'
+  | 'M7_CERTIFICATE_SCAN_INVALID'
+  | 'M7_DELIVERABLE_APPLICABILITY_PENDING'
+  | 'M7_DELIVERABLE_NOT_FINALIZED'
+  | 'M7_DELIVERABLE_FILE_INVALID';
+
+export interface M7ReadinessBlocker {
+  code: M7ReadinessBlockerCode;
+  deliverableTypes?: M7DeliverableType[];
+}
+
+export interface M7DeliverableView {
+  type: M7DeliverableType;
+  label: string;
+  alwaysRequired: boolean;
+  applicability: 'required' | 'not_applicable' | null;
+  applicabilityReason: string | null;
+  hasDocument: boolean;
+  fileUrl: string | null;
+  finalizedAt: string | null;
+  canSetApplicability: boolean;
+  canUpload: boolean;
+  canFinalize: boolean;
+}
+
+export type M7ClosureState = 'not_ready' | 'ready' | 'submitted' | 'in_signature' | 'signed_returned' | 'anomaly';
+export type M7InvitationBasis = 'trusted_closure' | 'closure_anomaly' | 'pre_h2';
+
+export interface M7ClosureView {
+  state: M7ClosureState;
+  submittedAt: string | null;
+  signatureSentAt: string | null;
+  signedReturnedAt: string | null;
+  canInvite: boolean;
+  invitationBasis: M7InvitationBasis | null;
+}
+
+export interface M7DeliverablesView {
+  available: boolean;
+  deliverables: M7DeliverableView[];
+  readiness: { ready: boolean; blockers: M7ReadinessBlocker[] };
+  closure: M7ClosureView;
+}
