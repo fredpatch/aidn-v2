@@ -122,7 +122,7 @@ function snapshot(
         requestId: 1,
         reference: 'DEM-2026-0001',
         organisationName: 'Air <Test>',
-        requestType: 'Délivrance',
+        requestType: 'Certification d’un OMA',
         phaseCode: 'M4',
         phaseLabel: 'Demande formelle',
         delayDays: 2.4,

@@ -1,4 +1,5 @@
 import { FormEvent, useId, useState } from 'react';
+import { OMA_REQUEST_TYPE_CHOICES, OMA_REQUEST_TYPE_LABELS } from '@aidn/shared';
 import { apiErrorMessage } from '../../../lib/axios';
 import { notify } from '../../../lib/notify';
 import { submitMyRequest } from '../../../lib/api/requests.api';
@@ -57,10 +58,9 @@ export function SubmitRequestForm({ onSubmitted }: { onSubmitted: () => void }) 
           value={requestType}
           onChange={(e) => setRequestType(e.target.value)}
         >
-          <option value="issuance">Délivrance d&apos;un nouvel agrément</option>
-          <option value="recognition">Reconnaissance d&apos;agrément</option>
-          <option value="modification">Modification d&apos;un agrément existant</option>
-          <option value="renewal">Renouvellement d&apos;un agrément existant</option>
+          {OMA_REQUEST_TYPE_CHOICES.map((value) => (
+            <option key={value} value={value}>{OMA_REQUEST_TYPE_LABELS[value]}</option>
+          ))}
         </select>
       </div>
       <div>

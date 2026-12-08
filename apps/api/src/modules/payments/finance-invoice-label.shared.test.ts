@@ -18,9 +18,9 @@ describe('financeInvoiceLabel', () => {
     assert.equal(label('M5', 'issuance'), 'Frais d’étude de Certification d’un OMA');
   });
 
-  it('M5 - modification / renewal: provisional - business wording pending confirmation', () => {
-    assert.equal(label('M5', 'modification'), 'Frais d’étude de Modification d’un agrément OMA');
-    assert.equal(label('M5', 'renewal'), 'Frais d’étude de Renouvellement d’un agrément OMA');
+  it('M5 - modification / renewal: derived from the canonical dossier-type label (WORKSHOP-R1B)', () => {
+    assert.equal(label('M5', 'modification'), 'Frais d’étude de Modification d’un agrément d’OMA');
+    assert.equal(label('M5', 'renewal'), 'Frais d’étude de Renouvellement d’un agrément d’OMA');
     for (const requestType of OMA_REQUEST_TYPES) assert.doesNotMatch(label('M5', requestType), /provisoire/i);
   });
 
@@ -30,8 +30,8 @@ describe('financeInvoiceLabel', () => {
       [
         'Frais d’audit - Reconnaissance d’agrément',
         'Frais d’audit - Certification d’un OMA',
-        'Frais d’audit - Modification',
-        'Frais d’audit - Renouvellement',
+        'Frais d’audit - Modification d’un agrément d’OMA',
+        'Frais d’audit - Renouvellement d’un agrément d’OMA',
       ]
     );
   });
@@ -42,8 +42,8 @@ describe('financeInvoiceLabel', () => {
       [
         'Frais de délivrance - Reconnaissance d’agrément',
         'Frais de délivrance - Certification d’un OMA',
-        'Frais de délivrance - Modification',
-        'Frais de délivrance - Renouvellement',
+        'Frais de délivrance - Modification d’un agrément d’OMA',
+        'Frais de délivrance - Renouvellement d’un agrément d’OMA',
       ]
     );
   });
@@ -66,8 +66,8 @@ describe('financeInvoiceLabel', () => {
     assert.deepEqual(FINANCE_REQUEST_TYPE_LABELS, {
       recognition: 'Reconnaissance d’agrément',
       issuance: 'Certification d’un OMA',
-      modification: 'Modification',
-      renewal: 'Renouvellement',
+      modification: 'Modification d’un agrément d’OMA',
+      renewal: 'Renouvellement d’un agrément d’OMA',
     });
     assert.equal(financeRequestTypeLabel('issuance'), 'Certification d’un OMA');
     assert.equal(financeRequestTypeLabel('legacy_type'), null);

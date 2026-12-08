@@ -46,8 +46,25 @@ describe('meeting invitation - content', () => {
 
   it('accented French labels, subject built from meeting and request type', () => {
     const out = html({ meetingType: 'formal', requestType: 'renewal' });
-    assert.match(out, /Réunion formelle relative à votre demande de renouvellement d&#039;agrément RAG 5\.3/);
+    assert.match(out, /Réunion formelle relative à votre demande de Renouvellement d’un agrément d’OMA \(RAG 5\.3\)/);
     assert.match(out, /Direction de la Navigabilité/);
+  });
+
+  it('WORKSHOP-R1B - the dossier type uses its canonical label, RAG 5.3 kept, never « délivrance »', () => {
+    for (const [requestType, label] of [
+      ['issuance', 'Certification d’un OMA'],
+      ['recognition', 'Reconnaissance d’agrément'],
+      ['modification', 'Modification d’un agrément d’OMA'],
+      ['renewal', 'Renouvellement d’un agrément d’OMA'],
+    ] as const) {
+      const out = html({ meetingType: 'preliminary', requestType });
+      assert.ok(out.includes(`Réunion préliminaire relative à votre demande de ${label} (RAG 5.3)`), requestType);
+      assert.doesNotMatch(out, /délivrance/i, requestType);
+    }
+    // Unknown historical value: the meeting type alone, never the raw code.
+    const unknown = html({ requestType: 'legacy_type' });
+    assert.match(unknown, /<div class="v">Réunion préliminaire<\/div>/);
+    assert.doesNotMatch(unknown, /legacy_type/);
   });
 
   it('recipient: organisation, then the contact', () => {

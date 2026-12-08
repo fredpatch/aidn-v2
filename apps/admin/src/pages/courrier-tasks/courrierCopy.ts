@@ -1,6 +1,6 @@
 /** SESSION1-COCKPIT-1 - Courriers cockpit French, keyed by the API's keys
  *  (D13). D7: « Annotation du DG » for the three reception circuits. */
-import type { CourrierBucket } from '@aidn/shared';
+import { OMA_REQUEST_TYPE_LABELS, type CourrierBucket } from '@aidn/shared';
 import type { CourrierTask } from '../../lib/api/courrier-tasks';
 import type { CockpitMetric } from '../../components/cockpit/CockpitMetrics';
 import type { QueueMode } from '../../lib/cockpit/queue';
@@ -56,12 +56,8 @@ export function courrierStepLabel(item: Pick<CourrierTask, 'source' | 'circuitSt
   return STEP_LABELS[item.circuitStep];
 }
 
-export const REQUEST_TYPE_LABELS: Record<string, string> = {
-  recognition: 'Reconnaissance',
-  issuance: 'Délivrance',
-  modification: 'Modification',
-  renewal: 'Renouvellement',
-};
+/** WORKSHOP-R1B - canonical dossier-type labels (shared). */
+export const REQUEST_TYPE_LABELS: Readonly<Record<string, string>> = OMA_REQUEST_TYPE_LABELS;
 
 export const STEP_LABELS: Record<CourrierTask['circuitStep'], string> = {
   deposited: 'Déposé',

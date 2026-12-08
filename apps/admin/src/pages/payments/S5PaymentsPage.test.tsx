@@ -134,8 +134,8 @@ describe('<S5PaymentsPage> FINANCE-LABELS-1 - objet de la facture', () => {
   const MATRIX: Array<[Partial<FinanceQueueItem>, string]> = [
     [{ phaseCode: 'M5', requestType: 'recognition' }, 'Frais d’étude de Reconnaissance d’agrément'],
     [{ phaseCode: 'M5', requestType: 'issuance' }, 'Frais d’étude de Certification d’un OMA'],
-    [{ phaseCode: 'M5', requestType: 'modification' }, 'Frais d’étude de Modification d’un agrément OMA'],
-    [{ phaseCode: 'M5', requestType: 'renewal' }, 'Frais d’étude de Renouvellement d’un agrément OMA'],
+    [{ phaseCode: 'M5', requestType: 'modification' }, 'Frais d’étude de Modification d’un agrément d’OMA'],
+    [{ phaseCode: 'M5', requestType: 'renewal' }, 'Frais d’étude de Renouvellement d’un agrément d’OMA'],
     [{ phaseCode: 'M6', requestType: 'recognition' }, 'Frais d’audit - Reconnaissance d’agrément'],
     [{ phaseCode: 'M7', requestType: 'issuance' }, 'Frais de délivrance - Certification d’un OMA'],
   ];
@@ -176,7 +176,7 @@ describe('<S5PaymentsPage> FINANCE-LABELS-1 - objet de la facture', () => {
   it('validation and rejection actions are unchanged on a labelled proof', async () => {
     renderPage('/paiements-s5?tab=proof_to_validate', [proof(7, { phaseCode: 'M6', id: 'M6:7', requestType: 'renewal' })]);
     const article = await screen.findByRole('article', { name: /DEM-FIN-07/ });
-    expect(within(article).getByText('Frais d’audit - Renouvellement')).toBeInTheDocument();
+    expect(within(article).getByText('Frais d’audit - Renouvellement d’un agrément d’OMA')).toBeInTheDocument();
     expect(within(article).getByRole('button', { name: /Valider la preuve de paiement/ })).toBeInTheDocument();
     expect(within(article).getByRole('button', { name: /Rejeter/ })).toBeInTheDocument();
   });

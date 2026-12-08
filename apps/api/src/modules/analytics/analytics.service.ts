@@ -1,7 +1,7 @@
 import { db } from '../../shared/db/index.js';
 import { RECEPTION_CIRCUIT_ENTITY_TYPES } from '../dn-annotation/dn-annotation.stage.js';
 import { inArray } from 'drizzle-orm';
-import { countLabel, formatCalendarDuration } from '@aidn/shared';
+import { countLabel, formatCalendarDuration, omaRequestTypeLabel } from '@aidn/shared';
 import {
   dgCircuitDocuments,
   meetings,
@@ -103,14 +103,9 @@ function formatDays(value: number | null): string {
   return value === null ? '-' : `${value} j`;
 }
 
+/** WORKSHOP-R1B - canonical dossier-type label (shared). */
 function requestTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    recognition: 'Reconnaissance',
-    issuance: 'Délivrance',
-    modification: 'Modification',
-    renewal: 'Renouvellement',
-  };
-  return labels[type] ?? type;
+  return omaRequestTypeLabel(type) ?? type;
 }
 
 /** Global overview trend. Steps with the server-local `setDate`, so it stays

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, FileText, MapPin, XCircle } from 'lucide-react';
-import type { InternalRole } from '@aidn/shared';
+import { omaRequestTypeLabel, type InternalRole } from '@aidn/shared';
 import { Button, buttonVariants } from '../../components/ui/button';
 import { ClosedDossierBadge } from '../../components/common/ClosedDossierBadge';
 import { QueueEmptyPane, QueueReadingPane } from '../../components/cockpit/QueueReadingPane';
@@ -20,13 +20,6 @@ import InspectionExecutionCard from '../phases/site-inspection/components/Inspec
 import InspectionResultEvidenceCard from '../phases/site-inspection/components/InspectionResultEvidenceCard';
 
 type VerdictValue = 'compliant' | 'non_compliant' | 'compliant_with_reserves';
-
-const REQUEST_TYPE_LABELS: Record<string, string> = {
-  recognition: 'Reconnaissance',
-  issuance: 'Délivrance',
-  modification: 'Modification',
-  renewal: 'Renouvellement',
-};
 
 const VERDICT_LABELS: Record<VerdictValue, string> = {
   compliant: 'Conforme',
@@ -182,7 +175,7 @@ export function InspectionPane({
       {managed && <InspectionExecutionCard execution={item} siteVisit={item.siteVisit} requestId={String(item.requestId)} planId={item.executionPlanId} documentVersionId={item.executionDocumentVersionId} canMarkPerformed={item.capabilities?.canMarkInspectionPerformed === true && !item.dossierClosed} />}
       {item.resultEvidence && <InspectionResultEvidenceCard key={`${item.requestId}:${item.resultEvidence.packageId}`} phaseId={item.phaseId} requestId={String(item.requestId)} evidence={item.resultEvidence} />}
       <PanelBlock title="Détails de la mission" icon={ClipboardList}>
-        <Info label="Type de demande" value={REQUEST_TYPE_LABELS[item.requestType] ?? item.requestType} />
+        <Info label="Type de demande" value={omaRequestTypeLabel(item.requestType) ?? item.requestType} />
         <Info label="Paiement" value={paymentLabel(item.payment?.status)} />
         <Info label="Visite" value={visitLabel(item.siteVisit.status)} />
         {!managed && <Info

@@ -44,7 +44,7 @@ export default function DashboardPage() {
           text={
             activeRequest
               ? `Dossier ${activeRequest.reference} en cours`
-              : 'Démarrer une demande de reconnaissance, délivrance, modification ou renouvellement.'
+              : 'Démarrer une demande : certification d’un OMA, reconnaissance, modification ou renouvellement d’un agrément d’OMA.'
           }
           to={activeRequest ? `/dossiers/${activeRequest.id}` : '/demande'}
           primary

@@ -132,7 +132,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
   it('labels are accented (type, phases, circuit)', async () => {
     const id = await dossier('in_progress', { M3: 'open' });
     const item = await cockpitItem(id);
-    assert.equal(item.requestTypeLabel, 'Délivrance');
+    assert.equal(item.requestTypeLabel, 'Certification d’un OMA');
     assert.equal(item.currentPhaseLabel, 'Préliminaire');
     assert.deepEqual(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -2,6 +2,7 @@
  *  presentation of the server projection: every stage, count, PAC aggregate
  *  and closure state comes from GET /site-inspection/oversight as is. Nothing
  *  here derives a lifecycle state or an authority. */
+import { OMA_REQUEST_TYPE_LABELS } from '@aidn/shared';
 import type {
   InspectionOversightBucket,
   InspectionOversightClosureState,
@@ -90,12 +91,8 @@ export const PAC_STATE_LABELS = {
   accepted: 'Accepté',
 } as const;
 
-export const REQUEST_TYPE_LABELS: Record<string, string> = {
-  recognition: 'Reconnaissance',
-  issuance: 'Délivrance',
-  modification: 'Modification',
-  renewal: 'Renouvellement',
-};
+/** WORKSHOP-R1B - canonical dossier-type labels (shared). */
+export const REQUEST_TYPE_LABELS: Readonly<Record<string, string>> = OMA_REQUEST_TYPE_LABELS;
 
 /** FB-24 closure wording from the server state and circuit status. */
 export function closureLabel(closure: { state: InspectionOversightClosureState; circuitStatus: string | null } | null): string | null {

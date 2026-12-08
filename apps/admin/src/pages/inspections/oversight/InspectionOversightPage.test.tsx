@@ -109,6 +109,9 @@ describe('<InspectionsHome> oversight mode', () => {
     expect(within(pane).getByText('En signature DG')).toBeInTheDocument();
     expect(within(pane).getByText(/PAC acceptés : 2 \/ 2/)).toBeInTheDocument();
     expect(within(pane).getByText('Agent A')).toBeInTheDocument();
+    // WORKSHOP-R1B - the dossier type reads by its canonical label.
+    expect(within(pane).getByText(/Postulant 5 · Certification d’un OMA/)).toBeInTheDocument();
+    expect(within(pane).queryByText(/Délivrance/)).toBeNull();
     expect(within(pane).queryAllByRole('button')).toHaveLength(0);
     expect(within(pane).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([['Ouvrir le dossier', '/demandes/5/demonstration-inspection']]);
     expect(document.querySelector('input[type=file]')).toBeNull();
