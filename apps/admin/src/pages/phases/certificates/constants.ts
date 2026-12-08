@@ -39,3 +39,29 @@ export const SCOPE_CATEGORY_LABELS: Record<string, string> = {
   specialisee: 'Maintenance spécialisée',
 };
 
+
+/** INSPECTION-V2H-H2C - the server's M7 readiness blocker codes, in business
+ *  French (never shown raw). */
+export const M7_BLOCKER_LABELS: Record<string, string> = {
+  M7_NOT_OPEN: 'Phase de délivrance non ouverte',
+  M7_PAYMENT_NOT_VALIDATED: 'Paiement non validé',
+  M7_CERTIFICATE_NOT_ARCHIVED: 'Certificat non finalisé',
+  M7_CERTIFICATE_SCAN_INVALID: 'Copie signée du certificat indisponible',
+  M7_DELIVERABLE_APPLICABILITY_PENDING: 'Applicabilité de certains courriers à préciser',
+  M7_DELIVERABLE_NOT_FINALIZED: 'Des courriers d’acceptation ou d’approbation restent à finaliser',
+  M7_DELIVERABLE_FILE_INVALID: 'Un document finalisé est indisponible',
+};
+
+export function m7BlockerLabel(code: string): string {
+  return M7_BLOCKER_LABELS[code] ?? 'Condition de clôture non remplie';
+}
+
+/** The M7 closure courrier states (GET deliverables `closure.state`). */
+export const M7_CLOSURE_STATE_LABELS: Record<string, string> = {
+  not_ready: 'Courrier de clôture non disponible',
+  ready: 'Prêt pour le courrier de clôture',
+  submitted: 'Courrier déposé',
+  in_signature: 'En signature DG',
+  signed_returned: 'Courrier signé reçu',
+  anomaly: 'Anomalie de clôture',
+};

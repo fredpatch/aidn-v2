@@ -2,12 +2,11 @@
  *  and the phase pages' dossier context (DOSSIER-CONTEXT-UX-1) share these,
  *  so the same dossier never reads two ways. Pure. */
 
-export const REQUEST_TYPE_LABELS: Record<string, string> = {
-  recognition: 'Reconnaissance',
-  issuance: 'Délivrance',
-  modification: 'Modification',
-  renewal: 'Renouvellement',
-};
+import { OMA_REQUEST_TYPE_LABELS } from '@aidn/shared';
+
+/** WORKSHOP-R1B - the canonical dossier-type labels (shared with Portal,
+ *  Admin and Finance). « Délivrance » is the M7 phase, never a type. */
+export const REQUEST_TYPE_LABELS: Readonly<Record<string, string>> = OMA_REQUEST_TYPE_LABELS;
 
 export const REQUEST_STATUS_LABELS: Record<string, string> = {
   submitted: 'Déposé',

@@ -42,6 +42,13 @@ export type FileContext =
       m6ClosureAttemptActive?: boolean;
       /** The FB-24 attempt has its trusted completion (F2). */
       m6ClosureCompleted?: boolean;
+      /** INSPECTION-V2G - live Cellule Inspection oversight authority, re-read
+       *  from the database (active account + role), never from the token. */
+      oversightReader?: boolean;
+      /** INSPECTION-V2H-H2A - the asset is the M7 letter's current version. */
+      currentM7Deliverable?: boolean;
+      /** The M7 letter is validated and returned to the applicant. */
+      m7DeliverableFinalized?: boolean;
     }
   | { kind: 'template'; active: boolean; isCurrent: boolean }
   | { kind: 'report' }
@@ -62,7 +69,10 @@ const STAFF_ROLES_BY_STAGE: Record<string, readonly string[]> = {
   M3: DN,
   M4: DN,
   M5: [...DN, 's5_agent'],
-  M6: [...DN, 's5_agent', 'r3_agent'],
+  // INSPECTION-V2G - no r3_agent: the Cellule Inspection reads inspection
+  // documents through explicit owner grants (oversightReader), never every
+  // generic M6 file (invoices, payment proofs) of every dossier.
+  M6: [...DN, 's5_agent'],
   M7: [...DN, 's5_agent'],
 };
 
@@ -95,24 +105,29 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
 
     case 'dossier':
       if (context.ownerType === 'inspection_audit_plan') {
-        return actor.kind === 'applicant'
-          ? context.applicantId === actor.applicantId && context.currentAuditPlan === true
-          : hasRole(actor, DN);
+        if (actor.kind === 'applicant') return context.applicantId === actor.applicantId && context.currentAuditPlan === true;
+        // Cellule Inspection (FB-25): the current plan only, read-only.
+        return hasRole(actor, DN) || (context.oversightReader === true && context.currentAuditPlan === true);
       }
       if (context.ownerType === 'inspection_m6_closure_courrier' || context.ownerType === 'inspection_m6_closure_courrier_signed') {
         if (context.currentM6ClosureCourrier !== true) return false;
-        // Model B: the unsigned courrier is internal; the signed copy is published by F2 only.
-        if (actor.kind === 'applicant') return false;
+        const signed = context.ownerType === 'inspection_m6_closure_courrier_signed';
+        // Model B: the unsigned courrier is internal, always. The owning applicant
+        // reads only the DG-signed return, once the trusted closure holds.
+        if (actor.kind === 'applicant') {
+          return signed && context.applicantId === actor.applicantId && context.m6ClosureCompleted === true;
+        }
         if (context.resultEvidenceMember === true || hasRole(actor, DN)) return true;
-        // Reception / Assistant DG work the DG circuit: the exact pinned official courrier of an open attempt only.
-        return context.ownerType === 'inspection_m6_closure_courrier'
-          && context.m6ClosureAttemptActive === true
-          && hasRole(actor, CLOSURE_COURRIER_ROLES);
+        // Reception / Assistant DG work the DG circuit, and the Cellule
+        // Inspection follows it read-only (FB-25): the exact pinned official
+        // courrier of an open attempt, then both courriers of the trusted closure.
+        if (!hasRole(actor, CLOSURE_COURRIER_ROLES) && context.oversightReader !== true) return false;
+        return context.m6ClosureCompleted === true || (!signed && context.m6ClosureAttemptActive === true);
       }
       if (context.ownerType === 'inspection_fnc_pac') {
         return actor.kind === 'applicant'
           ? context.applicantId === actor.applicantId
-          : context.resultEvidenceMember === true || hasRole(actor, DN);
+          : context.resultEvidenceMember === true || hasRole(actor, DN) || context.oversightReader === true;
       }
       if ([
         'inspection_supervision_report', 'inspection_fnc',
@@ -129,11 +144,34 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
           }
           return context.resultEvidenceCompleted === true;
         }
-        return context.resultEvidenceMember === true || hasRole(actor, DN);
+        if (context.resultEvidenceMember === true || hasRole(actor, DN)) return true;
+        // Cellule Inspection (FB-25): current report and FNCs, and the final
+        // signed CR once the result is completed; never the prepared CR.
+        if (context.oversightReader !== true) return false;
+        if (context.ownerType === 'inspection_closure_meeting_cr') return false;
+        if (context.ownerType === 'inspection_closure_meeting_cr_signed') {
+          return context.finalClosureCr === true && context.resultEvidenceCompleted === true;
+        }
+        return true;
+      }
+      // INSPECTION-V2H-H1 - the generated certificate and its signed scan are
+      // DN work (SU passed above). Not Finance (its M7 work is the invoice and
+      // the proof, which keep the stage rule), not the CI, not Reception /
+      // Assistant DG, never an applicant (collection in person, Sprint 6).
+      if (context.ownerType === 'certificate_document') return hasRole(actor, DN);
+      // INSPECTION-V2H-H2A - M7 acceptance / approval letters: the current
+      // version only; DN (SU passed above), and the owning applicant once the
+      // letter is returned. No M7 stage fallback (Finance, CI, courrier roles).
+      if (context.ownerType === 'm7_document_deliverable') {
+        if (context.currentM7Deliverable !== true) return false;
+        return actor.kind === 'applicant'
+          ? context.applicantId === actor.applicantId && context.m7DeliverableFinalized === true
+          : hasRole(actor, DN);
       }
       if (actor.kind === 'applicant') {
         if (context.ownerType === 'phase_closure_document') {
-          return context.applicantId === actor.applicantId && context.stage === 'M3' && context.applicantSignedClosure === true;
+          // INSPECTION-V2H-H2B - also the DG-signed M7 closure courrier, never its draft.
+          return context.applicantId === actor.applicantId && (context.stage === 'M3' || context.stage === 'M7') && context.applicantSignedClosure === true;
         }
         return (
           context.applicantId === actor.applicantId &&
@@ -148,6 +186,10 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
       ) {
         return true;
       }
+      // INSPECTION-V2H-H2B - the M7 closure courrier: DN (SU passed above) and,
+      // through closureCourrier above, Reception / Assistant DG. Never the M7
+      // stage fallback, which would add Finance.
+      if (context.ownerType === 'phase_closure_document' && context.stage === 'M7') return hasRole(actor, DN);
       if (context.ownerType === 'formal_request_document' && context.stage === 'M4'
         && context.formalGateCircuitSource === true && hasRole(actor, CLOSURE_COURRIER_ROLES)) return true;
       return hasRole(actor, STAFF_ROLES_BY_STAGE[context.stage] ?? []);

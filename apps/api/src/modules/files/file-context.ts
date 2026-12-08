@@ -8,6 +8,7 @@ import * as schema from '../../shared/db/schema.js';
 import type { FileContext } from './file-access.policy.js';
 import { isFormalGateCircuitSourceAsset } from '../formal-request/formal-gate-evidence.js';
 import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
+import { hasTrustedManagedM6Closure } from '../site-inspection/m6-closure/m6-closure.trust.js';
 
 export interface AssetForContext {
   id: number;
@@ -60,8 +61,12 @@ export interface FileContextStore {
   /** WORKFLOW-FOUNDATION-1B - the phase has a closure courrier (any status). */
   hasPhaseClosureCircuit(phaseId: number): Promise<boolean>;
   findSignedPreliminaryClosure(phaseId: number): Promise<{ fileUrl: string } | null>;
+  /** INSPECTION-V2H-H2B - the DG-signed return of an M7 closure courrier (M7 stays open). */
+  findSignedM7Closure(phaseId: number): Promise<{ fileUrl: string } | null>;
   findOwnerPhaseId(ownerType: PhaseOwnedType, ownerId: number): Promise<number | null>;
   findCertificateRequest(certificateId: number): Promise<number | null>;
+  /** INSPECTION-V2H-H2A - the M7 letter row, and whether this asset is its current version. */
+  findM7Deliverable(deliverableId: number, assetId: number): Promise<{ requestId: number; finalized: boolean; current: boolean } | null>;
   findLegalDecisionRequest(taskId: number): Promise<number | null>;
   findProposalRequest(proposalId:number):Promise<number|null>;
   findTemplate(templateId: number): Promise<{ active: boolean; fileUrl: string | null } | null>;
@@ -161,7 +166,8 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
     const context = await phaseDossier(store, ownerType, ownerId);
     if (context.kind !== 'dossier') return context;
     const closureCourrier = await store.hasPhaseClosureCircuit(ownerId);
-    const signed = context.stage === 'M3' ? await store.findSignedPreliminaryClosure(ownerId) : null;
+    const signed = context.stage === 'M3' ? await store.findSignedPreliminaryClosure(ownerId)
+      : context.stage === 'M7' ? await store.findSignedM7Closure(ownerId) : null;
     return {
       ...context,
       ...(closureCourrier ? { closureCourrier: true } : {}),
@@ -170,6 +176,14 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
   }
   if (ownerType === 'certificate_document') {
     return dossier(store, ownerType, await store.findCertificateRequest(ownerId), 'M7');
+  }
+  if (ownerType === 'm7_document_deliverable') {
+    const deliverable = await store.findM7Deliverable(ownerId, asset.id);
+    if (!deliverable) return UNRESOLVABLE;
+    const context = await dossier(store, ownerType, deliverable.requestId, 'M7');
+    return context.kind === 'dossier'
+      ? { ...context, currentM7Deliverable: deliverable.current, m7DeliverableFinalized: deliverable.finalized }
+      : context;
   }
   if (ownerType === 'document_template') {
     const template = await store.findTemplate(ownerId);
@@ -215,6 +229,26 @@ export async function findSignedPreliminaryClosureDocument(
       eq(phases.id, phaseId), eq(phases.phaseCode, 'M3'), eq(phases.status, 'closed'),
       eq(closure.status, 'signed_returned'), eq(phases.closureDocumentUrl, closure.signedDocumentUrl)
     ));
+  return row && row.fileUrl === fileAddress(row.assetId) ? { fileUrl: row.fileUrl } : null;
+}
+
+/** INSPECTION-V2H-H2B - the exact current signed return of the M7 closure
+ *  courrier, owned by that M7 phase. Unlike M3 the phase stays open. */
+export async function findSignedM7ClosureDocument(executor: Executor, phaseId: number): Promise<{ fileUrl: string } | null> {
+  const { phases, phaseClosureCircuits: closure, documentVersions: versions, uploadAssets: assets } = schema;
+  const [row] = await executor
+    .select({ assetId: assets.id, fileUrl: assets.fileUrl })
+    .from(phases)
+    .innerJoin(closure, and(eq(closure.phaseId, phases.id), eq(closure.requestId, phases.requestId)))
+    .innerJoin(versions, and(
+      eq(versions.ownerType, 'phase_closure_document'), eq(versions.ownerId, phases.id),
+      eq(versions.fileUrl, closure.signedDocumentUrl), eq(versions.isCurrent, true), isNull(versions.trashedAt)
+    ))
+    .innerJoin(assets, and(
+      eq(assets.fileUrl, versions.fileUrl), eq(assets.linkedOwnerType, 'phase_closure_document'),
+      eq(assets.linkedOwnerId, phases.id), isNull(assets.orphanedAt)
+    ))
+    .where(and(eq(phases.id, phaseId), eq(phases.phaseCode, 'M7'), eq(closure.status, 'signed_returned')));
   return row && row.fileUrl === fileAddress(row.assetId) ? { fileUrl: row.fileUrl } : null;
 }
 
@@ -302,11 +336,14 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         requestId: row.requestId,
         phaseId: row.phaseId,
         active: row.cancelledAt === null && row.completedAt === null && (row.circuitStatus === 'submitted' || row.circuitStatus === 'in_signature_circuit'),
-        completed: row.completedAt !== null,
+        // F2 - completion counts only with the full trusted provenance, re-read
+        // and re-validated on every access (direct download and grant use).
+        completed: row.cancelledAt === null && row.completedAt !== null && await hasTrustedManagedM6Closure(executor, row.phaseId),
       };
     },
     isFormalGateCircuitSource: (ownerId, assetId) => isFormalGateCircuitSourceAsset(executor, ownerId, assetId),
     findSignedPreliminaryClosure: (phaseId) => findSignedPreliminaryClosureDocument(executor, phaseId),
+    findSignedM7Closure: (phaseId) => findSignedM7ClosureDocument(executor, phaseId),
     async findRequestApplicant(requestId) {
       const row = await one(
         executor.select({ applicantId: schema.requests.applicantId }).from(schema.requests).where(eq(schema.requests.id, requestId))
@@ -364,6 +401,18 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         executor.select({ requestId: schema.certificates.requestId }).from(schema.certificates).where(eq(schema.certificates.id, id))
       );
       return row?.requestId ?? null;
+    },
+    async findM7Deliverable(id, assetId) {
+      const row = await one(
+        executor
+          .select({ requestId: schema.m7DocumentDeliverables.requestId, finalizedAt: schema.m7DocumentDeliverables.finalizedAt, fileUrl: schema.documentVersions.fileUrl, isCurrent: schema.documentVersions.isCurrent, ownerType: schema.documentVersions.ownerType, ownerId: schema.documentVersions.ownerId })
+          .from(schema.m7DocumentDeliverables)
+          .leftJoin(schema.documentVersions, eq(schema.documentVersions.id, schema.m7DocumentDeliverables.currentDocumentVersionId))
+          .where(eq(schema.m7DocumentDeliverables.id, id))
+      );
+      if (!row) return null;
+      const pinnedHere = row.ownerType === 'm7_document_deliverable' && row.ownerId === id;
+      return { requestId: row.requestId, finalized: row.finalizedAt !== null, current: pinnedHere && row.isCurrent === true && row.fileUrl === fileAddress(assetId) };
     },
     async findTemplate(id) {
       return one(

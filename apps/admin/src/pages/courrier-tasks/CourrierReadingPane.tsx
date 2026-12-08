@@ -8,7 +8,7 @@ import { QueueEmptyPane, QueueReadingPane } from '../../components/cockpit/Queue
 import type { CourrierTask } from '../../lib/api/courrier-tasks';
 import { canAct } from '../../lib/next-action-owner';
 import { cn } from '../../lib/utils';
-import { REQUEST_TYPE_LABELS, courrierCallout, courrierSourceLabel } from './courrierCopy';
+import { REQUEST_TYPE_LABELS, courrierCallout, courrierSourceLabel, isM7Closure } from './courrierCopy';
 
 const DN_VIEW_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
 
@@ -44,7 +44,7 @@ export function CourrierReadingPane({
     </Button>
   ) : task.availableActions.includes('upload_signed_return') ? (
     <Button ref={actionButtonRef} type="button" size="sm" disabled={busy} onClick={() => onReturn(task)}>
-      <FileUp size={14} aria-hidden="true" /> Scanner le retour annoté
+      <FileUp size={14} aria-hidden="true" /> {isM7Closure(task) ? 'Enregistrer le retour signé' : 'Scanner le retour annoté'}
     </Button>
   ) : undefined;
   const secondary = (
@@ -119,7 +119,7 @@ function CircuitStepper({ task }: { task: CourrierTask }) {
   const steps = [
     { label: 'Déposé', date: task.depositedAt as string | null, done: true, current: task.circuitStep === 'deposited' },
     { label: 'En circuit DG', date: task.signatureSentAt, done: !!task.signatureSentAt, current: task.circuitStep === 'with_dg' },
-    { label: 'Annotation reçue', date: returnedAt, done: !!returnedAt, current: false },
+    { label: isM7Closure(task) ? 'Retour signé reçu' : 'Annotation reçue', date: returnedAt, done: !!returnedAt, current: false },
     {
       label: task.actionKey === 'handed_to_assistant_dn' ? 'Transmis à l’Assistante DN' : 'Transmis à la DN',
       date: transmitted ? returnedAt : null,
@@ -170,6 +170,7 @@ function CircuitStepper({ task }: { task: CourrierTask }) {
 
 function dossierPath(task: CourrierTask): string {
   if (task.source === 'formal_request_letter') return `/demandes/${task.requestId}/phase-formelle`;
+  if (isM7Closure(task)) return `/demandes/${task.requestId}/delivrance`;
   return `/demandes/${task.requestId}/phase-preliminaire`;
 }
 

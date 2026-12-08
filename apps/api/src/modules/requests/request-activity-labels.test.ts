@@ -4,6 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  certificateStatusOf,
   isCataloguedRequestActivity,
   resolveRequestActivityPresentation,
 } from './request-activity-labels.js';
@@ -53,6 +54,28 @@ describe('resolveRequestActivityPresentation', () => {
     assert.deepEqual(resolveRequestActivityPresentation('PHASE_OPENED', 'UNKNOWN_PHASE'), { title: 'Phase ouverte', tone: 'info' });
     assert.deepEqual(resolveRequestActivityPresentation('PHASE_CLOSED', null), { title: 'Phase clôturée', tone: 'success' });
     assert.equal(resolveRequestActivityPresentation('PHASE_OPENED', 'toString').title, 'Phase ouverte');
+  });
+
+  it('INSPECTION-V2H-H2B - the M7 closure courrier reads as the delivery courrier; other phases unchanged', () => {
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_CREATED', 'M7').title, 'Courrier de clôture de délivrance déposé');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_SENT_TO_DG', 'M7').title, 'Courrier de clôture de délivrance transmis au circuit DG');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_RETURNED', 'M7').title, 'Courrier de clôture de délivrance signé reçu');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_CANCELLED', 'M7').title, 'Courrier de clôture de délivrance annulé');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_RETURNED', 'M4').title, 'Courrier de clôture signé par le DG reçu');
+    assert.equal(resolveRequestActivityPresentation('PHASE_CLOSURE_CREATED', 'M3').title, 'Courrier de clôture déposé');
+    assert.equal(resolveRequestActivityPresentation('M7_DELIVERABLE_FINALIZED', 'M7').title, 'Courrier d’approbation documentaire validé et retourné');
+  });
+
+  it('INSPECTION-V2H-H2C - the invitation and the handover read by their recorded status', () => {
+    assert.equal(resolveRequestActivityPresentation('CERTIFICATE_STATUS_CHANGED', 'M7', 'notified').title, 'Postulant invité au retrait du certificat');
+    assert.equal(resolveRequestActivityPresentation('CERTIFICATE_STATUS_CHANGED', 'M7', 'collected').title, 'Certificat remis au postulant');
+    assert.equal(resolveRequestActivityPresentation('CERTIFICATE_STATUS_CHANGED', 'M7', 'printed').title, 'Statut du certificat modifié');
+    assert.equal(resolveRequestActivityPresentation('CERTIFICATE_STATUS_CHANGED', 'M7', 'toString').title, 'Statut du certificat modifié');
+    assert.equal(resolveRequestActivityPresentation('CERTIFICATE_STATUS_CHANGED', 'M7').title, 'Statut du certificat modifié');
+    assert.equal(resolveRequestActivityPresentation('PHASE_OPENED', 'M7', 'notified').title, 'Phase ouverte - Délivrance');
+    assert.equal(certificateStatusOf({ status: 'notified' }), 'notified');
+    assert.equal(certificateStatusOf(null), null);
+    assert.equal(certificateStatusOf({ status: 3 }), null);
   });
 
   it('an uncatalogued meeting status reads « Réunion mise à jour »', () => {

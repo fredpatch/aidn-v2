@@ -9,10 +9,16 @@ import { ClosedDossierBanner, DossierStateValue, useDossierState } from '../comp
 import CertificateFieldsCard from './components/CertificateFieldsCard';
 import LifecycleCard from './components/LifecycleCard';
 import PaymentCard from './components/PaymentCard';
+import DeliverablesCard from './components/DeliverablesCard';
+import { HandoverCard, InvitationCard } from './components/CollectionCards';
+import { PhaseClosureCard } from '../../../components/phase-closure/PhaseClosureCard';
+import { usePhaseClosure } from '../../../components/phase-closure/usePhaseClosure';
+import { queryKeys } from '../../../lib/react-query/queryKeys';
+import { useM7Deliverables } from './hooks/useM7Deliverables';
 import ScopeDetailsCard from './components/ScopeDetailsCard';
 import { buildChecklist, certificateWorkflowSummary, formatDate } from './helpers';
 import { useCertificateBundle } from './hooks/useCertificateBundle';
-import { CERTIFICATE_STATUS_LABELS, PAYMENT_STATUS_LABELS } from './constants';
+import { CERTIFICATE_STATUS_LABELS, PAYMENT_STATUS_LABELS, m7BlockerLabel } from './constants';
 
 const DN_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
 const S5_ROLES = ['s5_agent', 'SU'];
@@ -34,15 +40,23 @@ export default function CertificatesPhasePage() {
   // K7b - closed dossier: read-only (components/DossierReadOnly.tsx).
   const dossierState = useDossierState(requestId);
   const dossierClosed = !!dossierState?.closed;
+  // INSPECTION-V2H-H2C - DN / SU delivery view (the API refuses everyone
+  // else) and the M7 closure courrier. Finance has its own payment view.
+  const isFinanceOnly = hasAnyRole(user?.roles, S5_ROLES) && !hasAnyRole(user?.roles, DN_ROLES);
+  const phaseId = bundle?.phase?.id;
+  const m7 = useM7Deliverables(requestId, !!phaseId && !isFinanceOnly);
+  const closure = usePhaseClosure(
+    isFinanceOnly ? undefined : phaseId,
+    requestId ? queryKeys.certificates.bundle(requestId) : queryKeys.certificates.all
+  );
 
   if (loading) return <p className="p-6 text-anac-muted">Chargement...</p>;
   if (error) return <p className="p-6 text-anac-danger">{error}</p>;
 
-  const checklist = bundle ? buildChecklist(bundle) : [];
-  const summary = bundle ? certificateWorkflowSummary(bundle) : null;
+  const checklist = bundle ? buildChecklist(bundle, m7.view) : [];
+  const summary = bundle ? certificateWorkflowSummary(bundle, m7.view) : null;
   const canManagePayment = hasAnyRole(user?.roles, S5_ROLES);
-  const canOperateDnWorkflow = hasAnyRole(user?.roles, DN_ROLES);
-  const isS5OnlyView = canManagePayment && !canOperateDnWorkflow;
+  const isS5OnlyView = isFinanceOnly;
 
   if (isS5OnlyView) {
     return (
@@ -114,9 +128,9 @@ export default function CertificatesPhasePage() {
     {
       label: 'Cycle',
       value: bundle?.certificate?.collectedAt
-        ? 'Retire'
+        ? 'Remis'
         : bundle?.certificate?.notifiedAt
-          ? 'Postulant notifie'
+          ? 'Postulant invité'
           : bundle?.certificate
             ? CERTIFICATE_STATUS_LABELS[bundle.certificate.status] ?? bundle.certificate.status
             : 'Non démarré',
@@ -182,6 +196,50 @@ export default function CertificatesPhasePage() {
                   requestId={requestId}
                   certificate={bundle.certificate}
                   paymentValidated={bundle.payment?.status === 'validated'}
+                  setActionError={setActionError}
+                />
+              </>
+            )}
+
+            {(m7.view || m7.loading || m7.failed) && (
+              <DeliverablesCard
+                view={m7.view}
+                loading={m7.loading}
+                failed={m7.failed}
+                busy={m7.busy}
+                onSetApplicability={m7.setApplicability}
+                onUpload={m7.uploadDocument}
+                onFinalize={m7.finalizeDocument}
+              />
+            )}
+
+            {m7.view && (
+              <PhaseClosureCard
+                state={closure.state}
+                dossierClosed={dossierClosed}
+                depositing={closure.depositing}
+                onDeposit={closure.depositCourrier}
+                depositAvailable={m7.view.closure.state === 'ready'}
+                m7={{
+                  state: m7.view.closure.state,
+                  signedReturnedAt: m7.view.closure.signedReturnedAt,
+                  blockers: m7.view.readiness.blockers.map((blocker) => m7BlockerLabel(blocker.code)),
+                  historical: m7.view.closure.invitationBasis === 'pre_h2',
+                }}
+              />
+            )}
+
+            {bundle.certificate && (
+              <>
+                <InvitationCard
+                  requestId={requestId}
+                  certificate={bundle.certificate}
+                  closure={m7.view?.closure ?? null}
+                  setActionError={setActionError}
+                />
+                <HandoverCard
+                  requestId={requestId}
+                  certificate={bundle.certificate}
                   setActionError={setActionError}
                 />
               </>

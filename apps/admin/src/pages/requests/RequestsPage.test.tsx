@@ -16,7 +16,7 @@ const item = (over: Partial<RequestCockpitItem>): RequestCockpitItem => ({
   id: 1,
   reference: 'DEM-D1-01',
   requestType: 'issuance',
-  requestTypeLabel: 'Delivrance',
+  requestTypeLabel: 'Certification d’un OMA',
   status: 'in_progress',
   statusLabel: 'En cours',
   circuitStatus: 'completed',
@@ -124,8 +124,8 @@ describe('<RequestsPage> (D1)', () => {
     fireEvent.click(tab(/^Clôturées/));
     const options = screen.getAllByRole('option');
     expect(options.map((o) => within(o).getByText(/^DEM-D1/).textContent)).toEqual([
-      'DEM-D1-03 · Delivrance',
-      'DEM-D1-04 · Delivrance',
+      'DEM-D1-03 · Certification d’un OMA',
+      'DEM-D1-04 · Certification d’un OMA',
     ]);
   });
 

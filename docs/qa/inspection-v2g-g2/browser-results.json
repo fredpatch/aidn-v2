@@ -1,0 +1,122 @@
+{
+  "startedAt": "2026-12-04T07:47:19.155Z",
+  "database": "inspection_g2_browser_1796370432502",
+  "checks": [
+    {
+      "name": "A - active inspection: CI lands on « Pilotage des inspections », opens the managed dossier read-only",
+      "status": "PASS",
+      "detail": {
+        "nav": [
+          "Inspections",
+          "Pilotage"
+        ],
+        "stage": "pac_in_progress"
+      }
+    },
+    {
+      "name": "B - PAC progress: 3 FNC, 1 accepted / 1 revision / 1 awaiting review, read-only",
+      "status": "PASS",
+      "detail": {
+        "pac": "1/3"
+      }
+    },
+    {
+      "name": "C - closure lifecycle seen read-only: ready, deposited, in DG signature, closed with signed courrier, M7 badge",
+      "status": "PASS",
+      "detail": {
+        "attempt": 1
+      }
+    },
+    {
+      "name": "D - file access: approved inspection documents open; prepared CR, Finance, generic closure and cancelled-attempt files refused",
+      "status": "PASS",
+      "detail": {
+        "plan:5": {
+          "direct": 200,
+          "grant": 200
+        },
+        "supervision:6": {
+          "direct": 200,
+          "grant": 200
+        },
+        "fnc:12": {
+          "direct": 200,
+          "grant": 200
+        },
+        "fnc:13": {
+          "direct": 200,
+          "grant": 200
+        },
+        "fnc:14": {
+          "direct": 200,
+          "grant": 200
+        },
+        "pacCurrentAndHistory:17": {
+          "direct": 200,
+          "grant": 200
+        },
+        "pacCurrentAndHistory:18": {
+          "direct": 200,
+          "grant": 200
+        },
+        "pacCurrentAndHistory:19": {
+          "direct": 200,
+          "grant": 200
+        },
+        "pacCurrentAndHistory:28": {
+          "direct": 200,
+          "grant": 200
+        },
+        "signedCr:9": {
+          "direct": 200,
+          "grant": 200
+        },
+        "signedCourrier:24": {
+          "direct": 200,
+          "grant": 200
+        },
+        "preparedCr:8": {
+          "direct": 404,
+          "grant": 404
+        },
+        "invoice:25": {
+          "direct": 404,
+          "grant": 404
+        },
+        "proof:26": {
+          "direct": 404,
+          "grant": 404
+        },
+        "genericClosure:27": {
+          "direct": 404,
+          "grant": 404
+        },
+        "cancelledAttempt:32": {
+          "direct": 404,
+          "grant": 404
+        }
+      }
+    },
+    {
+      "name": "E - mutation denial: PAC review, FB-24 deposit / cancel, DG send, signed return and M7 open refused for CI; no state change",
+      "status": "PASS",
+      "detail": {
+        "pacReview": "403 PAC_REVIEW_TEAM_MEMBERSHIP_REQUIRED",
+        "deposit": "403 INSPECTION_TEAM_MEMBERSHIP_REQUIRED",
+        "cancel": "403 INSPECTION_TEAM_MEMBERSHIP_REQUIRED",
+        "dgSend": "403",
+        "signedReturn": "403",
+        "m7Open": "403"
+      }
+    },
+    {
+      "name": "Legacy - historical label, existing data only, no Finance links; the assigned legacy action stays in « Mes missions historiques »",
+      "status": "PASS",
+      "detail": {
+        "legacyClosed": "G2-LEGACY-CLOSED",
+        "legacyOpen": "G2-LEGACY-OPEN"
+      }
+    }
+  ],
+  "finishedAt": "2026-12-04T07:48:30.861Z"
+}

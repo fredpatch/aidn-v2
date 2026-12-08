@@ -5,6 +5,8 @@ import { hasFormalGateDocument, hasVerifiedFormalGateReturn } from '../formal-re
 import { hasVerifiedFormalMeetingReports } from '../meetings/formal-meeting-report.evidence.js';
 import { loadAuthoritativeFormalMeeting } from '../formal-request/formal-meeting-policy.js';
 import {loadPreliminaryArtifacts,preliminaryReadinessBlocker,type PreliminaryArtifacts} from '../preliminary-workflow/preliminary-workflow.facts.js';
+import { M7_READINESS_MESSAGES } from '../certificates/deliverables/m7-deliverables.policy.js';
+import { getM7ClosureReadiness } from '../certificates/deliverables/m7-deliverables.service.js';
 import {
   dgCircuitDocuments,
   documentEvaluations,
@@ -143,6 +145,8 @@ export const READINESS_BLOCKER_MESSAGES: Record<string, string> = {
   PAYMENT_NOT_VALIDATED: 'Le paiement doit être validé avant de clôturer la phase.',
   DOCUMENTS_NOT_ALL_VALIDATED: 'Tous les documents doivent être validés avant de clôturer la phase.',
   PHASE_CLOSURE_NOT_SUPPORTED: "La clôture par courrier n'est pas encore disponible pour cette phase.",
+  // INSPECTION-V2H-H2B - M7 closure courrier readiness (H2A facts).
+  ...M7_READINESS_MESSAGES,
 };
 
 export function readinessOf(phaseCode: string, facts: ClosureFacts): PhaseClosureReadiness {
@@ -215,11 +219,24 @@ export async function loadClosureFacts(executor: DbExecutor, phase: ClosurePhase
 
 /** The phase's readiness rule, by phase code; precise error codes kept. */
 export async function assertPhaseReadyForClosure(executor: DbExecutor, phase: ClosurePhase): Promise<void> {
+  // INSPECTION-V2H-H2B - M7: H2A readiness (certificate archived with a valid
+  // scan, every « Approbation documentaire » decision and letter), never the
+  // synchronous facts below.
+  if (phase.phaseCode === 'M7') {
+    const readiness = await getM7ClosureReadiness(executor, phase.requestId);
+    if (!readiness.ready) throw new Error(readiness.blockers[0].code);
+    return;
+  }
   const code = closureBlocker(phase.phaseCode, await loadClosureFacts(executor, phase));
   if (code) throw new Error(code);
 }
 
 /** The same rule as a read: ready, or the refusal with its wording. */
 export async function phaseClosureReadiness(executor: DbExecutor, phase: ClosurePhase): Promise<PhaseClosureReadiness> {
+  if (phase.phaseCode === 'M7') {
+    const readiness = await getM7ClosureReadiness(executor, phase.requestId);
+    const code = readiness.ready ? null : readiness.blockers[0].code;
+    return { ready: readiness.ready, blockerCode: code, blockerMessage: code ? READINESS_BLOCKER_MESSAGES[code] : null };
+  }
   return readinessOf(phase.phaseCode, await loadClosureFacts(executor, phase));
 }

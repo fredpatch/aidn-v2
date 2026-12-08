@@ -1,7 +1,11 @@
 import { and, desc, eq, ne } from 'drizzle-orm';
 import type { PhaseClosureState, PhaseClosureStatus, PhaseClosureView } from '@aidn/shared';
 import { db, type DbTx } from '../../shared/db/index.js';
-import { documentVersions, phaseClosureCircuits, phases } from '../../shared/db/schema.js';
+import { documentVersions, phaseClosureCircuits, phases, requests } from '../../shared/db/schema.js';
+import { assertValidM7ClosurePdf, isCurrentValidM7ClosureDocument } from '../certificates/closure/m7-closure.trust.js';
+
+/** INSPECTION-V2H-H2B - the M7 courriers are PDFs only. */
+const PDF_ONLY = { acceptedMimeTypes: ['application/pdf'] as const };
 import { logAudit } from '../auth/auth.service.js';
 import {
   claimUploadAsset,
@@ -73,7 +77,22 @@ async function lockClosureForMutation(tx: DbTx, closureId: number, allowClosed =
   // E3 - a managed inspection M6 never progresses, closes or replays through a
   // generic courrier, historical circuits included (FB-24 owns managed closure).
   if (context.phaseCode === 'M6') await assertGenericM6ClosureAllowed(tx, context.phaseId);
+  // INSPECTION-V2H-H2B - M7 takes the H1 / H2A order: request (share), then
+  // the M7 phase (update), then the circuit. Every certificate and deliverable
+  // command holds the same M7 lock, so readiness read here cannot move.
+  if (context.phaseCode === 'M7') await lockM7ForClosure(tx, context.requestId, context.phaseId);
   return lockClosure(tx, closureId);
+}
+
+async function lockM7ForClosure(tx: DbTx, requestId: number, phaseId: number): Promise<PhaseRow> {
+  await tx.select({ id: requests.id }).from(requests).where(eq(requests.id, requestId)).for('share');
+  return lockPhase(tx, phaseId);
+}
+
+/** M7: the circuit's current courrier (draft, then signed return) is still
+ *  the phase's current closure document and an intact PDF. */
+async function assertM7ClosureDocument(tx: DbTx, phaseId: number, fileUrl: string | null): Promise<void> {
+  if (!(await isCurrentValidM7ClosureDocument(tx, phaseId, fileUrl))) throw new Error('M7_CLOSURE_FILE_INVALID');
 }
 
 export async function getPhaseClosure(phaseId: number): Promise<PhaseClosureView | null> {
@@ -136,9 +155,14 @@ export async function startPhaseClosure(
     }
     await assertPhaseReadyForClosure(tx, phase);
     if (phase.phaseCode === 'M4') await assertVerifiedFormalReturn(tx, phase.requestId);
+    // INSPECTION-V2H-H2B - the M7 courrier (DN-signed, prepared outside AIDN)
+    // must be a real PDF; checked on the writing path only (after K7, the
+    // phase state and the replay), so precedence and replays are unchanged.
+    const isM7 = phase.phaseCode === 'M7';
+    if (isM7) await assertValidM7ClosurePdf(tx, attachment.assetId);
     // Already on this phase's closure owner without a circuit: an old
     // closure file, never the draft of a new courrier.
-    if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
+    if ((await claimUploadAsset(tx, attachment, target, isM7 ? PDF_ONLY : {})) === 'attached_here') throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
 
     await trashCurrentVersions(tx, 'phase_closure_document', phaseId);
     await tx.insert(documentVersions).values(versionValues(attachment, 'phase_closure_document', phaseId));
@@ -173,8 +197,17 @@ export async function markPhaseClosureInCircuit(closureId: number, actorUserId: 
     const closure = await lockClosureForMutation(tx, closureId);
     if (closure.status === 'cancelled') throw new Error('PHASE_CLOSURE_CANCELLED');
     await assertPhaseDossierOpen(tx, closure.phaseId);
-    if (closure.status !== 'submitted') throw new Error('INVALID_PHASE_CLOSURE_TRANSITION');
     const [phase] = await tx.select().from(phases).where(eq(phases.id, closure.phaseId));
+    // INSPECTION-V2H-H2B - M7: an exact replay writes nothing; the send
+    // rechecks the M7 phase, H2A readiness and the deposited courrier itself.
+    if (phase.phaseCode === 'M7') {
+      if (closure.status === 'in_signature_circuit') return closure;
+      if (closure.status !== 'submitted') throw new Error('INVALID_PHASE_CLOSURE_TRANSITION');
+      if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
+      await assertPhaseReadyForClosure(tx, phase);
+      await assertM7ClosureDocument(tx, phase.id, closure.draftDocumentUrl);
+    }
+    if (closure.status !== 'submitted') throw new Error('INVALID_PHASE_CLOSURE_TRANSITION');
 
     const now = new Date();
     const [row] = await tx
@@ -200,7 +233,11 @@ export async function markPhaseClosureInCircuit(closureId: number, actorUserId: 
 
 /** The signed courrier comes back: one transaction records it, closes the
  *  phase (same timestamp, closure_document_url = signed return) and audits
- *  both. Retrying with the same file returns the closed circuit. */
+ *  both. Retrying with the same file returns the closed circuit.
+ *
+ *  INSPECTION-V2H-H2B - M7 is the exception: the DG-signed return is recorded
+ *  and pinned, but M7 stays open (no PHASE_CLOSED, no completion). It makes
+ *  the invitation possible; M7 closes on the physical handover (H1). */
 export async function recordPhaseClosureReturn(
   closureId: number,
   actorUserId: number,
@@ -217,11 +254,19 @@ export async function recordPhaseClosureReturn(
     if (locked.status !== 'in_signature_circuit') throw new Error('INVALID_PHASE_CLOSURE_TRANSITION');
     if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
     if (phase.phaseCode === 'M4') await assertPhaseReadyForClosure(tx, phase);
+    if (phase.phaseCode === 'M7') {
+      // Readiness holds through the signed return; afterwards the signed
+      // courrier is the authoritative evidence.
+      await assertPhaseReadyForClosure(tx, phase);
+      await assertM7ClosureDocument(tx, phase.id, locked.draftDocumentUrl);
+      // The DG-signed return is a real PDF too (writing path only, after the replay).
+      await assertValidM7ClosurePdf(tx, attachment.assetId);
+    }
 
     const target = closureTarget(phase.id);
     // Already on this owner: the draft (or an old closure file) sent again
     // as the signed return.
-    if ((await claimUploadAsset(tx, attachment, target)) === 'attached_here') throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
+    if ((await claimUploadAsset(tx, attachment, target, phase.phaseCode === 'M7' ? PDF_ONLY : {})) === 'attached_here') throw new Error('UPLOAD_ASSET_ALREADY_LINKED');
     await trashCurrentVersions(tx, 'phase_closure_document', phase.id);
     await tx.insert(documentVersions).values(versionValues(attachment, 'phase_closure_document', phase.id));
     await linkLockedAsset(tx, attachment.assetId, target);
@@ -232,12 +277,20 @@ export async function recordPhaseClosureReturn(
       .set({ status: 'signed_returned', signedAt: now, signedDocumentUrl: attachment.fileUrl, updatedAt: now })
       .where(eq(phaseClosureCircuits.id, closureId))
       .returning();
+    const details = auditDetails(phase);
+    if (phase.phaseCode === 'M7') {
+      // M7 stays open; only the circuit and its pinned signed document change.
+      await logAudit(
+        { userId: actorUserId, action: 'PHASE_CLOSURE_RETURNED', module: 'M7', entityId: closureId, requestId: phase.requestId, details },
+        tx
+      );
+      return { closure: returned, attached: true };
+    }
     await tx
       .update(phases)
       .set({ status: 'closed', closedAt: now, closureDocumentUrl: attachment.fileUrl })
       .where(eq(phases.id, phase.id));
 
-    const details = auditDetails(phase);
     await logAudit(
       {
         userId: actorUserId,
@@ -275,11 +328,14 @@ export async function cancelPhaseClosure(closureId: number, actorUserId: number,
   return db.transaction(async (tx) => {
     const closure = await lockClosureForMutation(tx, closureId, true);
     const phase = await lockPhase(tx, closure.phaseId);
-    if (phase.phaseCode !== 'M4') throw new Error('PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED');
+    // INSPECTION-V2H-H2B - M7 unsigned attempts may be cancelled too (M7 stays
+    // open; finalized letters stay frozen). A signed return is irreversible.
+    if (phase.phaseCode !== 'M4' && phase.phaseCode !== 'M7') throw new Error('PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED');
     if (closure.status === 'cancelled') return toPhaseClosureView(closure);
     if (closure.status === 'signed_returned' || phase.status !== 'open') throw new Error('PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED');
+    if (phase.phaseCode === 'M7') await assertPhaseDossierOpen(tx, phase.id);
     const [cancelled] = await tx.update(phaseClosureCircuits).set({ status: 'cancelled', updatedAt: new Date() }).where(eq(phaseClosureCircuits.id, closureId)).returning();
-    await logAudit({ userId: actorUserId, action: 'FORMAL_CLOSURE_CANCELLED', module: 'M4', entityId: closureId,
+    await logAudit({ userId: actorUserId, action: phase.phaseCode === 'M4' ? 'FORMAL_CLOSURE_CANCELLED' : 'PHASE_CLOSURE_CANCELLED', module: phase.phaseCode, entityId: closureId,
       requestId: phase.requestId, details: { ...auditDetails(phase), reason: trimmed, previousStatus: closure.status } }, tx);
     return toPhaseClosureView(cancelled);
   });

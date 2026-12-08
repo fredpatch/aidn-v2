@@ -15,7 +15,7 @@ import FormalPhasePage from './pages/phases/formal/FormalPhasePage';
 import DeepEvaluationPhasePage from './pages/phases/deep-evaluation/DeepEvaluationPhasePage';
 import SiteInspectionPhasePage from './pages/phases/site-inspection/SiteInspectionPhasePage';
 import CertificatesPhasePage from './pages/phases/certificates/CertificatesPhasePage';
-import MyInspectionsPage from './pages/inspections/MyInspectionsPage';
+import InspectionsHome from './pages/inspections/InspectionsHome';
 import CourrierTasksPage from './pages/courrier-tasks/CourrierTasksPage';
 import CircuitDirecteurDnPage from './pages/dn-annotation/CircuitDirecteurDnPage';
 import LegalDecisionsPage from './pages/legal-decisions/LegalDecisionsPage';
@@ -153,7 +153,7 @@ function Gate() {
         <Route
           path="mes-inspections"
           element={
-            <MyInspectionsPage />
+            <InspectionsHome />
           }
         />
         <Route

@@ -16,7 +16,9 @@ jobs:
   migration-integrity:
     name: Migration Integrity (apps/api)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # API DB tests share one database and run serially (CI-FIX-01): allow the
+    # ~6-10 min serial suite plus install, migrations, seeds and build.
+    timeout-minutes: 30
 
     # Fresh, disposable per run - GitHub Actions service containers never
     # persist between jobs, and none of this job's steps cache DB state.

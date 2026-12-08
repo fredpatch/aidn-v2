@@ -1,9 +1,8 @@
-export const REQUEST_TYPE_LABELS: Record<string, string> = {
-  recognition: "Reconnaissance d'agrément",
-  issuance: "Délivrance d'agrément",
-  modification: "Modification d'agrément",
-  renewal: "Renouvellement d'agrément",
-};
+import { OMA_REQUEST_TYPE_LABELS } from '@aidn/shared';
+
+/** WORKSHOP-R1B - canonical dossier-type labels (shared with Admin, API and
+ *  Finance). « Délivrance » is the M7 phase, never a dossier type. */
+export const REQUEST_TYPE_LABELS: Readonly<Record<string, string>> = OMA_REQUEST_TYPE_LABELS;
 
 export const CIRCUIT_STATUS_LABELS: Record<string, string> = {
   submitted: 'Déposée',

@@ -32,6 +32,8 @@ export interface CourrierTask extends OperationalQueueItem<CourrierBucket, Courr
   signedAt: string | null;
   pendingReviewAt: string | null;
   availableActions: CourrierTaskAction[];
+  /** INSPECTION-V2F-F2 - FB-24 managed M6 closure: the signed return pins this official courrier version. */
+  managedM6Closure?: { officialDocumentVersionId: number };
   signatureWorkingDays: number | null;
   signatureLate: boolean;
 }

@@ -7,7 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test \"src/**/*.test.ts\"",
+    "test": "tsx --test --test-concurrency=1 \"src/**/*.test.ts\"",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "db:migrate": "npx tsx src/scripts/migrate.ts",
     "db:backfill:dn-annotation": "npx tsx src/scripts/backfill-dn-annotation.ts",

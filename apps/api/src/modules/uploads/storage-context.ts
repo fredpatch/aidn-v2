@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { db, type DbExecutor } from '../../shared/db/index.js';
 import {
   certificates,
+  m7DocumentDeliverables,
   inspectionAuditPlans,
   inspectionFncs,
   inspectionFncPacSubmissions,
@@ -76,6 +77,7 @@ export const RELOCATABLE_OWNER_TYPES_LIST: readonly UploadOwnerType[] = [
   'meeting_report_signed',
   'phase_closure_document',
   'certificate_document',
+  'm7_document_deliverable',
 ];
 
 const RELOCATABLE_OWNER_TYPES: ReadonlySet<UploadOwnerType> = new Set(RELOCATABLE_OWNER_TYPES_LIST);
@@ -103,6 +105,7 @@ export interface StorageContextDeps {
   meetingReport: (id: number) => Promise<{ reference: string; phaseCode: PhaseFolderCode } | undefined>;
   phaseClosure: (id: number) => Promise<{ reference: string; phaseCode: PhaseFolderCode } | undefined>;
   certificate: (id: number) => Promise<{ reference: string } | undefined>;
+  m7Deliverable: (id: number) => Promise<{ reference: string; deliverableType: string } | undefined>;
 }
 
 export function defaultStorageContextDeps(executor: DbExecutor = db): StorageContextDeps {
@@ -205,6 +208,14 @@ export function defaultStorageContextDeps(executor: DbExecutor = db): StorageCon
         .from(certificates)
         .innerJoin(requests, eq(requests.id, certificates.requestId))
         .where(eq(certificates.id, id));
+      return row;
+    },
+    m7Deliverable: async (id) => {
+      const [row] = await executor
+        .select({ reference: requests.reference, deliverableType: m7DocumentDeliverables.deliverableType })
+        .from(m7DocumentDeliverables)
+        .innerJoin(requests, eq(requests.id, m7DocumentDeliverables.requestId))
+        .where(eq(m7DocumentDeliverables.id, id));
       return row;
     },
   };
@@ -339,6 +350,12 @@ export async function resolveStorageContext(
       const row = await deps.certificate(ownerId);
       if (!row) return null;
       return { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M7, categorySlug: 'certificates' };
+    }
+
+    case 'm7_document_deliverable': {
+      const row = await deps.m7Deliverable(ownerId);
+      if (!row) return null;
+      return { requestReference: row.reference, phaseFolder: PHASE_FOLDERS.M7, categorySlug: `approbation-documentaire/${row.deliverableType}` };
     }
 
     default:

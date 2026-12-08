@@ -17,7 +17,7 @@ const item = (over: Partial<RequestCockpitItem>): RequestCockpitItem => ({
   id: 1,
   reference: 'DEM-2026-10-01-ORG-01',
   requestType: 'issuance',
-  requestTypeLabel: 'Delivrance',
+  requestTypeLabel: 'Certification d’un OMA',
   status: 'in_progress',
   statusLabel: 'En cours',
   circuitStatus: 'completed',

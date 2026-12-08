@@ -10,8 +10,9 @@ import { canAccessFile, type FileActor } from './file-access.policy.js';
 import { createDbFileContextStore, resolveAssetContext } from './file-context.js';
 import { resolveStoragePath } from './file-delivery.js';
 import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
-import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
+import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, isM7DeliverableOwnerType } from '../uploads/uploads.types.js';
 import { validateFileContent } from '../uploads/file-content-validation.js';
+import { loadInspectionOversightReader } from '../site-inspection/oversight/oversight.access.js';
 import {
   loadInspectionResultFacts,
   toInspectionResultEvidenceView,
@@ -35,12 +36,19 @@ export async function authorizeFile(actor: FileActor, id: number): Promise<Store
   if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType) && context.kind !== 'dossier') return null;
   if (isInspectionPacOwnerType(asset.linkedOwnerType) && context.kind !== 'dossier') return null;
   if (isInspectionM6ClosureOwnerType(asset.linkedOwnerType) && context.kind !== 'dossier') return null;
+  if (isM7DeliverableOwnerType(asset.linkedOwnerType) && context.kind !== 'dossier') return null;
   const protectedInspectionFile = isInspectionResultEvidenceOwnerType(asset.linkedOwnerType) || isInspectionPacOwnerType(asset.linkedOwnerType)
     || isInspectionM6ClosureOwnerType(asset.linkedOwnerType);
+  // INSPECTION-V2G - the Cellule Inspection reads inspection owners only
+  // through its live authority, re-read from the database on every direct
+  // read and grant use (a stale token keeps nothing).
+  const oversightOwner = protectedInspectionFile || asset.linkedOwnerType === 'inspection_audit_plan';
+  const oversightReader = oversightOwner && context.kind === 'dossier' && context.stage === 'M6' && actor.kind === 'staff'
+    && (await loadInspectionOversightReader(db, actor.userId)).canViewInspectionOversight;
   const authorizedContext = protectedInspectionFile
     && context.kind === 'dossier' && actor.kind === 'staff'
-    ? { ...context, resultEvidenceMember: await isAssignedDossierTeamMember(db, context.requestId, actor.userId) }
-    : context;
+    ? { ...context, resultEvidenceMember: await isAssignedDossierTeamMember(db, context.requestId, actor.userId), oversightReader }
+    : context.kind === 'dossier' && oversightReader ? { ...context, oversightReader } : context;
   if (!canAccessFile(actor, authorizedContext)) return null;
   if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)
     && authorizedContext.kind === 'dossier'
@@ -52,7 +60,8 @@ export async function authorizeFile(actor: FileActor, id: number): Promise<Store
     );
     if (!packageView?.completedAt || !packageView.completeness.complete) return null;
   }
-  if (protectedInspectionFile) {
+  // INSPECTION-V2H-H2A - an M7 letter is served only as a real, intact PDF.
+  if (protectedInspectionFile || isM7DeliverableOwnerType(asset.linkedOwnerType)) {
     const file = await locateAssetFile(asset);
     if (!file || file.sizeBytes !== asset.sizeBytes || asset.mimeType !== 'application/pdf') return null;
     try {

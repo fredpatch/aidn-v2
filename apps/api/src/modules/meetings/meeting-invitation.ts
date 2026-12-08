@@ -1,4 +1,4 @@
-import { PRODUCT_NAME } from '@aidn/shared';
+import { PRODUCT_NAME, omaRequestTypeLabel } from '@aidn/shared';
 import { escapeHtml } from '../../shared/pdf/html-pdf.js';
 
 /** Meetings are stored as UTC instants; the invitation states Libreville time
@@ -27,12 +27,12 @@ const MEETING_TYPE_LABELS: Record<string, string> = {
   site_visit: 'Visite sur site',
 };
 
-const REQUEST_SUBJECTS: Record<string, string> = {
-  recognition: "reconnaissance d'agrément RAG 5.3",
-  issuance: "délivrance d'agrément RAG 5.3",
-  modification: "modification d'agrément RAG 5.3",
-  renewal: "renouvellement d'agrément RAG 5.3",
-};
+/** WORKSHOP-R1B - the dossier type uses its canonical label; the RAG 5.3
+ *  regulatory reference is kept. */
+function requestSubject(requestType: string | null): string | null {
+  const label = omaRequestTypeLabel(requestType);
+  return label ? `${label} (RAG 5.3)` : null;
+}
 
 /** Business rule: only a meeting still to be held has a valid invitation.
  *  Any other status keeps the document but marks it void, with the reason. */
@@ -138,9 +138,8 @@ export function buildMeetingInvitationHtml(
   const number = invitationNumber(data.meetingId);
   const when = librevilleParts(data.scheduledAt);
   const voidReason = invitationVoidReason(data.meetingStatus);
-  const subject = data.requestType && REQUEST_SUBJECTS[data.requestType]
-    ? `${type} relative à votre demande de ${REQUEST_SUBJECTS[data.requestType]}`
-    : type;
+  const requestLabel = requestSubject(data.requestType);
+  const subject = requestLabel ? `${type} relative à votre demande de ${requestLabel}` : type;
   const recipient = data.organisationName
     ? `<b>${e(data.organisationName)}</b>${data.contactName ? ` · à l'attention de ${e(data.contactName)}` : ''}`
     : `<b>${e(data.contactName ?? 'Non renseigné')}</b>`;

@@ -26,6 +26,7 @@ function deps(overrides: Partial<StorageContextDeps> = {}): StorageContextDeps {
     meetingReport: async () => undefined,
     phaseClosure: async () => undefined,
     certificate: async () => undefined,
+    m7Deliverable: async () => undefined,
     ...overrides,
   };
 }

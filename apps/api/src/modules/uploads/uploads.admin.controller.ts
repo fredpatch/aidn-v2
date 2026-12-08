@@ -64,6 +64,10 @@ export async function link(req: Request, res: Response): Promise<void> {
       res.status(409).json({ message: 'Ce courrier de clôture est géré exclusivement par le workflow de clôture M6.', code });
       return;
     }
+    if (code === 'M7_DELIVERABLE_BUSINESS_OWNED') {
+      res.status(409).json({ message: 'Ce courrier d’acceptation ou d’approbation est géré exclusivement par la phase de délivrance.', code });
+      return;
+    }
     if (code === 'INSPECTION_FNC_PAC_BUSINESS_OWNED') {
       res.status(409).json({ message: 'Cette soumission PAC est gérée exclusivement par le workflow d’inspection.', code });
       return;

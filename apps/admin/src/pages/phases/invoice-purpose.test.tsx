@@ -60,8 +60,8 @@ describe('payment cards: « Objet de la facture »', () => {
   const cases: Array<['M5' | 'M6' | 'M7', string, string]> = [
     ['M5', 'recognition', 'Frais d’étude de Reconnaissance d’agrément'],
     ['M5', 'issuance', 'Frais d’étude de Certification d’un OMA'],
-    ['M5', 'modification', 'Frais d’étude de Modification d’un agrément OMA'],
-    ['M5', 'renewal', 'Frais d’étude de Renouvellement d’un agrément OMA'],
+    ['M5', 'modification', 'Frais d’étude de Modification d’un agrément d’OMA'],
+    ['M5', 'renewal', 'Frais d’étude de Renouvellement d’un agrément d’OMA'],
     ['M6', 'issuance', 'Frais d’audit - Certification d’un OMA'],
     ['M7', 'recognition', 'Frais de délivrance - Reconnaissance d’agrément'],
   ];

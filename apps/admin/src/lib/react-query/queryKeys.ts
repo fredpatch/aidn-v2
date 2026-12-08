@@ -48,11 +48,14 @@ export const queryKeys = {
     all: ['siteInspection'] as const,
     bundle: (requestId: string) => ['siteInspection', 'bundle', requestId] as const,
     myQueue: () => ['siteInspection', 'my-queue'] as const,
+    oversight: () => ['siteInspection', 'oversight'] as const,
     usersByRole: (role: string) => ['siteInspection', 'users-by-role', role] as const,
   },
   certificates: {
     all: ['certificates'] as const,
     bundle: (requestId: string) => ['certificates', 'bundle', requestId] as const,
+    /** Under the bundle key: refreshing the bundle refreshes it too. */
+    deliverables: (requestId: string) => ['certificates', 'bundle', requestId, 'deliverables'] as const,
   },
   phaseClosure: {
     all: ['phaseClosure'] as const,

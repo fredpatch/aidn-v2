@@ -177,10 +177,10 @@ describe('SESSION1-COCKPIT-1 Finance queue (real PostgreSQL)', { skip }, () => {
     const expected: Array<[string, string, string]> = [
       ['recognition', 'M5', 'Frais d’étude de Reconnaissance d’agrément'],
       ['issuance', 'M5', 'Frais d’étude de Certification d’un OMA'],
-      ['modification', 'M5', 'Frais d’étude de Modification d’un agrément OMA'],
-      ['renewal', 'M5', 'Frais d’étude de Renouvellement d’un agrément OMA'],
+      ['modification', 'M5', 'Frais d’étude de Modification d’un agrément d’OMA'],
+      ['renewal', 'M5', 'Frais d’étude de Renouvellement d’un agrément d’OMA'],
       ['recognition', 'M6', 'Frais d’audit - Reconnaissance d’agrément'],
-      ['renewal', 'M7', 'Frais de délivrance - Renouvellement'],
+      ['renewal', 'M7', 'Frais de délivrance - Renouvellement d’un agrément d’OMA'],
     ];
     const ids: number[] = [];
     for (const [requestType, code] of expected) {

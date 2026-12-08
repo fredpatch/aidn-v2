@@ -19,7 +19,13 @@ export function useCertificateLifecycle(
 
   function invalidate() {
     if (requestId) {
-      return queryClient.invalidateQueries({ queryKey: queryKeys.certificates.bundle(requestId) });
+      // The bundle key also covers the M7 deliverables view (readiness,
+      // closure state); the handover closes M7 and completes the dossier.
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.certificates.bundle(requestId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.phaseClosure.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.requests.all }),
+      ]);
     }
   }
 

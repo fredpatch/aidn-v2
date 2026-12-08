@@ -10,13 +10,26 @@ import {
   prepareUploadAttachment,
 } from '../uploads/upload-attachment.js';
 import { toApplicantSiteInspectionBundle } from './applicant-view.js';
-import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
 import { parsePaymentRejection } from '../payments/payment-rejection-input.js';
 import * as resultEvidenceService from './result-evidence/result-evidence.service.js';
 import * as pacService from './pac/pac.service.js';
 import * as pacReviewService from './pac/pac.review.service.js';
 import * as m6ClosureService from './m6-closure/m6-closure.service.js';
 import { toApplicantPacView } from './applicant-view.js';
+import { assertInspectionOversightReader } from './oversight/oversight.access.js';
+import { getInspectionOversightBundle, listInspectionOversight } from './oversight/oversight.service.js';
+
+/** INSPECTION-V2G - GET /site-inspection/oversight: FB-25 cross-dossier
+ *  read-only list. Authority is re-read from the database here, whatever the
+ *  token still says. */
+export async function getOversight(req: Request, res: Response): Promise<void> {
+  try {
+    await assertInspectionOversightReader(db, req.user!.userId);
+    res.json(await listInspectionOversight());
+  } catch (error) {
+    handleSiteInspectionError(res, error);
+  }
+}
 
 async function checkApplicantOwnership(req: Request, requestId: number): Promise<boolean> {
   if (!req.applicant) return true;
@@ -51,12 +64,17 @@ export async function getBundle(req: Request, res: Response): Promise<void> {
       return;
     }
     const roles = req.user?.roles ?? [];
-    if (req.user) await inspectionService.assertInspectionReadAccess(requestId, req.user.userId, roles);
-    const audience = req.applicant ? 'applicant' : roles.some(role => ['dn_agent', 'dn_supervisor', 'SU'].includes(role)) ? 'dn' : roles.includes('s5_agent') ? 'finance' : req.user && await isAssignedDossierTeamMember(db, requestId, req.user.userId) ? 'dn' : 'other';
-    const bundle = await inspectionService.getBundleForRequest(requestId, audience, roles, req.user?.userId);
+    const staffAudience = req.user ? await inspectionService.resolveInspectionReadAudience(requestId, req.user.userId, roles) : null;
+    // INSPECTION-V2G - FB-25: the Cellule Inspection reads an explicit
+    // whitelist, never the internal bundle with hidden parts. Staff only:
+    // an applicant caller never has a staff audience.
+    const oversight = staffAudience === 'oversight' ? await getInspectionOversightBundle(requestId) : null;
+    if (staffAudience === 'oversight' && !oversight) throw new Error('SITE_VISIT_NOT_ASSIGNED');
+    const audience = req.applicant ? 'applicant' : staffAudience === 'oversight' ? null : staffAudience ?? 'other';
+    const bundle = audience ? await inspectionService.getBundleForRequest(requestId, audience, roles, req.user?.userId) : null;
     // An applicant never receives the "avis R3" nor the assigned R3 agent id
     // (enforced server-side, not just hidden in the UI): see applicant-view.ts.
-    res.json(req.applicant ? toApplicantSiteInspectionBundle(bundle) : bundle);
+    res.json(oversight ?? (bundle && (req.applicant ? toApplicantSiteInspectionBundle(bundle) : bundle)));
   } catch (error) {
     handleSiteInspectionError(res, error);
   }

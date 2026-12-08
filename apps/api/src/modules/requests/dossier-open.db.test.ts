@@ -32,6 +32,7 @@ const WATCHED_TABLES = [
   'dossier_teams',
   'dossier_team_members',
   'legal_decision_tasks',
+  'm7_document_deliverables',
 ];
 
 // Never reaches storage: every guard runs before the attachment is used.
@@ -72,9 +73,10 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       import('../../shared/db/index.js'),
     ]);
     const closure = await import('../phase-closure/phase-closure.service.js');
+    const m7 = await import('../certificates/deliverables/m7-deliverables.service.js');
     const preliminaryWorkflow=await import('../preliminary-workflow/preliminary-workflow.service.js');
     const preliminaryCircuits=await import('../preliminary-workflow/preliminary-circuits.js');
-    m = { preliminaryWorkflow, preliminaryCircuits, closure, phasesSvc, prelim, formal, deep, site, cert, meetings, negotiation, signedReport, courrier, dnAnnotation, requests, guard, db: dbModule.db };
+    m = { m7, preliminaryWorkflow, preliminaryCircuits, closure, phasesSvc, prelim, formal, deep, site, cert, meetings, negotiation, signedReport, courrier, dnAnnotation, requests, guard, db: dbModule.db };
     closeAppPool = () => dbModule.db.$client.end();
   });
 
@@ -184,6 +186,9 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       ['M7 certificate archived', () => cert.markArchived(d.certificate, u)],
       ['M7 applicant notified', () => cert.notifyApplicant(d.certificate, u)],
       ['M7 certificate collected', () => cert.markCollected(d.certificate, u)],
+      ['M7 approbation applicability', () => m.m7.setM7Applicability(d.request, 'quality_manual', { integratedInMpm: false }, { userId: u })],
+      ['M7 approbation upload', () => m.m7.uploadM7Deliverable(d.request, 'mpm_acceptance', 999999, { userId: u })],
+      ['M7 approbation finalize', () => m.m7.finalizeM7Deliverable(d.request, 'mpm_acceptance', { userId: u })],
       ['meeting scheduled', () => meetings.scheduleMeeting({ phaseId: d.phase.M3, meetingType: 'preliminary', dnAgentId: u, actorUserId: u, scheduledAt: soon })],
       ['meeting marked held', () => meetings.markMeetingStatus(d.meeting, u, 'held')],
       ['meeting rescheduled', () => meetings.rescheduleMeeting(d.meeting, u, soon)],
@@ -229,7 +234,7 @@ describe('K7 closed dossier is read-only (real PostgreSQL)', { skip }, () => {
       assert.deepEqual(failures, [], `\n  ${failures.join('\n  ')}`);
       // Every write route of the workflow modules (cross-checked route by route,
       // see TASKS.md K7a); openPreliminaryPhase already requires 'pending_review'.
-      assert.equal(list.length, 65);
+      assert.equal(list.length, 68);
     });
   }
 

@@ -21,6 +21,7 @@ export const UPLOAD_OWNER_TYPES = [
   'legal_decision',
   'orientation_report_final',
   'dossier_team_proposal',
+  'm7_document_deliverable',
 ] as const;
 
 export type UploadOwnerType = (typeof UPLOAD_OWNER_TYPES)[number];
@@ -50,6 +51,12 @@ export const INSPECTION_M6_CLOSURE_OWNER_TYPES = [
 ] as const;
 
 export type InspectionM6ClosureOwnerType = (typeof INSPECTION_M6_CLOSURE_OWNER_TYPES)[number];
+
+/** INSPECTION-V2H-H2A - M7 acceptance / approval letters, owned exclusively by
+ *  the M7 deliverable commands (ownerId = m7_document_deliverables.id). */
+export function isM7DeliverableOwnerType(value: string | null | undefined): value is 'm7_document_deliverable' {
+  return value === 'm7_document_deliverable';
+}
 
 export function isInspectionM6ClosureOwnerType(value: string | null | undefined): value is InspectionM6ClosureOwnerType {
   return INSPECTION_M6_CLOSURE_OWNER_TYPES.some(owner => owner === value);

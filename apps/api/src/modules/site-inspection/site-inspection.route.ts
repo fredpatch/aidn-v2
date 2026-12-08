@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { INSPECTION_OVERSIGHT_ROLES } from '@aidn/shared';
 import {
   authenticate,
   authenticateEither,
@@ -21,6 +22,16 @@ router.get(
   '/my-queue',
   authenticate,
   inspectionController.getMyQueue
+);
+
+// INSPECTION-V2G - FB-25 Cellule Inspection read-only oversight (every M6
+// dossier). The role gate only filters; the controller re-reads the account
+// and its roles from the database before serving anything.
+router.get(
+  '/oversight',
+  authenticate,
+  requireRole(...INSPECTION_OVERSIGHT_ROLES),
+  inspectionController.getOversight
 );
 
 // Bundle - both sides

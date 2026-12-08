@@ -22,7 +22,7 @@ export default function NewRequestPage() {
       <div>
         <h1 className="text-anac-navy text-xl font-semibold">Déposer une demande</h1>
         <p className="text-anac-muted text-sm">
-          Reconnaissance, délivrance, modification ou renouvellement d&apos;agrément OMA
+          Certification d’un OMA, reconnaissance, modification ou renouvellement d’un agrément d’OMA
         </p>
       </div>
       <SubmitRequestForm onSubmitted={reload} />

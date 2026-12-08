@@ -1,0 +1,55 @@
+{
+  "startedAt": "2026-12-04T13:10:52.771Z",
+  "database": "inspection_h2b_browser_1796389841557",
+  "checks": [
+    {
+      "name": "A - complete flow: letters finalized, DN-signed courrier deposited, Reception sends, Assistant DG returns, M7 stays open, invitation, handover closes M7 and the dossier",
+      "status": "PASS",
+      "detail": {
+        "m7": 25,
+        "circuit": 2,
+        "afterReturn": {
+          "phase": "open",
+          "closed_at": null,
+          "request": "in_progress",
+          "certificate": "archived"
+        }
+      }
+    },
+    {
+      "name": "B - missing letter: the closure courrier is refused",
+      "status": "PASS",
+      "detail": {
+        "status": 409,
+        "code": "M7_DELIVERABLE_NOT_FINALIZED",
+        "message": "Chaque courrier requis doit être validé et retourné au postulant."
+      }
+    },
+    {
+      "name": "C - invitation refused before the signed return, allowed after",
+      "status": "PASS",
+      "detail": {
+        "before": 409,
+        "inSignature": 409,
+        "after": 200
+      }
+    },
+    {
+      "name": "D - cancelled unsigned courrier: invitation stays blocked, a new attempt is possible",
+      "status": "PASS",
+      "detail": {
+        "first": 7,
+        "second": 8
+      }
+    },
+    {
+      "name": "E - grandfathered: a certificate invited before H2 is handed over without any synthetic courrier or letter",
+      "status": "PASS",
+      "detail": {
+        "circuits": 0,
+        "letters": 0
+      }
+    }
+  ],
+  "finishedAt": "2026-12-04T13:12:12.935Z"
+}

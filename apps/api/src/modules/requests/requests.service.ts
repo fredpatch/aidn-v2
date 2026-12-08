@@ -345,9 +345,10 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
     // D3a - the latest events of every dossier, all phases (was: the 120
     // latest rows of the whole app, M1 only).
     db.execute(sql`
-      select a.id, a.action, a.module, a.request_id, a.created_at, coalesce(u.full_name, ap.full_name) as actor
+      select a.id, a.action, a.module, a.request_id, a.created_at, a.certificate_status, coalesce(u.full_name, ap.full_name) as actor
       from (
         select id, action, module, request_id, created_at, user_id, applicant_id,
+               case when action = 'CERTIFICATE_STATUS_CHANGED' then details->>'status' end as certificate_status,
                row_number() over (partition by request_id order by created_at desc, id desc) as rn
         from audit_logs
         where request_id is not null
@@ -453,9 +454,10 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
       module: string;
       request_id: number;
       created_at: Date | string;
+      certificate_status: string | null;
       actor: string | null;
     };
-    const label = resolveRequestActivityPresentation(activity.action, activity.module);
+    const label = resolveRequestActivityPresentation(activity.action, activity.module, activity.certificate_status);
     const list = activitiesByRequestId.get(activity.request_id) ?? [];
     list.push({
       id: activity.id,

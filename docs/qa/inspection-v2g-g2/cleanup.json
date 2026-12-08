@@ -1,0 +1,72 @@
+{
+  "database": "inspection_g2_browser_1796370432502",
+  "ports": [
+    4253,
+    5283,
+    5284
+  ],
+  "processes": [
+    {
+      "pid": 8,
+      "killed": false,
+      "exitCode": 0
+    },
+    {
+      "pid": 26084,
+      "killed": true,
+      "exitCode": null
+    },
+    {
+      "pid": 6120,
+      "killed": true,
+      "exitCode": null
+    },
+    {
+      "pid": 23464,
+      "killed": true,
+      "exitCode": null
+    }
+  ],
+  "uploadKeysRemoved": [
+    "reference/document-templates/preliminary_evaluation_declaration/26721ef5-93b3-4c9b-94ec-1591f8088ad1.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_010/67f59dc0-0705-4031-9258-b62787c6b47b.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_011/c74f0bce-bc77-40dd-9823-d9eae31978a3.docx",
+    "reference/document-templates/dn_air_r2_3_f_e_012/703b384a-0c57-478d-8ca5-50d2b84857b1.docx",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/a57b67ab-6237-4bc6-a2a3-af764dab4d02.pdf",
+    "staging/2026/12/04/4fc18a0c-421b-4bb8-ae99-3bb06d69ca6c.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/supervision-reports/fd81b3f7-22e6-449c-97b5-bf4d6c323311.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/supervision-reports/30d1d23f-fd18-479e-a443-992a2ab02155.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/fncs/1/b87b5c17-aea7-4b22-b9ce-64dd01eeede6.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/601fa67a-9e78-49a0-afa2-1e3cf88155d3.pdf",
+    "dossiers/D3-A-TEST-ONLY/M6-demonstration-inspection/fncs/1/pac/1/7b66aa69-0fb6-4ad5-944b-95bf40c2cdd1.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/fed1ced4-a54c-4e42-b04b-5dcab4d9e698.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/2/15ea0028-9b26-4b67-afaf-a238a86ce6d4.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/3/0737d88f-24c4-4745-a2b2-5ffb25fa1513.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/4/7e106770-1607-4124-b4b8-89c942ea812f.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/e23c9c66-c741-43dc-a5f4-7bf47d031b39.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/2/pac/2/887d03a2-1f21-451c-9322-1b402c6b18b2.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/3/pac/3/f499981a-4de9-4d45-98a4-3bc157725c74.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/4/pac/4/1ed7d946-3108-4e62-8942-6472764dd9a0.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/supervision-reports/bfe09f1a-80f3-4b0e-99f1-bf6c3cc27367.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/2474ca55-f428-479a-9ef1-33b6606f9079.pdf",
+    "staging/2026/12/04/020c6df6-574e-4492-9e08-3fc6ba86d4b8.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/d78b75c5-399c-4ae3-90c9-ddf3fc2aa02a.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/closure-courrier/1/official/6b609330-b8be-43c8-906e-56b8bc252c20.pdf",
+    "dossiers/D3-C-TEST-ONLY/M6-demonstration-inspection/closure-courrier/1/signed/c7d78962-2332-4282-a9f5-028f56ec3f64.pdf",
+    "staging/2026/12/04/2845cd63-71a6-41f7-9486-045e3efc8eb6.pdf",
+    "staging/2026/12/04/dd66d6f1-df54-43d3-ba94-c00b3fb1a9ac.pdf",
+    "dossiers/D3-D-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/86f6c175-0762-41ce-bef5-49dd6a27b814.pdf",
+    "dossiers/D3-B-TEST-ONLY/M6-demonstration-inspection/fncs/3/pac/5/b9a68ba6-f11a-410e-b755-27c071c5a6b7.pdf",
+    "dossiers/D3-D-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/abff38a3-7b2d-44b7-b1ec-bf66ebcd4d57.pdf",
+    "dossiers/D3-E-TEST-ONLY/M6-demonstration-inspection/supervision-reports/f94d4c5e-c16a-4fb9-86de-5b78a5cfd732.pdf",
+    "dossiers/D3-D-TEST-ONLY/M6-demonstration-inspection/supervision-reports/fb11b3f6-ff99-4dad-a9f1-f63b069bd50c.pdf",
+    "dossiers/D3-D-TEST-ONLY/M6-demonstration-inspection/closure-courrier/2/official/741deb42-cd9d-4664-958b-b89e01bce982.pdf",
+    "dossiers/D3-E-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/prepared/945cb873-7911-4ca0-aa5c-a4c4e7150c41.pdf",
+    "dossiers/D3-E-TEST-ONLY/M6-demonstration-inspection/closure-meeting-cr/signed/7db6638e-2f5d-4897-9e24-91432cc29017.pdf",
+    "dossiers/D3-E-TEST-ONLY/M6-demonstration-inspection/closure-courrier/3/official/ce800479-9492-4a75-8ce6-9a37931386ea.pdf",
+    "staging/2026/12/04/c0223bc5-a5b7-42d7-95ba-6400a2211398.pdf"
+  ],
+  "at": "2026-12-04T07:48:33.711Z",
+  "databaseDropped": true,
+  "privateConfigurationRemoved": true
+}

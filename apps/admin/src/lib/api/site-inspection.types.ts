@@ -97,10 +97,13 @@ export interface InspectionResultEvidenceView {
 export interface M6ClosureAttemptView {
   id: number; depositedAt: string; cancelledAt: string | null; cancelReason: string | null;
   officialDocument: ResultEvidenceFileView | null;
+  /** F2 - DG-signed return recorded: M6 closed at this instant. */
+  completedAt: string | null;
+  signedDocument: ResultEvidenceFileView | null;
 }
 export interface M6ClosureView {
-  state: 'not_ready' | 'ready_for_courrier' | 'awaiting_dg_signature' | 'anomaly';
-  circuitStatus: 'submitted' | 'in_signature_circuit' | null;
+  state: 'not_ready' | 'ready_for_courrier' | 'awaiting_dg_signature' | 'closed' | 'anomaly';
+  circuitStatus: 'submitted' | 'in_signature_circuit' | 'signed_returned' | null;
   blockers: string[];
   anomalies: string[];
   activeAttempt: M6ClosureAttemptView | null;
@@ -159,3 +162,87 @@ export interface InspectionQueueItem extends OperationalQueueItem<InspectionBuck
 }
 
 export type InspectionQueueResponse = OperationalQueue<InspectionQueueItem, InspectionBucket>;
+
+// ── INSPECTION-V2G-G2 - FB-25 Cellule Inspection oversight (read-only) ─────
+// The list contract lives in @aidn/shared (InspectionOversightResponse). The
+// dossier drill-down mirrors the G1 API whitelist exactly; every value is
+// server-derived and rendered as is.
+export interface OversightFile {
+  fileUrl: string;
+  originalName: string | null;
+  sizeBytes: number | null;
+}
+
+export interface InspectionOversightBundle {
+  audience: 'oversight';
+  requestId: number;
+  requestReference: string;
+  organisationName: string;
+  applicantName: string;
+  requestType: string;
+  managed: boolean;
+  dossierClosed: boolean;
+  stage: import('@aidn/shared').InspectionOversightStage;
+  stepSince: string;
+  phase: { status: string; openedAt: string; closedAt: string | null };
+  payment: { milestone: import('@aidn/shared').InspectionOversightPaymentMilestone } | null;
+  performedAt: string | null;
+  resultCompletedAt: string | null;
+  fncCount: number;
+  pac: import('@aidn/shared').InspectionOversightPac | null;
+  m7: { opened: boolean; openedAt: string | null };
+  legacyOpinionRecordedAt: string | null;
+  teamMemberNames: string[];
+  auditPlan: {
+    state: import('@aidn/shared').InspectionOversightAuditPlanState;
+    versionNumber: number;
+    plannedStartAt: string;
+    plannedEndAt: string | null;
+    location: string;
+    scope: string;
+    sentAt: string;
+    respondedAt: string | null;
+    revisionReason: string | null;
+    document: OversightFile | null;
+  } | null;
+  visit: { scheduledAt: string; status: string; location: string | null } | null;
+  result: {
+    completedAt: string | null;
+    supervisionReport: OversightFile | null;
+    fncs: Array<{
+      reference: string | null;
+      description: string;
+      document: OversightFile | null;
+      pac: {
+        state: 'awaiting_submission' | 'submitted' | 'revision_requested' | 'accepted';
+        acceptedAt: string | null;
+        submissions: Array<{
+          revisionNumber: number;
+          submittedAt: string;
+          decision: 'accepted' | 'revision_requested' | null;
+          reviewedAt: string | null;
+          revisionReason: string | null;
+          document: OversightFile | null;
+        }>;
+      };
+    }>;
+    closureMeetingCr: { finalized: boolean; document: OversightFile | null };
+  } | null;
+  closure: {
+    state: import('@aidn/shared').InspectionOversightClosureState;
+    circuitStatus: 'submitted' | 'in_signature_circuit' | 'signed_returned' | null;
+    depositedAt: string | null;
+    sentToDgAt: string | null;
+    signedAt: string | null;
+    officialCourrier: OversightFile | null;
+    signedCourrier: OversightFile | null;
+    cancelledAttempts: Array<{ depositedAt: string; cancelledAt: string }>;
+  } | null;
+  activity: Array<{ at: string; label: string; actorName: string | null }>;
+  capabilities: Record<string, false>;
+}
+
+/** The server chose the read-only oversight audience for this caller. */
+export function isInspectionOversightBundle(bundle: unknown): bundle is InspectionOversightBundle {
+  return !!bundle && typeof bundle === 'object' && (bundle as { audience?: unknown }).audience === 'oversight';
+}

@@ -347,7 +347,7 @@ describe('passive phase builders (SESSION1-UX-1)', () => {
       description: "1 document(s) font l'objet d'une demande de correction.",
     });
     expect(buildCertificatesPresentation(m7({ certificate: 'notified' }))).toMatchObject({
-      title: 'Certificat prêt',
+      title: 'Certificat prêt au retrait',
       tone: 'info',
     });
   });

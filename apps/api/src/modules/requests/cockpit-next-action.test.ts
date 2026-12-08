@@ -320,7 +320,7 @@ describe('resolveCockpitNextAction - open phase (D9)', () => {
     for (const [requestType, open, invoice] of [
       ['recognition', 'M5', 'Frais d’étude de Reconnaissance d’agrément'],
       ['issuance', 'M5', 'Frais d’étude de Certification d’un OMA'],
-      ['renewal', 'M7', 'Frais de délivrance - Renouvellement'],
+      ['renewal', 'M7', 'Frais de délivrance - Renouvellement d’un agrément d’OMA'],
     ] as const) {
       const closedBefore = { M3: 'closed', M4: 'closed', M5: 'closed', M6: 'closed' } as const;
       const states = open === 'M5' ? { M3: 'closed', M4: 'closed', M5: 'open' } : { ...closedBefore, M7: 'open' };

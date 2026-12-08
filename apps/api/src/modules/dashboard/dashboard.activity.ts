@@ -1,6 +1,7 @@
 import { formatCalendarDuration } from '@aidn/shared';
 import { auditEntityKind } from '../auth/audit-request.js';
 import {
+  certificateStatusOf,
   isCataloguedRequestActivity,
   resolveRequestActivityPresentation,
   type RequestActivityPresentation,
@@ -99,12 +100,12 @@ export function resolveActivityRequestId(row: ActivityAuditRow, lookup: Activity
  *  the neutral « Activité du dossier mise à jour »: an account or system
  *  event never becomes dossier activity, and no raw audit code reaches the UI. */
 export function dashboardActivityPresentation(
-  row: Pick<ActivityAuditRow, 'action' | 'module'>,
+  row: Pick<ActivityAuditRow, 'action' | 'module'> & Partial<Pick<ActivityAuditRow, 'details'>>,
   dossierResolved: boolean
 ): RequestActivityPresentation | null {
   if (TECHNICAL_AUDIT_ACTIONS.some((technicalAction) => row.action.includes(technicalAction))) return null;
   if (!dossierResolved && !isCataloguedRequestActivity(row.action)) return null;
-  return resolveRequestActivityPresentation(row.action, row.module);
+  return resolveRequestActivityPresentation(row.action, row.module, certificateStatusOf(row.details));
 }
 
 /** Up to `limit` business events, newest first, each with its dossier when

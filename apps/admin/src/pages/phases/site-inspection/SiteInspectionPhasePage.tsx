@@ -15,6 +15,9 @@ import VerdictCard from './components/VerdictCard';
 import { buildChecklist, formatDate, siteInspectionWorkflowSummary } from './helpers';
 import { useSiteInspectionBundle } from './hooks/useSiteInspectionBundle';
 import { PAYMENT_STATUS_LABELS, SITE_VISIT_STATUS_LABELS } from './constants';
+import { canViewInspectionOversight } from '@aidn/shared';
+import { isInspectionOversightBundle } from '../../../lib/api/site-inspection.types';
+import OversightInspectionView from './oversight/OversightInspectionView';
 
 const DN_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
 const S5_ROLES = ['s5_agent', 'SU'];
@@ -40,6 +43,16 @@ export default function SiteInspectionPhasePage() {
 
   if (loading) return <p className="p-6 text-anac-muted">Chargement...</p>;
   if (error) return <p className="p-6 text-anac-danger">{error}</p>;
+
+  // INSPECTION-V2G-G2 - FB-25: the server chose the read-only oversight
+  // audience. Decided by the bundle, before any role-based branch below.
+  if (isInspectionOversightBundle(bundle)) {
+    return (
+      <DossierStateValue state={dossierState}>
+        <OversightInspectionView bundle={bundle} requestId={requestId} />
+      </DossierStateValue>
+    );
+  }
 
   const managed = !!(bundle?.managedInspection || bundle?.currentAuditPlan || bundle?.resultPackageId || bundle?.auditPlanHistory?.length);
   const execution = bundle && <InspectionExecutionCard key={bundle.phase?.id} execution={bundle} siteVisit={bundle.siteVisit} requestId={requestId} planId={bundle.currentAuditPlan?.planId} documentVersionId={bundle.currentAuditPlan?.documentVersionId} canMarkPerformed={bundle.capabilities?.canMarkInspectionPerformed === true} />;
@@ -100,7 +113,9 @@ export default function SiteInspectionPhasePage() {
       <DossierStateValue state={dossierState}>
         <div className="mx-auto max-w-3xl space-y-5">
           <button
-            onClick={() => navigate('/mes-inspections')}
+            // INSPECTION-V2G-G2 - oversight readers reach this legacy view from
+            // « Mes missions historiques », not from the pilotage list.
+            onClick={() => navigate(canViewInspectionOversight(user?.roles ?? []) ? '/mes-inspections?vue=missions' : '/mes-inspections')}
             className="text-xs text-anac-muted transition-colors hover:text-anac-navy"
           >
             {'<-'} Retour aux inspections

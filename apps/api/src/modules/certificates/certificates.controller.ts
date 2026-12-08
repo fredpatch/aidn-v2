@@ -10,6 +10,15 @@ import {
   prepareUploadAttachment,
 } from '../uploads/upload-attachment.js';
 import { parsePaymentRejection } from '../payments/payment-rejection-input.js';
+import { toApplicantCertificateBundle } from './certificates.types.js';
+import {
+  finalizeM7Deliverable,
+  getM7DeliverablesView,
+  loadApplicantApprovalDocuments,
+  loadApplicantClosureDocument,
+  setM7Applicability,
+  uploadM7Deliverable,
+} from './deliverables/m7-deliverables.service.js';
 
 async function checkApplicantOwnership(req: Request, requestId: number): Promise<boolean> {
   if (!req.applicant) return true;
@@ -37,11 +46,17 @@ export async function getBundle(req: Request, res: Response): Promise<void> {
       return;
     }
     const bundle = await certificatesService.getBundleForRequest(requestId);
-    // "Avis R3" precedent: apply the same principle here - certificate prep
-    // fields (dgFullNameOverride etc.) are DN-internal until notified/
-    // collected. For now the certificate view itself is fine to share since
-    // it's the postulant's own certificate, not another party's judgement.
-    res.json(bundle);
+    // INSPECTION-V2H-H1 - the applicant gets the Portal projection only
+    // (status and its own milestones); staff keep the full CertificateView.
+    // INSPECTION-V2H-H2A - plus the letters returned to the applicant (finalized only).
+    res.json(req.applicant
+      ? {
+          ...toApplicantCertificateBundle(bundle),
+          approvalDocuments: await loadApplicantApprovalDocuments(requestId),
+          // INSPECTION-V2H-H2B - the DG-signed M7 closure courrier, once recorded.
+          closureDocument: await loadApplicantClosureDocument(requestId),
+        }
+      : bundle);
   } catch (error) {
     handleCertificatesError(res, error);
   }
@@ -208,6 +223,46 @@ export async function collected(req: Request, res: Response): Promise<void> {
       req.user!.userId
     );
     res.json(certificate);
+  } catch (error) {
+    handleCertificatesError(res, error);
+  }
+}
+
+// ── INSPECTION-V2H-H2A - M7 « Approbation documentaire » (DN / SU) ─────────
+
+export async function getDeliverables(req: Request, res: Response): Promise<void> {
+  try {
+    res.json(await getM7DeliverablesView(Number(req.params.requestId)));
+  } catch (error) {
+    handleCertificatesError(res, error);
+  }
+}
+
+export async function setApplicability(req: Request, res: Response): Promise<void> {
+  try {
+    const requestId = Number(req.params.requestId);
+    await setM7Applicability(requestId, req.params.subject, req.body, { userId: req.user!.userId });
+    res.json(await getM7DeliverablesView(requestId));
+  } catch (error) {
+    handleCertificatesError(res, error);
+  }
+}
+
+export async function uploadDeliverable(req: Request, res: Response): Promise<void> {
+  try {
+    const requestId = Number(req.params.requestId);
+    await uploadM7Deliverable(requestId, req.params.deliverableType, (req.body ?? {}).uploadAssetId, { userId: req.user!.userId });
+    res.json(await getM7DeliverablesView(requestId));
+  } catch (error) {
+    handleCertificatesError(res, error);
+  }
+}
+
+export async function finalizeDeliverable(req: Request, res: Response): Promise<void> {
+  try {
+    const requestId = Number(req.params.requestId);
+    await finalizeM7Deliverable(requestId, req.params.deliverableType, { userId: req.user!.userId });
+    res.json(await getM7DeliverablesView(requestId));
   } catch (error) {
     handleCertificatesError(res, error);
   }

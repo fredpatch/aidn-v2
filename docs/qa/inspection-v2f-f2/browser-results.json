@@ -1,0 +1,52 @@
+{
+  "startedAt": "2026-12-03T11:24:14.155Z",
+  "database": "inspection_f2_browser_1796297004777",
+  "checks": [
+    {
+      "name": "A - zero FNC: deposit, Reception sends to DG, Assistant DG records the signed return; M6 closes; applicant sees the signed courrier; explicit M7",
+      "status": "PASS",
+      "detail": {
+        "attempt": 1,
+        "signedAsset": 9,
+        "m7": "opened explicitly"
+      }
+    },
+    {
+      "name": "B - two accepted PACs: M6 closes only at the signed return; M7 absent until explicit command",
+      "status": "PASS",
+      "detail": {
+        "attempt": 2
+      }
+    },
+    {
+      "name": "C - readiness breaks after deposit: send refused, M6 open, attempt retained, M7 denied",
+      "status": "PASS",
+      "detail": {
+        "send": "INSPECTION_M6_CLOSURE_NOT_READY"
+      }
+    },
+    {
+      "name": "D - cancel + redeposit: a signed return for v1 is stale; v2 stays active; M6 open",
+      "status": "PASS",
+      "detail": {
+        "stale": "INSPECTION_M6_CLOSURE_STALE",
+        "active": 5
+      }
+    },
+    {
+      "name": "E - competing returns: one completion, the other session gets 409 and refreshes to the closed state",
+      "status": "PASS",
+      "detail": {
+        "loser": "INSPECTION_M6_CLOSURE_ALREADY_COMPLETED"
+      }
+    },
+    {
+      "name": "F - M7 trust: denied before the signed return, explicit open succeeds after, never automatic",
+      "status": "PASS",
+      "detail": {
+        "m7": "explicit only"
+      }
+    }
+  ],
+  "finishedAt": "2026-12-03T11:25:30.036Z"
+}

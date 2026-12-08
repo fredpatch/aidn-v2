@@ -45,8 +45,17 @@ export const ACTIVITY_LABELS: Record<string, RequestActivityPresentation> = {
   PHASE_CLOSED: { title: 'Phase clôturée', tone: 'success' },
   // WORKFLOW-FOUNDATION-1A - the closure courrier of a phase.
   PHASE_CLOSURE_CREATED: { title: 'Courrier de clôture déposé', tone: 'info' },
-  PHASE_CLOSURE_SENT_TO_DG: { title: 'Courrier de clôture en circuit de signature', tone: 'warning' },
-  PHASE_CLOSURE_RETURNED: { title: 'Courrier de clôture signé reçu', tone: 'success' },
+  PHASE_CLOSURE_SENT_TO_DG: { title: 'Courrier de clôture en circuit de signature DG', tone: 'warning' },
+  PHASE_CLOSURE_RETURNED: { title: 'Courrier de clôture signé par le DG reçu', tone: 'success' },
+  PHASE_CLOSURE_CANCELLED: { title: 'Tentative de courrier de clôture annulée', tone: 'warning' },
+  // INSPECTION-V2H-H2A - M7 « Approbation documentaire ».
+  M7_DELIVERABLE_APPLICABILITY_SET: { title: 'Applicabilité d’un courrier d’approbation documentaire décidée', tone: 'info' },
+  M7_DELIVERABLE_UPLOADED: { title: 'Courrier d’approbation documentaire déposé', tone: 'info' },
+  M7_DELIVERABLE_FINALIZED: { title: 'Courrier d’approbation documentaire validé et retourné', tone: 'success' },
+  // INSPECTION-V2F - FB-24 managed M6 closure courrier (DG signature, never the applicant).
+  INSPECTION_M6_CLOSURE_COURRIER_DEPOSITED: { title: 'Courrier de clôture M6 déposé', tone: 'info' },
+  INSPECTION_M6_CLOSURE_CANCELLED: { title: 'Tentative de clôture M6 annulée', tone: 'warning' },
+  INSPECTION_M6_LEGACY_CLOSURE_CIRCUIT_CANCELLED: { title: 'Ancien circuit de clôture M6 annulé', tone: 'warning' },
   COURRIER_SENT_TO_SIGNATURE: { title: 'Courrier mis en signature', tone: 'warning' },
   COURRIER_SIGNED_RETURNED: { title: 'Retour signé du courrier scanné', tone: 'success' },
   FORMAL_LETTER_SUBMITTED: { title: 'Lettre formelle déposée', tone: 'info' },
@@ -101,6 +110,29 @@ export const UNKNOWN_DOSSIER_ACTIVITY: RequestActivityPresentation = {
 
 const MEETING_UPDATED: RequestActivityPresentation = { title: 'Réunion mise à jour', tone: 'info' };
 
+/** INSPECTION-V2H-H2B - the M7 closure courrier reads as the delivery
+ *  courrier (it unlocks the invitation, it does not close M7). */
+const M7_CLOSURE_LABELS: Record<string, RequestActivityPresentation> = {
+  PHASE_CLOSURE_CREATED: { title: 'Courrier de clôture de délivrance déposé', tone: 'info' },
+  PHASE_CLOSURE_SENT_TO_DG: { title: 'Courrier de clôture de délivrance transmis au circuit DG', tone: 'warning' },
+  PHASE_CLOSURE_RETURNED: { title: 'Courrier de clôture de délivrance signé reçu', tone: 'success' },
+  PHASE_CLOSURE_CANCELLED: { title: 'Courrier de clôture de délivrance annulé', tone: 'warning' },
+};
+
+/** INSPECTION-V2H-H2C - the certificate status events that carry their own
+ *  business meaning (read from the event's recorded status, a presentation
+ *  detail only). */
+const CERTIFICATE_STATUS_LABELS: Record<string, RequestActivityPresentation> = {
+  notified: { title: 'Postulant invité au retrait du certificat', tone: 'success' },
+  collected: { title: 'Certificat remis au postulant', tone: 'success' },
+};
+
+/** The recorded `status` of a CERTIFICATE_STATUS_CHANGED event, if any. */
+export function certificateStatusOf(details: unknown): string | null {
+  const status = (details as { status?: unknown } | null)?.status;
+  return typeof status === 'string' ? status : null;
+}
+
 /** Whether the catalog names this action (exactly, or as a meeting status). */
 export function isCataloguedRequestActivity(action: string): boolean {
   return Object.hasOwn(ACTIVITY_LABELS, action) || action.startsWith('MEETING_');
@@ -109,7 +141,15 @@ export function isCataloguedRequestActivity(action: string): boolean {
 /** Title and tone of a dossier event. Phase events name the phase
  *  (« Phase ouverte - Demande formelle »); the audit module is the phase code
  *  for those actions, and an unknown module is simply left out. */
-export function resolveRequestActivityPresentation(action: string, module?: string | null): RequestActivityPresentation {
+export function resolveRequestActivityPresentation(
+  action: string,
+  module?: string | null,
+  certificateStatus?: string | null
+): RequestActivityPresentation {
+  if (module === 'M7' && Object.hasOwn(M7_CLOSURE_LABELS, action)) return M7_CLOSURE_LABELS[action];
+  if (action === 'CERTIFICATE_STATUS_CHANGED' && certificateStatus && Object.hasOwn(CERTIFICATE_STATUS_LABELS, certificateStatus)) {
+    return CERTIFICATE_STATUS_LABELS[certificateStatus];
+  }
   const known = Object.hasOwn(ACTIVITY_LABELS, action) ? ACTIVITY_LABELS[action] : undefined;
   if (known && (action === 'PHASE_OPENED' || action === 'PHASE_CLOSED')) {
     const phase = module && Object.hasOwn(PHASE_LABELS, module) ? PHASE_LABELS[module] : undefined;

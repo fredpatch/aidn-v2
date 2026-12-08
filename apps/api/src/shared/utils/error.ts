@@ -32,6 +32,16 @@ const COMMON_ERRORS: ErrorMap = {
   INSPECTION_M6_LEGACY_CIRCUIT_NOT_FOUND: { status: 404, message: 'Ancien circuit de clôture M6 introuvable.' },
   INSPECTION_M6_LEGACY_CIRCUIT_TRUSTED: { status: 409, message: 'Ce circuit appartient à une tentative de clôture M6 ; utilisez son annulation.' },
   INSPECTION_M6_LEGACY_CIRCUIT_NOT_ACTIVE: { status: 409, message: 'Seul un ancien circuit non signé peut être annulé.' },
+  INSPECTION_M6_CLOSURE_SIGNATURE_ROLE_REQUIRED: { status: 403, message: 'Seuls la Réception, l’Assistant(e) DG ou un SU conduisent le circuit de signature DG.' },
+  // INSPECTION-V2G - FB-25 Cellule Inspection read-only oversight, re-read from the database.
+  INSPECTION_OVERSIGHT_FORBIDDEN: { status: 403, message: 'Le pilotage des inspections est réservé à la Cellule Inspection.' },
+  INSPECTION_M6_CLOSURE_STALE: { status: 409, message: 'Ce courrier de clôture n’est plus la tentative en cours. Actualisez la tâche.' },
+  INSPECTION_M6_CLOSURE_ALREADY_COMPLETED: { status: 409, message: 'Le retour signé de ce courrier est déjà enregistré ; la phase M6 est clôturée.' },
+  INSPECTION_M6_CLOSURE_ALREADY_IN_SIGNATURE: { status: 409, message: 'Ce courrier est déjà en circuit de signature DG.' },
+  INSPECTION_M6_CLOSURE_NOT_IN_SIGNATURE: { status: 409, message: 'Le courrier doit d’abord être envoyé au circuit de signature DG.' },
+  INSPECTION_M6_CLOSURE_OFFICIAL_DOCUMENT_INVALID: { status: 409, message: 'Le courrier de clôture déposé est indisponible ou invalide et nécessite une vérification.' },
+  INSPECTION_M6_SIGNED_RETURN_INPUT_INVALID: { status: 400, message: 'Joignez uniquement le PDF signé et la version du courrier officiel attendue.' },
+  INSPECTION_M6_SIGNED_RETURN_FILE_INVALID: { status: 400, message: 'Le retour signé doit être un PDF valide et non vide.' },
   INSPECTION_M6_GENERIC_CLOSURE_NOT_ALLOWED: { status: 409, message: 'Cette inspection gérée ne peut pas être clôturée par le courrier de clôture générique.' },
   INSPECTION_M7_TRUSTED_M6_CLOSURE_REQUIRED: { status: 409, message: 'La délivrance exige une clôture M6 issue du circuit de clôture de l’inspection gérée.' },
   AUDIT_PLAN_NOT_FOUND: { status: 404, message: 'Plan introuvable.' },
@@ -69,6 +79,8 @@ const COMMON_ERRORS: ErrorMap = {
   PHASE_CLOSURE_CANCEL_REASON_REQUIRED: { status: 400, message: 'Le motif d’annulation de la clôture est requis.' },
   PHASE_CLOSURE_CANCELLATION_NOT_ALLOWED: { status: 409, message: 'Cette tentative de clôture ne peut plus être annulée.' },
   PHASE_CLOSURE_CANCELLED: { status: 409, message: 'Cette tentative de clôture a été annulée. Utilisez la tentative courante.' },
+  // INSPECTION-V2H-H2B
+  M7_CLOSURE_FILE_INVALID: { status: 409, message: 'Le courrier de clôture de délivrance doit être un PDF lisible, et le courrier déposé doit être intact.' },
   M5_SUPPORTING_EVIDENCE_REQUIRED: { status: 409, message: 'Un document courant, déposé et accessible est requis pour rendre un avis.' },
   M5_NOT_OPEN: { status: 409, message: 'La phase d’évaluation approfondie doit être ouverte pour cette action.' },
   SUPPORTING_DOCUMENT_ALREADY_SUBMITTED: { status: 409, message: 'Ce document a déjà été déposé. Utilisez la demande de correction si nécessaire.' },
@@ -881,6 +893,36 @@ export const handleCertificatesError = createErrorHandler(
     INVALID_STATUS_TRANSITION: {
       status: 409,
       message: 'Transition de statut invalide pour ce certificat.',
+    },
+    // INSPECTION-V2H-H1
+    CERTIFICATE_GENERATION_FROZEN: {
+      status: 409,
+      message: 'Le certificat a été imprimé : son document ne peut plus être régénéré.',
+    },
+    CERTIFICATE_CHANGED_DURING_GENERATION: {
+      status: 409,
+      message: 'Le certificat a été modifié pendant la génération. Relancez la génération.',
+    },
+    // INSPECTION-V2H-H2A - M7 « Approbation documentaire »
+    M7_CLOSURE_NOT_TRUSTED: { status: 409, message: 'Le courrier de clôture signé par le DG doit être enregistré avant d’inviter le postulant au retrait.' },
+    M7_PHASE_NOT_FOUND: { status: 404, message: 'La phase de délivrance n’est pas ouverte pour ce dossier.' },
+    M7_PHASE_NOT_OPEN: { status: 409, message: 'La phase de délivrance est close : les courriers ne peuvent plus être modifiés.' },
+    M7_DELIVERABLES_NOT_AVAILABLE: { status: 409, message: 'Les courriers d’approbation documentaire ne sont pas disponibles pour ce dossier.' },
+    M7_DELIVERABLES_FROZEN: { status: 409, message: 'Le courrier de clôture est engagé : les courriers d’approbation documentaire ne peuvent plus être modifiés.' },
+    M7_DELIVERABLE_TYPE_INVALID: { status: 400, message: 'Type de courrier inconnu.' },
+    M7_APPLICABILITY_SUBJECT_INVALID: { status: 400, message: 'Sujet d’applicabilité inconnu (manuel qualité ou liste des capacités).' },
+    M7_APPLICABILITY_INVALID: { status: 400, message: 'Indiquez si le document est intégré au MPM (oui ou non).' },
+    M7_APPLICABILITY_REASON_REQUIRED: { status: 400, message: 'Un motif est requis pour déclarer le courrier non applicable.' },
+    M7_APPLICABILITY_REASON_TOO_LONG: { status: 400, message: 'Le motif ne doit pas dépasser 1000 caractères.' },
+    M7_DELIVERABLE_APPLICABILITY_PENDING: { status: 409, message: 'L’applicabilité de ce courrier doit d’abord être décidée.' },
+    M7_DELIVERABLE_NOT_APPLICABLE: { status: 409, message: 'Ce courrier est déclaré non applicable.' },
+    M7_DELIVERABLE_FINALIZED: { status: 409, message: 'Ce courrier a été validé et retourné au postulant : il ne peut plus être modifié.' },
+    M7_DELIVERABLE_DOCUMENT_REQUIRED: { status: 409, message: 'Déposez le PDF du courrier avant de le valider.' },
+    M7_DELIVERABLE_FILE_INVALID: { status: 409, message: 'Le PDF du courrier est manquant ou illisible.' },
+    M7_DELIVERABLE_DOCUMENT_CONFLICT: { status: 409, message: 'Ce fichier a déjà été utilisé pour une version antérieure de ce courrier.' },
+    CERTIFICATE_COLLECTION_INCONSISTENT: {
+      status: 409,
+      message: 'L’état de remise de ce certificat est incohérent avec la phase ou le dossier. Contactez un administrateur.',
     },
   },
   '[certificates]'

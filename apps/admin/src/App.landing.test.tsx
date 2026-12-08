@@ -98,6 +98,19 @@ describe('account with no role at all', () => {
   });
 });
 
+describe('INSPECTION-V2G-G2 - Cellule Inspection (FB-25)', () => {
+  it('a pure r3_agent lands on « Pilotage des inspections » under the « Inspections » entry, no second « Pilotage » menu', async () => {
+    mockRoles = ['r3_agent'];
+    renderWithProviders(<App />, { route: '/' });
+    expect(await screen.findByRole('heading', { name: 'Pilotage des inspections' })).toBeInTheDocument();
+    const labels = sidebarLabels();
+    expect(labels).toContain('Inspections');
+    expect(labels).not.toContain('Mes inspections');
+    expect(labels.filter(label => label === 'Pilotage')).toHaveLength(1);
+    expect(api.get).toHaveBeenCalledWith('/site-inspection/oversight');
+  });
+});
+
 describe('other roles keep their landing and navigation', () => {
   it('lets authenticated reception staff reach server-scoped inspection pages', async () => {
     mockRoles = ['reception'];

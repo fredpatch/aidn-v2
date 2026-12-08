@@ -1,13 +1,8 @@
-import fs from 'node:fs/promises';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { fileAddress } from '@aidn/shared';
 import type { DbExecutor } from '../../../shared/db/index.js';
 import { documentVersions, inspectionM6Closures, phaseClosureCircuits, uploadAssets } from '../../../shared/db/schema.js';
-import { UPLOADS_ROOT } from '../../../shared/uploads-root.js';
-import { resolveStoragePath } from '../../files/file-delivery.js';
-import { validateFileContent } from '../../uploads/file-content-validation.js';
 import { isDossierClosed } from '../../requests/dossier-open.js';
-import { hasTrustedManagedM6Closure } from '../pac/m6-closure.guard.js';
+import { isTrustedM6Closure, M6_OFFICIAL_OWNER, M6_SIGNED_OWNER, validPinnedPdf } from './m6-closure.trust.js';
 import { loadPacViewsByFnc, type PacReviewReadContext } from '../pac/pac.facts.js';
 import { pacReadinessOfEvidence } from '../pac/pac.readiness.facts.js';
 import type { PacReadinessView } from '../pac/pac.readiness.policy.js';
@@ -24,12 +19,15 @@ export interface M6ClosureAttemptView {
   cancelledAt: Date | null;
   cancelReason: string | null;
   officialDocument: ResultEvidenceFileView | null;
+  /** F2 - completion of the authoritative attempt (DG-signed return recorded). */
+  completedAt: Date | null;
+  signedDocument: ResultEvidenceFileView | null;
 }
 
 /** Internal staff projection only; the applicant projection never includes it. */
 export interface M6ClosureView {
   state: M6ClosureState;
-  circuitStatus: OpenCircuitStatus | null;
+  circuitStatus: OpenCircuitStatus | 'signed_returned' | null;
   blockers: string[];
   anomalies: string[];
   activeAttempt: M6ClosureAttemptView | null;
@@ -43,24 +41,11 @@ export interface M6ClosureRecords {
   attempts: ClosureRow[];
   circuits: CircuitRow[];
   officialDocuments: Map<number, ResultEvidenceFileView>;
+  /** F2 - validated DG-signed returns, by attempt id. */
+  signedDocuments: Map<number, ResultEvidenceFileView>;
 }
 
-const EMPTY: M6ClosureRecords = { attempts: [], circuits: [], officialDocuments: new Map() };
-
-/** Live integrity of a pinned PDF: owner, asset link, address, physical file and content. */
-async function validPinnedPdf(document: typeof documentVersions.$inferSelect, asset: typeof uploadAssets.$inferSelect, ownerType: string, ownerId: number): Promise<ResultEvidenceFileView | null> {
-  if (document.ownerType !== ownerType || document.ownerId !== ownerId || asset.linkedOwnerType !== ownerType || asset.linkedOwnerId !== ownerId
-    || document.fileUrl !== asset.fileUrl || asset.fileUrl !== fileAddress(asset.id) || document.mimeType !== 'application/pdf' || asset.mimeType !== 'application/pdf'
-    || !document.isCurrent || document.trashedAt || asset.orphanedAt) return null;
-  const path = resolveStoragePath(UPLOADS_ROOT, asset.storageKey);
-  if (!path) return null;
-  try {
-    const stat = await fs.stat(path);
-    if (!stat.isFile() || stat.size === 0 || stat.size !== asset.sizeBytes) return null;
-    await validateFileContent({ filePath: path, originalName: asset.originalName, declaredMime: asset.mimeType });
-    return { documentVersionId: document.id, assetId: asset.id, fileUrl: asset.fileUrl, originalName: asset.originalName, mimeType: 'application/pdf', sizeBytes: asset.sizeBytes };
-  } catch { return null; }
-}
+const EMPTY: M6ClosureRecords = { attempts: [], circuits: [], officialDocuments: new Map(), signedDocuments: new Map() };
 
 /** Every FB-24 attempt and closure circuit of the phases, plus the validated
  *  official courriers: three queries whatever the number of phases. */
@@ -77,21 +62,27 @@ export async function loadM6ClosureRecordsByPhase(
     .where(phaseIds.length ? inArray(inspectionM6Closures.phaseId, phaseIds) : sql`false`).orderBy(asc(inspectionM6Closures.id));
   const circuits = await executor.select().from(phaseClosureCircuits)
     .where(phaseIds.length ? inArray(phaseClosureCircuits.phaseId, phaseIds) : sql`false`).orderBy(asc(phaseClosureCircuits.id));
-  const versionIds = attempts.map(row => row.officialDocumentVersionId);
+  const versionIds = attempts.flatMap(row => row.signedDocumentVersionId ? [row.officialDocumentVersionId, row.signedDocumentVersionId] : [row.officialDocumentVersionId]);
   const documents = await executor.select({ document: documentVersions, asset: uploadAssets }).from(documentVersions)
     .innerJoin(uploadAssets, eq(uploadAssets.fileUrl, documentVersions.fileUrl))
-    .where(versionIds.length ? and(inArray(documentVersions.id, versionIds), eq(documentVersions.ownerType, 'inspection_m6_closure_courrier')) : sql`false`);
+    .where(versionIds.length ? and(inArray(documentVersions.id, versionIds), inArray(documentVersions.ownerType, [M6_OFFICIAL_OWNER, M6_SIGNED_OWNER])) : sql`false`);
   const officialDocuments = new Map<number, ResultEvidenceFileView>();
-  await Promise.all(attempts.filter(attempt => validateHistory || attempt.cancelledAt === null).map(async attempt => {
-    const candidate = documents.find(row => row.document.id === attempt.officialDocumentVersionId);
-    const file = candidate ? await validPinnedPdf(candidate.document, candidate.asset, 'inspection_m6_closure_courrier', attempt.id) : null;
-    if (file) officialDocuments.set(attempt.id, file);
-  }));
+  const signedDocuments = new Map<number, ResultEvidenceFileView>();
+  const validate = async (target: Map<number, ResultEvidenceFileView>, attemptId: number, versionId: number | null, ownerType: string) => {
+    const candidate = versionId ? documents.find(row => row.document.id === versionId) : undefined;
+    const file = candidate ? await validPinnedPdf(candidate.document, candidate.asset, ownerType, attemptId) : null;
+    if (file) target.set(attemptId, file);
+  };
+  await Promise.all(attempts.filter(attempt => validateHistory || attempt.cancelledAt === null).flatMap(attempt => [
+    validate(officialDocuments, attempt.id, attempt.officialDocumentVersionId, M6_OFFICIAL_OWNER),
+    validate(signedDocuments, attempt.id, attempt.signedDocumentVersionId, M6_SIGNED_OWNER),
+  ]));
   for (const phaseId of phaseIds) {
     result.set(phaseId, {
       attempts: attempts.filter(row => row.phaseId === phaseId),
       circuits: circuits.filter(row => row.phaseId === phaseId),
       officialDocuments,
+      signedDocuments,
     });
   }
   return result;
@@ -104,6 +95,25 @@ export interface M6ClosureContext {
   hasM7: boolean;
   member: boolean;
   readiness: PacReadinessView | null;
+  /** F2 - the M6 phase row and its result package, for the trusted predicate
+   *  (read models). Absent: trusted completion is not evaluated (false). */
+  phase?: { id: number; requestId: number; phaseCode: string; status: string; closedAt: Date | null; closureDocumentUrl: string | null };
+  resultPackage?: { id: number; phaseId: number } | null;
+}
+
+/** The trusted predicate over records already loaded (read models). */
+export function trustedCompletionOf(records: M6ClosureRecords, context: Pick<M6ClosureContext, 'phase' | 'resultPackage'>): boolean {
+  if (!context.phase) return false;
+  const attempts = records.attempts.filter(row => row.cancelledAt === null);
+  const attempt = attempts.length === 1 ? attempts[0] : null;
+  return isTrustedM6Closure({
+    phase: context.phase,
+    attempts,
+    circuit: attempt ? records.circuits.find(row => row.id === attempt.closureCircuitId) ?? null : null,
+    resultPackage: context.resultPackage ?? null,
+    official: attempt ? records.officialDocuments.get(attempt.id) ?? null : null,
+    signed: attempt ? records.signedDocuments.get(attempt.id) ?? null : null,
+  });
 }
 
 export function m6ClosureFactsOf(records: M6ClosureRecords, context: M6ClosureContext): M6ClosureFacts {
@@ -112,15 +122,21 @@ export function m6ClosureFactsOf(records: M6ClosureRecords, context: M6ClosureCo
   const owned = new Set(records.attempts.map(row => row.closureCircuitId));
   const generic = records.circuits.find(row => row.status !== 'cancelled' && !owned.has(row.id)) ?? null;
   return {
-    ...context,
+    managed: context.managed,
+    dossierOpen: context.dossierOpen,
+    phaseOpen: context.phaseOpen,
+    hasM7: context.hasM7,
+    member: context.member,
+    readiness: context.readiness,
     activeAttempt: active ? { circuitStatus: activeCircuit?.status ?? 'missing', completed: active.completedAt !== null } : null,
-    trustedCompleted: hasTrustedManagedM6Closure(),
+    trustedCompleted: trustedCompletionOf(records, context),
     genericCircuit: generic ? { status: generic.status } : null,
   };
 }
 
 function attemptView(row: ClosureRow, records: M6ClosureRecords): M6ClosureAttemptView {
-  return { id: row.id, depositedAt: row.startedAt, cancelledAt: row.cancelledAt, cancelReason: row.cancelReason, officialDocument: records.officialDocuments.get(row.id) ?? null };
+  return { id: row.id, depositedAt: row.startedAt, cancelledAt: row.cancelledAt, cancelReason: row.cancelReason, officialDocument: records.officialDocuments.get(row.id) ?? null,
+    completedAt: row.completedAt, signedDocument: records.signedDocuments.get(row.id) ?? null };
 }
 
 export function toM6ClosureView(records: M6ClosureRecords, context: M6ClosureContext): M6ClosureView {
@@ -133,8 +149,9 @@ export function toM6ClosureView(records: M6ClosureRecords, context: M6ClosureCon
   const mutable = context.managed && context.member && context.dossierOpen && context.phaseOpen && !context.hasM7;
   return {
     state,
-    circuitStatus: state === 'awaiting_dg_signature' && activeCircuit && OPEN_CIRCUIT_STATUSES.includes(activeCircuit.status)
-      ? activeCircuit.status as OpenCircuitStatus : null,
+    circuitStatus: state === 'closed' ? 'signed_returned'
+      : state === 'awaiting_dg_signature' && activeCircuit && OPEN_CIRCUIT_STATUSES.includes(activeCircuit.status)
+        ? activeCircuit.status as OpenCircuitStatus : null,
     blockers,
     anomalies,
     activeAttempt: active ? attemptView(active, records) : null,
@@ -157,6 +174,8 @@ export function closureContextOf(facts: InspectionResultFacts, evidence: Inspect
     hasM7: facts.hasM7,
     member: facts.member,
     readiness: evidence.pacReadiness ?? null,
+    phase: facts.phase,
+    resultPackage: facts.resultPackage ? { id: facts.resultPackage.id, phaseId: facts.resultPackage.phaseId } : null,
   };
 }
 

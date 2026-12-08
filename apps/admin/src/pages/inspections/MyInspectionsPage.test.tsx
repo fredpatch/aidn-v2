@@ -63,6 +63,9 @@ describe('<MyInspectionsPage> cockpit', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mes inspections');
     expect(within(pane()).getByText('Prévue')).toBeInTheDocument();
     expect(within(pane()).queryByText('Planifiée')).not.toBeInTheDocument();
+    // WORKSHOP-R1B - « Type de demande » uses the canonical dossier-type label.
+    expect(within(pane()).getByText('Certification d’un OMA')).toBeInTheDocument();
+    expect(within(pane()).queryByText('Délivrance')).not.toBeInTheDocument();
     expect(tabBtn(/^Visites à enregistrer/)).toHaveClass('border-anac-blue');
     expect(screen.getAllByRole('option')).toHaveLength(1);
     fireEvent.click(within(pane()).getByRole('button', { name: 'Enregistrer la tenue' }));

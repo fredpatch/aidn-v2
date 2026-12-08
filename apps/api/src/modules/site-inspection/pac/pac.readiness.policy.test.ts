@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { areAllRequiredPacsAccepted, isM6ReadyForClosureWorkflow, toPacReadinessView, type PacReadinessFncFacts } from './pac.readiness.policy.js';
-import { decideDeliveryOpening, decideGenericM6Closure, hasTrustedManagedM6Closure } from './m6-closure.guard.js';
+import { decideDeliveryOpening, decideGenericM6Closure } from './m6-closure.guard.js';
 
 const accepted = (fncId: number, evidenceValid = true): PacReadinessFncFacts => ({ fncId, latest: { reviewDecision: 'accepted', evidenceValid } });
 const submitted = (fncId: number): PacReadinessFncFacts => ({ fncId, latest: { reviewDecision: null, evidenceValid: true } });
@@ -56,11 +56,12 @@ describe('managed M6/M7 guards', () => {
     assert.equal(decideGenericM6Closure({ managed: false }), null);
     assert.equal(decideGenericM6Closure({ managed: true }), 'INSPECTION_M6_GENERIC_CLOSURE_NOT_ALLOWED');
   });
-  it('M7 needs a closed M6; managed M6 also needs trusted closure provenance, which does not exist before FB-24', () => {
-    assert.equal(hasTrustedManagedM6Closure(), false);
+  it('M7 needs a closed M6; managed M6 also needs trusted FB-24 closure provenance', () => {
     assert.equal(decideDeliveryOpening({ m6Status: null, managed: false, trustedManagedClosure: false }), 'M6_NOT_CLOSED');
     assert.equal(decideDeliveryOpening({ m6Status: 'open', managed: true, trustedManagedClosure: false }), 'M6_NOT_CLOSED');
     assert.equal(decideDeliveryOpening({ m6Status: 'closed', managed: true, trustedManagedClosure: false }), 'INSPECTION_M7_TRUSTED_M6_CLOSURE_REQUIRED');
     assert.equal(decideDeliveryOpening({ m6Status: 'closed', managed: false, trustedManagedClosure: false }), null);
+    assert.equal(decideDeliveryOpening({ m6Status: 'closed', managed: true, trustedManagedClosure: true }), null);
+    assert.equal(decideDeliveryOpening({ m6Status: 'open', managed: true, trustedManagedClosure: true }), 'M6_NOT_CLOSED');
   });
 });

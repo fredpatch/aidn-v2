@@ -87,4 +87,23 @@ describe('applicant inspection result publication', () => {
     expect(screen.getByLabelText('Nouvelle version du PAC')).toBeInTheDocument();
     expect(screen.queryByText('Accepter le PAC')).not.toBeInTheDocument();
   });
+
+  it('FB-24: in progress shows no document; closed publishes only the DG-signed courrier', () => {
+    const dossier = { completedAt: '2026-11-30T12:00:00Z', supervisionReport: file('supervision.pdf', 902), fncs: [], closureMeetingReport: file('cr-final-signe.pdf', 905) };
+    const pending = show({ ...base, resultDossier: dossier, closureCourrier: { state: 'in_progress' } });
+    expect(screen.getByText('Clôture en cours')).toBeInTheDocument();
+    expect(screen.queryByText('Courrier de clôture signé')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /courrier de clôture/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/La phase demeure en cours/)).toBeInTheDocument();
+    pending.unmount();
+
+    show({ ...base, phase: { id: 6, status: 'closed' }, resultDossier: dossier, closureCourrier: { state: 'closed', closedAt: '2026-12-03T10:00:00Z', signedCourrier: file('courrier-signe.pdf', 990) } });
+    expect(screen.getByText('Courrier de clôture signé')).toBeInTheDocument();
+    expect(screen.getByText('Phase clôturée')).toBeInTheDocument();
+    expect(screen.getByText(/Clôturée le 03\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Télécharger le courrier de clôture signé' })).toBeInTheDocument();
+    expect(screen.getByText(/La phase est clôturée/)).toBeInTheDocument();
+    expect(screen.queryByText('Clôture en cours')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/courrier/i)).not.toBeInTheDocument();
+  });
 });

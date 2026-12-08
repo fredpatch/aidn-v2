@@ -166,6 +166,23 @@ export const certificateStatusEnum = pgEnum('certificate_status', [
   'collected',
 ]);
 
+/** INSPECTION-V2H-H2A - M7 « Approbation documentaire »: the ANAC outgoing
+ *  acceptance / approval letters returned to the applicant in M7. Keyed by
+ *  role or document, never by person (one person in two roles = two letters). */
+export const M7_DELIVERABLE_TYPES = [
+  'responsible_manager_acceptance',
+  'maintenance_manager_acceptance',
+  'sms_manager_acceptance',
+  'quality_manager_acceptance',
+  'mpm_acceptance',
+  'quality_manual_acceptance',
+  'quality_manual_approval',
+  'capability_list_approval',
+] as const;
+export const m7DeliverableTypeEnum = pgEnum('m7_deliverable_type', M7_DELIVERABLE_TYPES);
+/** null on a conditional row = decision pending. */
+export const m7DeliverableApplicabilityEnum = pgEnum('m7_deliverable_applicability', ['required', 'not_applicable']);
+
 /** M8 - document version / trash pattern, reused across every upload point */
 export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   'dg_circuit_document',
@@ -191,6 +208,8 @@ export const documentOwnerTypeEnum = pgEnum('document_owner_type', [
   // INSPECTION-V2F - FB-24 official M6 closure courrier and its DG-signed return.
   'inspection_m6_closure_courrier',
   'inspection_m6_closure_courrier_signed',
+  // INSPECTION-V2H-H2A - M7 outgoing acceptance / approval letter (ownerId = m7_document_deliverables.id).
+  'm7_document_deliverable',
 ]);
 
 /** M3/M4 - blank template forms DN makes available for applicants to download
@@ -842,6 +861,53 @@ export const certificates = pgTable(
     uniqueIndex('certificates_request_id_idx').on(t.requestId),
   ]
 );
+
+/** INSPECTION-V2H-H2A - one row per M7 phase and deliverable type (eight
+ *  rows, created with M7, or on first DN access for an M7 opened earlier).
+ *  The letter itself is a document_versions row of owner
+ *  m7_document_deliverable (ownerId = this id); current_document_version_id
+ *  pins the version under review / returned. Finalized = validated by the DN
+ *  and returned to the applicant, in one step, then frozen. */
+export const m7DocumentDeliverables = pgTable('m7_document_deliverables', {
+  id: serial('id').primaryKey(),
+  phaseId: integer('phase_id').notNull(),
+  requestId: integer('request_id').notNull(),
+  deliverableType: m7DeliverableTypeEnum('deliverable_type').notNull(),
+  applicability: m7DeliverableApplicabilityEnum('applicability'),
+  applicabilityReason: text('applicability_reason'),
+  applicabilityDecidedByUserId: integer('applicability_decided_by_user_id').references(() => users.id, { onDelete: 'restrict' }),
+  applicabilityDecidedAt: timestamp('applicability_decided_at'),
+  currentDocumentVersionId: integer('current_document_version_id').references(() => documentVersions.id, { onDelete: 'restrict' }),
+  finalizedByUserId: integer('finalized_by_user_id').references(() => users.id, { onDelete: 'restrict' }),
+  finalizedAt: timestamp('finalized_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, t => [
+  foreignKey({
+    name: 'm7_document_deliverables_phase_request_fk',
+    columns: [t.phaseId, t.requestId],
+    foreignColumns: [phases.id, phases.requestId],
+  }).onDelete('restrict'),
+  uniqueIndex('m7_document_deliverables_phase_type_idx').on(t.phaseId, t.deliverableType),
+  index('m7_document_deliverables_request_idx').on(t.requestId),
+  // The four managers and the MPM are always required.
+  check('m7_document_deliverables_always_required_chk', sql`${t.deliverableType} NOT IN ('responsible_manager_acceptance', 'maintenance_manager_acceptance', 'sms_manager_acceptance', 'quality_manager_acceptance', 'mpm_acceptance') OR ${t.applicability} = 'required'`),
+  // A reason exists exactly for a not-applicable decision, which always names its author.
+  check('m7_document_deliverables_reason_chk', sql`(
+    (${t.applicability} IS DISTINCT FROM 'not_applicable' AND ${t.applicabilityReason} IS NULL)
+    OR (${t.applicability} = 'not_applicable' AND ${t.applicabilityReason} IS NOT NULL
+      AND ${t.applicabilityReason} = btrim(${t.applicabilityReason}) AND ${t.applicabilityReason} ~ '[^[:space:]]'
+      AND char_length(${t.applicabilityReason}) <= 1000
+      AND ${t.applicabilityDecidedByUserId} IS NOT NULL AND ${t.applicabilityDecidedAt} IS NOT NULL)
+  )`),
+  check('m7_document_deliverables_decision_pair_chk', sql`(${t.applicabilityDecidedByUserId} IS NULL) = (${t.applicabilityDecidedAt} IS NULL)`),
+  // Finalized = validated and returned: a required letter with its document.
+  check('m7_document_deliverables_finalized_chk', sql`(
+    (${t.finalizedAt} IS NULL AND ${t.finalizedByUserId} IS NULL)
+    OR (${t.finalizedAt} IS NOT NULL AND ${t.finalizedByUserId} IS NOT NULL
+      AND ${t.applicability} = 'required' AND ${t.currentDocumentVersionId} IS NOT NULL)
+  )`),
+]);
 
 // ── M8 - Document versions & trash (reused across every upload point) ──────
 export const documentVersions = pgTable(

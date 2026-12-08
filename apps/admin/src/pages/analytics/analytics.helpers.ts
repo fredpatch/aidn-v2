@@ -7,7 +7,7 @@ import {
   Hourglass,
   ShieldCheck,
 } from 'lucide-react';
-import { formatCalendarDuration } from '@aidn/shared';
+import { OMA_REQUEST_TYPE_CHOICES, OMA_REQUEST_TYPE_LABELS, formatCalendarDuration } from '@aidn/shared';
 import type { AnalyticsMetric } from '../../lib/api/analytics.types';
 
 export const PHASE_LABELS = {
@@ -66,13 +66,11 @@ export const KPI_EXPLANATIONS = [
   },
 ] as const;
 
-export const REQUEST_TYPE_OPTIONS = [
+/** WORKSHOP-R1B - canonical dossier-type labels (shared). */
+export const REQUEST_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: '', label: 'Tous les types' },
-  { value: 'recognition', label: 'Reconnaissance' },
-  { value: 'issuance', label: 'Délivrance' },
-  { value: 'modification', label: 'Modification' },
-  { value: 'renewal', label: 'Renouvellement' },
-] as const;
+  ...OMA_REQUEST_TYPE_CHOICES.map((value) => ({ value, label: OMA_REQUEST_TYPE_LABELS[value] })),
+];
 
 export const STATUS_OPTIONS = [
   { value: '', label: 'Tous les statuts' },
