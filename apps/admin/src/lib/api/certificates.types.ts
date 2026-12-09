@@ -38,6 +38,11 @@ export interface CertificateView {
   notifiedAt: string | null;
   collectedAt: string | null;
   approvalReferenceNumber: string | null;
+  /** ANO-05 - dossier_teams.approval_number (server-derived, read-only), the
+   *  number the certificate carries, and a stored value contradicting it. */
+  authoritativeApprovalNumber: string | null;
+  effectiveApprovalNumber: string | null;
+  approvalNumberMismatch: { storedApprovalReferenceNumber: string; authoritativeApprovalNumber: string } | null;
   expiresAt: string | null;
   initialIssueDate: string | null;
   currentIssueDate: string | null;

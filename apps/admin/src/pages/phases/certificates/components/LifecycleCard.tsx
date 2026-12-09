@@ -73,7 +73,11 @@ export default function LifecycleCard({
         <div className="space-y-2">
           {readOnly ? null : !paymentValidated ? (
             <p className="text-anac-muted text-xs">Le paiement doit être validé au préalable.</p>
-          ) : !scopeFilled || !certificate.approvalReferenceNumber ? (
+          ) : certificate.approvalNumberMismatch ? (
+            <p className="text-amber-800 text-xs">
+              Alignez le numéro d’agrément du certificat sur le numéro validé avant de générer.
+            </p>
+          ) : !scopeFilled || !certificate.effectiveApprovalNumber ? (
             <p className="text-anac-muted text-xs">
               Renseignez la référence et les 4 catégories de qualification avant de générer.
             </p>
@@ -91,7 +95,7 @@ export default function LifecycleCard({
               />
             </p>
           )}
-          {!readOnly && hasBeenGenerated && (
+          {!readOnly && hasBeenGenerated && !certificate.approvalNumberMismatch && (
             <Button
               size="sm"
               variant="secondary"

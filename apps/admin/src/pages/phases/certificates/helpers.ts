@@ -21,7 +21,7 @@ export function buildChecklist(bundle: CertificateBundle, m7?: M7DeliverablesVie
     { label: 'Facture envoyée au postulant', done: !!payment?.invoiceFileUrl },
     { label: 'Preuve de paiement soumise', done: !!payment?.proofFileUrl },
     { label: 'Paiement validé (certificat créé)', done: payment?.status === 'validated' },
-    { label: 'Champs du certificat renseignés', done: !!certificate?.approvalReferenceNumber },
+    { label: 'Champs du certificat renseignés', done: !!certificate?.effectiveApprovalNumber && !certificate.approvalNumberMismatch },
     { label: 'Document généré', done: (certificate?.status ?? 'in_preparation') !== 'in_preparation' },
     { label: 'Imprimé', done: !!certificate?.printedAt },
     { label: 'Retour signé enregistré', done: !!certificate?.signedAt && !!certificate?.signedFileUrl },
@@ -113,7 +113,18 @@ export function certificateWorkflowSummary(
     };
   }
 
-  if (!certificate.approvalReferenceNumber || !certificate.scopeDetails) {
+  if (certificate.status === 'in_preparation' && certificate.approvalNumberMismatch) {
+    return {
+      title: 'Numéro d’agrément à aligner',
+      description: 'Le numéro enregistré sur le certificat diffère du numéro d’agrément validé pour ce dossier.',
+      state: 'action_required',
+      owner: DN_OWNER,
+      phaseStatus,
+      metrics,
+    };
+  }
+
+  if (!certificate.effectiveApprovalNumber || !certificate.scopeDetails) {
     return {
       title: 'Champs du certificat à compléter',
       description: 'Renseigner les références administratives et le périmètre avant génération.',

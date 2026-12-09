@@ -54,6 +54,12 @@ export interface CertificateView {
   notifiedAt: Date | null;
   collectedAt: Date | null;
   approvalReferenceNumber: string | null;
+  // ANO-05 - dossier_teams.approval_number when the dossier has a final team
+  // (authoritative, read-only), the value the certificate carries, and a
+  // stored certificate value that contradicts it (reported, never overwritten).
+  authoritativeApprovalNumber: string | null;
+  effectiveApprovalNumber: string | null;
+  approvalNumberMismatch: { storedApprovalReferenceNumber: string; authoritativeApprovalNumber: string } | null;
   expiresAt: Date | null;
   initialIssueDate: Date | null;
   currentIssueDate: Date | null;

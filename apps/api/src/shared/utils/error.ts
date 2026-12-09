@@ -903,6 +903,19 @@ export const handleCertificatesError = createErrorHandler(
       status: 409,
       message: 'Le certificat a été modifié pendant la génération. Relancez la génération.',
     },
+    // ANO-05 - agreement number
+    APPROVAL_REFERENCE_NUMBER_INVALID: {
+      status: 400,
+      message: 'Le numéro de référence de l’agrément doit être un texte de 1 à 100 caractères.',
+    },
+    APPROVAL_NUMBER_AUTHORITATIVE: {
+      status: 409,
+      message: 'Ce dossier a un numéro d’agrément validé lors de la constitution finale de l’équipe : le certificat ne peut pas porter un autre numéro.',
+    },
+    APPROVAL_NUMBER_MISMATCH: {
+      status: 409,
+      message: 'Le numéro enregistré sur le certificat diffère du numéro d’agrément validé pour ce dossier. Alignez-le avant de générer ou d’imprimer le certificat.',
+    },
     // INSPECTION-V2H-H2A - M7 « Approbation documentaire »
     M7_CLOSURE_NOT_TRUSTED: { status: 409, message: 'Le courrier de clôture signé par le DG doit être enregistré avant d’inviter le postulant au retrait.' },
     M7_PHASE_NOT_FOUND: { status: 404, message: 'La phase de délivrance n’est pas ouverte pour ce dossier.' },
