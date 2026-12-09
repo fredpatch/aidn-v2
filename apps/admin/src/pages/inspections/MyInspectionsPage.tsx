@@ -20,7 +20,9 @@ import {
 import { useQueueTab } from '../../lib/cockpit/useQueueTab';
 import { useUrlSelection } from '../../lib/cockpit/useUrlSelection';
 import { cn } from '../../lib/utils';
+import { canViewInspectionOversight } from '@aidn/shared';
 import { InspectionPane } from './InspectionPane';
+import { OVERSIGHT_HISTORY_TITLE } from './oversight/oversightCopy';
 import {
   INSPECTION_TABS,
   INSPECTION_TAB_MODES,
@@ -38,6 +40,9 @@ const EMPTY_COUNTS = { to_hold: 0, verdict_due: 0, result_incomplete: 0, awaitin
 export default function MyInspectionsPage() {
   const { user } = useAuth();
   const roles = user?.roles ?? [];
+  // ANO-04 - oversight readers (Cellule Inspection, SU) reach this view as the
+  // history of followed inspections; team members keep « Mes inspections ».
+  const oversight = canViewInspectionOversight(roles);
   const query = useQuery({ queryKey: queryKeys.siteInspection.myQueue(), queryFn: fetchMyQueue });
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
   const counts = query.data?.counts ?? EMPTY_COUNTS;
@@ -71,7 +76,7 @@ export default function MyInspectionsPage() {
 
   return (
     <CockpitPage
-      title={roles.includes('SU') ? 'Inspections - Cellule Inspection' : 'Mes inspections'}
+      title={oversight ? OVERSIGHT_HISTORY_TITLE : 'Mes inspections'}
       metrics={inspectionMetrics(items, counts)}
       search={{
         value: search,
@@ -124,7 +129,7 @@ export default function MyInspectionsPage() {
             const button = actionButtonRef.current;
             if (button && !button.disabled) button.focus();
           }}
-          renderRow={(item) => <InspectionRow item={item} />}
+          renderRow={(item) => <InspectionRow item={item} oversight={oversight} />}
         />
       }
       pane={
@@ -142,7 +147,7 @@ export default function MyInspectionsPage() {
 
 /** One list row: organisation and visit date, reference and place, badges,
  *  then the callout title. */
-function InspectionRow({ item }: { item: InspectionQueueItem }) {
+function InspectionRow({ item, oversight }: { item: InspectionQueueItem; oversight: boolean }) {
   return (
     <>
       <span className="truncate text-sm font-medium text-anac-text">{item.organisationName}</span>
@@ -170,7 +175,7 @@ function InspectionRow({ item }: { item: InspectionQueueItem }) {
                 : 'text-anac-muted'
           )}
         >
-          {inspectionCallout(item).title}
+          {inspectionCallout(item, { oversight }).title}
         </span>
       </span>
     </>

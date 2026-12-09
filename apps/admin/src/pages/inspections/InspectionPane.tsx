@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, FileText, MapPin, XCircle } from 'lucide-react';
-import { omaRequestTypeLabel, type InternalRole } from '@aidn/shared';
+import { canViewInspectionOversight, omaRequestTypeLabel, type InternalRole } from '@aidn/shared';
 import { Button, buttonVariants } from '../../components/ui/button';
 import { ClosedDossierBadge } from '../../components/common/ClosedDossierBadge';
 import { QueueEmptyPane, QueueReadingPane } from '../../components/cockpit/QueueReadingPane';
@@ -75,10 +75,14 @@ export function InspectionPane({
     },
   });
 
-  if (!item) return <QueueEmptyPane title="Sélectionnez une mission" description="Le détail de la mission et l’action apparaîtront ici." />;
+  // ANO-04 - the Cellule Inspection follows inspections; assigned team members keep « mission ».
+  const oversight = canViewInspectionOversight(roles);
+  if (!item) return oversight
+    ? <QueueEmptyPane title="Sélectionnez une inspection" description="Le détail de l’inspection apparaîtra ici." />
+    : <QueueEmptyPane title="Sélectionnez une mission" description="Le détail de la mission et l’action apparaîtront ici." />;
 
   const busy = markHeldMutation.isPending || verdictMutation.isPending;
-  const copy = inspectionCallout(item);
+  const copy = inspectionCallout(item, { oversight });
 
   async function onVerdictSubmit(values: { verdict: VerdictValue; note: string }) {
     if (!item) return;
@@ -133,7 +137,7 @@ export function InspectionPane({
 
   return (
     <QueueReadingPane
-      ariaLabel={`Détail de la mission ${item.requestReference}`}
+      ariaLabel={`${oversight ? 'Détail de l’inspection' : 'Détail de la mission'} ${item.requestReference}`}
       header={
         <>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
@@ -166,7 +170,7 @@ export function InspectionPane({
             to={`/demandes/${item.requestId}/demonstration-inspection`}
             className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'justify-center')}
           >
-            Ouvrir la mission
+            {oversight ? 'Ouvrir l’inspection' : 'Ouvrir la mission'}
           </Link>
         ),
         blockReason: copy.blockReason,
@@ -174,7 +178,7 @@ export function InspectionPane({
     >
       {managed && <InspectionExecutionCard execution={item} siteVisit={item.siteVisit} requestId={String(item.requestId)} planId={item.executionPlanId} documentVersionId={item.executionDocumentVersionId} canMarkPerformed={item.capabilities?.canMarkInspectionPerformed === true && !item.dossierClosed} />}
       {item.resultEvidence && <InspectionResultEvidenceCard key={`${item.requestId}:${item.resultEvidence.packageId}`} phaseId={item.phaseId} requestId={String(item.requestId)} evidence={item.resultEvidence} />}
-      <PanelBlock title="Détails de la mission" icon={ClipboardList}>
+      <PanelBlock title={oversight ? 'Détails de l’inspection' : 'Détails de la mission'} icon={ClipboardList}>
         <Info label="Type de demande" value={omaRequestTypeLabel(item.requestType) ?? item.requestType} />
         <Info label="Paiement" value={paymentLabel(item.payment?.status)} />
         <Info label="Visite" value={visitLabel(item.siteVisit.status)} />

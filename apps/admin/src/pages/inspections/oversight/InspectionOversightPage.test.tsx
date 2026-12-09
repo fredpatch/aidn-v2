@@ -48,6 +48,12 @@ describe('<InspectionsHome> oversight mode', () => {
     renderWithProviders(<InspectionsHome />, { route: '/mes-inspections' });
     expect(await screen.findByRole('heading', { name: 'Pilotage des inspections' })).toBeInTheDocument();
     expect(screen.getByText('Suivi en lecture seule des dossiers en phase d’inspection')).toBeInTheDocument();
+    // ANO-04 - oversight wording, never mission ownership; same legacy target.
+    expect(screen.getByRole('link', { name: 'Historique des inspections suivies' })).toHaveAttribute('href', '/mes-inspections?vue=missions');
+    expect(screen.queryByText(/Mes missions|Mes inspections/)).not.toBeInTheDocument();
+    // Read-only: no upload, no submit or record action on the CI page.
+    expect(document.querySelector('input[type=file]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Enregistrer|Soumettre|Créer|Valider|Téléverser|Déposer/ })).not.toBeInTheDocument();
     // Server counts are shown as is, never recounted from the loaded subset.
     await waitFor(() => expect(tabs()).toEqual(['En cours7', 'PAC en cours4', 'Prêt pour clôture0', 'Circuit de clôture0', 'Clôturés2', 'Tous13']));
     expect(screen.getByText('inspections en cours').parentElement).toHaveTextContent('7 inspections en cours');
@@ -154,7 +160,9 @@ describe('<InspectionsHome> oversight mode', () => {
     reception.unmount();
     state.roles = ['r3_agent'];
     renderWithProviders(<InspectionsHome />, { route: '/mes-inspections?vue=missions' });
-    expect(await screen.findByRole('heading', { name: 'Mes inspections' })).toBeInTheDocument();
+    // ANO-04 - same legacy queue, named for what the Cellule does: follow inspections.
+    expect(await screen.findByRole('heading', { name: 'Historique des inspections suivies' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mes inspections' })).not.toBeInTheDocument();
     expect(get.mock.calls.map(call => call[0])).not.toContain('/site-inspection/oversight');
   });
 });

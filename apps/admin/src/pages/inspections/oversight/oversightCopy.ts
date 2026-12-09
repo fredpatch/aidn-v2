@@ -17,6 +17,9 @@ import type { CockpitMetric } from '../../../components/cockpit/CockpitMetrics';
 
 export const OVERSIGHT_TITLE = 'Pilotage des inspections';
 export const OVERSIGHT_SUBTITLE = 'Suivi en lecture seule des dossiers en phase d’inspection';
+/** ANO-04 - the Cellule Inspection follows inspections, it does not own
+ *  « missions »: name of the legacy queue view (`?vue=missions`) for oversight readers. */
+export const OVERSIGHT_HISTORY_TITLE = 'Historique des inspections suivies';
 export const ANOMALY_NOTICE = 'Anomalie de clôture - à signaler à la DN';
 export const DOCUMENT_UNAVAILABLE = 'Document indisponible';
 

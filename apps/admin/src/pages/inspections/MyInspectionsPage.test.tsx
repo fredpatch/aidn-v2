@@ -60,7 +60,8 @@ describe('<MyInspectionsPage> cockpit', () => {
     );
     renderPage();
     await screen.findAllByRole('option');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mes inspections');
+    // ANO-04 - the Cellule Inspection follows inspections: no « Mes inspections ».
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Historique des inspections suivies');
     expect(within(pane()).getByText('Prévue')).toBeInTheDocument();
     expect(within(pane()).queryByText('Planifiée')).not.toBeInTheDocument();
     // WORKSHOP-R1B - « Type de demande » uses the canonical dossier-type label.
@@ -91,7 +92,7 @@ describe('<MyInspectionsPage> cockpit', () => {
     expect(
       within(article).queryByRole('button', { name: 'Enregistrer la tenue' })
     ).not.toBeInTheDocument();
-    expect(within(article).getByRole('link', { name: 'Ouvrir la mission' })).toBeInTheDocument();
+    expect(within(article).getByRole('link', { name: 'Ouvrir l’inspection' })).toBeInTheDocument();
   });
 
   it('an unpaid mission owned by the applicant names Postulant', async () => {
@@ -134,7 +135,7 @@ describe('<MyInspectionsPage> cockpit', () => {
     );
     renderPage('/mes-inspections?id=site_visit:1');
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      'Inspections - Cellule Inspection'
+      'Historique des inspections suivies'
     );
     const other = await screen.findByRole('article', { name: /DEM-CI-01/ });
     expect(within(other).getByText('Agent CI : Autre Agent')).toBeInTheDocument();
@@ -342,5 +343,25 @@ describe('managed final-team inspections', () => {
     await screen.findAllByRole('option');
     expect(within(pane()).queryByRole('button', { name: "Soumettre l'avis" })).not.toBeInTheDocument();
     expect(within(pane()).queryByText("Avis d'inspection à rendre")).not.toBeInTheDocument();
+  });
+
+  it('ANO-04: the Cellule Inspection sees oversight wording, never « mission » ownership', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(queue([mission({ bucket: 'closed', actionKey: 'none' })], { closed: 1 }));
+    renderPage('/mes-inspections?tab=closed&id=site_visit:11');
+    const article = await screen.findByRole('article', { name: /Détail de l’inspection/ });
+    expect(within(article).getByText('Détails de l’inspection')).toBeInTheDocument();
+    expect(within(article).getByRole('link', { name: 'Ouvrir l’inspection' })).toBeInTheDocument();
+    expect(screen.queryByText(/Mes missions|Mes inspections|Mission clôturée|Ouvrir la mission|Détails de la mission/)).not.toBeInTheDocument();
+  });
+
+  it('ANO-04: an assigned team member keeps the operational « mission » wording', async () => {
+    roles = ['reception'];
+    vi.spyOn(api, 'get').mockResolvedValue(queue([mission({ bucket: 'closed', actionKey: 'none' })], { closed: 1 }));
+    renderPage('/mes-inspections?tab=closed&id=site_visit:11');
+    const article = await screen.findByRole('article', { name: /Détail de la mission/ });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mes inspections');
+    expect(within(article).getByText('Détails de la mission')).toBeInTheDocument();
+    expect(within(article).getByRole('link', { name: 'Ouvrir la mission' })).toBeInTheDocument();
+    expect(screen.queryByText('Historique des inspections suivies')).not.toBeInTheDocument();
   });
 });

@@ -49,6 +49,15 @@ describe('inspectionCallout', () => {
       'Visite non tenue'
     );
   });
+
+  it('ANO-04: the Cellule Inspection (oversight) reads « inspection », team members keep « mission »', () => {
+    const closed = mission({ bucket: 'closed', actionKey: 'none' });
+    expect(inspectionCallout(closed, { oversight: true }).title).toBe('Inspection clôturée');
+    expect(inspectionCallout(closed, { oversight: false }).title).toBe('Mission clôturée');
+    const closedDossier = mission({ blockReason: 'dossier_closed' });
+    expect(inspectionCallout(closedDossier, { oversight: true }).description).toBe('L’inspection reste consultable. Aucune action de la Cellule Inspection n’est possible.');
+    expect(inspectionCallout(closedDossier).description).toBe('La mission reste consultable. Aucune action de la Cellule Inspection n’est possible.');
+  });
 });
 
 describe('inspectionMetrics', () => {

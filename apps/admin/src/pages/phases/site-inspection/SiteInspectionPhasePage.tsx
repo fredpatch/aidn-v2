@@ -114,7 +114,7 @@ export default function SiteInspectionPhasePage() {
         <div className="mx-auto max-w-3xl space-y-5">
           <button
             // INSPECTION-V2G-G2 - oversight readers reach this legacy view from
-            // « Mes missions historiques », not from the pilotage list.
+            // « Historique des inspections suivies », not from the pilotage list.
             onClick={() => navigate(canViewInspectionOversight(user?.roles ?? []) ? '/mes-inspections?vue=missions' : '/mes-inspections')}
             className="text-xs text-anac-muted transition-colors hover:text-anac-navy"
           >
