@@ -20,6 +20,7 @@ import {
   formatDay,
   pacSummary,
 } from '../../../inspections/oversight/oversightCopy';
+import { PHASE_FOCUSED_VIEW } from '../../components/phaseLayout';
 
 /** INSPECTION-V2G-G2 - FB-25 dossier drill-down for the server's `oversight`
  *  audience. A dedicated presenter: no mutation hook, form, upload input or
@@ -30,7 +31,7 @@ export default function OversightInspectionView({ bundle, requestId }: { bundle:
   const pac = pacSummary(bundle.pac, bundle.fncCount);
   const closure = bundle.closure;
   return (
-    <div className="mx-auto max-w-3xl space-y-5" data-audience="oversight">
+    <div className={PHASE_FOCUSED_VIEW} data-audience="oversight">
       <button onClick={() => navigate('/mes-inspections')} className="text-xs text-anac-muted transition-colors hover:text-anac-navy">
         {'<-'} Retour au pilotage des inspections
       </button>

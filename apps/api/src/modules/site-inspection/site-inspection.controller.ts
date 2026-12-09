@@ -188,7 +188,8 @@ export async function submitVerdict(req: Request, res: Response): Promise<void> 
       Number(req.params.phaseId),
       req.user!.userId,
       verdict,
-      note
+      note,
+      req.user!.roles
     );
     res.status(201).json(inspection);
   } catch (error) {

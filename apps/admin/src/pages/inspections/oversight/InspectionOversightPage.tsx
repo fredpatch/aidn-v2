@@ -19,6 +19,7 @@ import {
   ANOMALY_NOTICE,
   OVERSIGHT_SUBTITLE,
   OVERSIGHT_TAB_KEYS,
+  OVERSIGHT_HISTORY_TITLE,
   OVERSIGHT_TITLE,
   STAGE_LABELS,
   closureLabel,
@@ -101,7 +102,7 @@ export default function InspectionOversightPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-anac-muted">
           <p>{OVERSIGHT_SUBTITLE}</p>
           <Link to="/mes-inspections?vue=missions" className="font-semibold text-anac-blue hover:underline">
-            Mes missions historiques
+            {OVERSIGHT_HISTORY_TITLE}
           </Link>
         </div>
       }

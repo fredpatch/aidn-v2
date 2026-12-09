@@ -19,6 +19,7 @@ import ScopeDetailsCard from './components/ScopeDetailsCard';
 import { buildChecklist, certificateWorkflowSummary, formatDate } from './helpers';
 import { useCertificateBundle } from './hooks/useCertificateBundle';
 import { CERTIFICATE_STATUS_LABELS, PAYMENT_STATUS_LABELS, m7BlockerLabel } from './constants';
+import { PHASE_FOCUSED_VIEW } from '../components/phaseLayout';
 
 const DN_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
 const S5_ROLES = ['s5_agent', 'SU'];
@@ -61,7 +62,7 @@ export default function CertificatesPhasePage() {
   if (isS5OnlyView) {
     return (
       <DossierStateValue state={dossierState}>
-        <div className="mx-auto max-w-3xl space-y-5">
+        <div className={PHASE_FOCUSED_VIEW}>
           <button
             onClick={() => navigate('/paiements-s5')}
             className="text-xs text-anac-muted transition-colors hover:text-anac-navy"

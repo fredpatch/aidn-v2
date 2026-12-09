@@ -35,6 +35,8 @@ const COMMON_ERRORS: ErrorMap = {
   INSPECTION_M6_CLOSURE_SIGNATURE_ROLE_REQUIRED: { status: 403, message: 'Seuls la Réception, l’Assistant(e) DG ou un SU conduisent le circuit de signature DG.' },
   // INSPECTION-V2G - FB-25 Cellule Inspection read-only oversight, re-read from the database.
   INSPECTION_OVERSIGHT_FORBIDDEN: { status: 403, message: 'Le pilotage des inspections est réservé à la Cellule Inspection.' },
+  // ANO-07 - the Cellule Inspection is read-only, legacy visits included.
+  INSPECTION_OVERSIGHT_READ_ONLY: { status: 403, message: 'La Cellule Inspection dispose d’un accès en lecture seule : seul un membre de l’équipe finale du dossier peut enregistrer cette action.' },
   INSPECTION_M6_CLOSURE_STALE: { status: 409, message: 'Ce courrier de clôture n’est plus la tentative en cours. Actualisez la tâche.' },
   INSPECTION_M6_CLOSURE_ALREADY_COMPLETED: { status: 409, message: 'Le retour signé de ce courrier est déjà enregistré ; la phase M6 est clôturée.' },
   INSPECTION_M6_CLOSURE_ALREADY_IN_SIGNATURE: { status: 409, message: 'Ce courrier est déjà en circuit de signature DG.' },
@@ -902,6 +904,19 @@ export const handleCertificatesError = createErrorHandler(
     CERTIFICATE_CHANGED_DURING_GENERATION: {
       status: 409,
       message: 'Le certificat a été modifié pendant la génération. Relancez la génération.',
+    },
+    // ANO-05 - agreement number
+    APPROVAL_REFERENCE_NUMBER_INVALID: {
+      status: 400,
+      message: 'Le numéro de référence de l’agrément doit être un texte de 1 à 100 caractères.',
+    },
+    APPROVAL_NUMBER_AUTHORITATIVE: {
+      status: 409,
+      message: 'Ce dossier a un numéro d’agrément validé lors de la constitution finale de l’équipe : le certificat ne peut pas porter un autre numéro.',
+    },
+    APPROVAL_NUMBER_MISMATCH: {
+      status: 409,
+      message: 'Le numéro enregistré sur le certificat diffère du numéro d’agrément validé pour ce dossier. Alignez-le avant de générer ou d’imprimer le certificat.',
     },
     // INSPECTION-V2H-H2A - M7 « Approbation documentaire »
     M7_CLOSURE_NOT_TRUSTED: { status: 409, message: 'Le courrier de clôture signé par le DG doit être enregistré avant d’inviter le postulant au retrait.' },

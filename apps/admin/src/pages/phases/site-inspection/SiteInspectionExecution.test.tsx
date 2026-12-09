@@ -54,3 +54,42 @@ describe('managed inspection execution', () => {
     expect(screen.queryByText(/Soumettre l'avis/)).not.toBeInTheDocument();
   });
 });
+
+/** ANO-07 - legacy (pre-V2) visits: the actions follow the server capability,
+ *  never the r3_agent role alone; historical records stay readable. */
+describe('legacy inspection actions (ANO-07)', () => {
+  const legacy = (extra = {}) => ({ phase: { id: 8, status: 'open', openedAt: '', closedAt: null }, payment: { id: 1, status: 'validated' }, siteVisit: { ...base().siteVisit }, inspection: null, ...extra });
+  const legacyShow = (extra = {}) => { state.bundle = legacy(extra); vi.spyOn(api, 'get').mockResolvedValue({ data: [] }); return renderWithProviders(<SiteInspectionPhasePage />); };
+  const NONE = { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: false, canMarkInspectionPerformed: false, canSubmitLegacyVerdict: false };
+
+  it('an r3_agent without the server capability sees the visit but cannot record it held', () => {
+    state.roles = ['r3_agent'];
+    legacyShow({ capabilities: NONE });
+    expect(screen.getByText(/Hangar/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Marquer comme tenue/ })).not.toBeInTheDocument();
+  });
+
+  it('an r3_agent without the server capability sees no opinion form on a held visit', () => {
+    state.roles = ['r3_agent'];
+    legacyShow({ siteVisit: { ...base().siteVisit, status: 'held' }, capabilities: NONE });
+    expect(screen.getByText('L’avis d’inspection n’a pas encore été enregistré.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Soumettre l'avis/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Verdict')).not.toBeInTheDocument();
+  });
+
+  it('the operational actor granted by the server keeps both actions', () => {
+    state.roles = ['r3_agent'];
+    const view = legacyShow({ capabilities: { ...NONE, canMarkInspectionPerformed: true } });
+    expect(screen.getByRole('button', { name: /Marquer comme tenue/ })).toBeInTheDocument();
+    view.unmount();
+    legacyShow({ siteVisit: { ...base().siteVisit, status: 'held' }, capabilities: { ...NONE, canSubmitLegacyVerdict: true } });
+    expect(screen.getByRole('button', { name: /Soumettre l'avis/ })).toBeInTheDocument();
+  });
+
+  it('a historical legacy opinion stays visible', () => {
+    state.roles = ['r3_agent'];
+    legacyShow({ siteVisit: { ...base().siteVisit, status: 'held' }, inspection: { id: 3, verdict: 'compliant', note: 'Avis historique', submittedAt: '2026-01-10T09:00:00Z', r3AgentId: 7 }, phase: { id: 8, status: 'closed', openedAt: '', closedAt: '2026-01-10T09:00:00Z' }, capabilities: NONE });
+    expect(screen.getByText('Avis historique')).toBeInTheDocument();
+    expect(screen.getByText('Phase clôturée automatiquement à la soumission de cet avis.')).toBeInTheDocument();
+  });
+});

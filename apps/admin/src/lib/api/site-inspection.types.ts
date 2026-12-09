@@ -132,7 +132,7 @@ export interface SiteInspectionBundle extends InspectionExecutionView {
   auditPlanHistory?: AuditPlanView[];
   planningStage?: 'plan_required' | 'awaiting_applicant_response' | 'revision_requested' | 'invoice_available' | 'awaiting_payment' | 'proof_pending_validation' | 'payment_validated' | 'historical_continuation' | 'read_only';
   planningBlocker?: string | null;
-  capabilities?: { canUploadPlan: boolean; canConfirmPlan: boolean; canRequestRevision: boolean; canSendInvoice: boolean; canMarkInspectionPerformed?: boolean };
+  capabilities?: { canUploadPlan: boolean; canConfirmPlan: boolean; canRequestRevision: boolean; canSendInvoice: boolean; canMarkInspectionPerformed?: boolean; canSubmitLegacyVerdict?: boolean };
   phase: {
     id: number;
     status: string;
@@ -149,7 +149,9 @@ export interface InspectionQueueItem extends OperationalQueueItem<InspectionBuck
   resultEvidence?: InspectionResultEvidenceView | null;
   executionPlanId?: number | null;
   executionDocumentVersionId?: number | null;
-  capabilities?: { canMarkInspectionPerformed: boolean };
+  /** Server-decided. ANO-07 - on a legacy visit, only the operational actor
+   *  (assigned final-team member, or assigned SU) gets them; never the CI. */
+  capabilities?: { canMarkInspectionPerformed: boolean; canSubmitLegacyVerdict?: boolean };
   phaseId: number;
   phaseStatus: string;
   requestType: string;

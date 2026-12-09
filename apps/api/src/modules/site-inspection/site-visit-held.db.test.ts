@@ -49,7 +49,19 @@ describe('SESSION1-COCKPIT-1 B4 site visit held (real PostgreSQL)', { skip }, ()
   const payment = (phaseId: number, status: string) =>
     pool.query(`INSERT INTO payments (phase_id, status) VALUES ($1, $2)`, [phaseId, status]);
 
-  async function siteVisit(phaseId: number, agentId: number, status = 'scheduled') {
+  /** ANO-07 - the legacy operational actor: assigned AND a final dossier-team member. */
+  async function finalTeamMember(phaseId: number, userId: number) {
+    const team = (await one(
+      `INSERT INTO dossier_teams (request_id, approval_number, finalized_by, finalized_at)
+       SELECT request_id, 'GA-SH', $2, now() FROM phases WHERE id = $1
+       ON CONFLICT (request_id) DO UPDATE SET updated_at = now() RETURNING id`,
+      [phaseId, userId]
+    )).id as number;
+    await pool.query(`INSERT INTO dossier_team_members (team_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [team, userId]);
+  }
+
+  async function siteVisit(phaseId: number, agentId: number, status = 'scheduled', { team = true } = {}) {
+    if (team) await finalTeamMember(phaseId, agentId);
     return (await one(
       `INSERT INTO meetings (phase_id, meeting_type, dn_agent_id, scheduled_at, status, confirmation_status)
        VALUES ($1, 'site_visit', $2, now() + interval '1 day', $3, 'not_required') RETURNING id`,
@@ -169,6 +181,32 @@ describe('SESSION1-COCKPIT-1 B4 site visit held (real PostgreSQL)', { skip }, ()
       await locker.query('ROLLBACK').catch(() => undefined);
       await locker.end();
     }
+  });
+
+  it('ANO-07: the Cellule Inspection agent assigned to a legacy visit, not on the final team, is refused before any state check; nothing written', async () => {
+    const ci = await user();
+    const d = await dossier();
+    await payment(d.phase, 'validated');
+    const visit = await siteVisit(d.phase, ci, 'scheduled', { team: false });
+    await assert.rejects(site.markAssignedSiteVisitHeld(visit, ci, undefined, ['r3_agent']), /INSPECTION_OVERSIGHT_READ_ONLY/);
+    await assert.rejects(site.markAssignedSiteVisitHeld(visit, ci), /INSPECTION_OVERSIGHT_READ_ONLY/, 'roles omitted: still refused');
+    const unpaid = await dossier();
+    await payment(unpaid.phase, 'awaiting_proof');
+    const unpaidVisit = await siteVisit(unpaid.phase, ci, 'scheduled', { team: false });
+    await assert.rejects(site.markAssignedSiteVisitHeld(unpaidVisit, ci, undefined, ['r3_agent']), /INSPECTION_OVERSIGHT_READ_ONLY/);
+    for (const id of [visit, unpaidVisit]) {
+      assert.equal(await statusOf(id), 'scheduled');
+      assert.equal(await heldAudits(id), 0);
+    }
+  });
+
+  it('ANO-07: an SU assigned to a legacy visit keeps its existing right, without a team', async () => {
+    const su = await user();
+    const d = await dossier();
+    await payment(d.phase, 'validated');
+    const visit = await siteVisit(d.phase, su, 'scheduled', { team: false });
+    assert.equal((await site.markAssignedSiteVisitHeld(visit, su, undefined, ['SU'])).status, 'held');
+    assert.equal(await heldAudits(visit), 1);
   });
 
   it('the verdict payment guard is unchanged: held + unpaid → PAYMENT_NOT_VALIDATED', async () => {

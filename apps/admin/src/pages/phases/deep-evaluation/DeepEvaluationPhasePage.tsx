@@ -20,6 +20,7 @@ import {
 } from './helpers';
 import { useDeepEvaluationBundle } from './hooks/useDeepEvaluationBundle';
 import { PAYMENT_STATUS_LABELS } from './constants';
+import { PHASE_FOCUSED_VIEW } from '../components/phaseLayout';
 
 const DN_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
 const S5_ROLES = ['s5_agent', 'SU'];
@@ -56,7 +57,7 @@ export default function DeepEvaluationPhasePage() {
   if (isS5OnlyView) {
     return (
       <DossierStateValue state={dossierState}>
-        <div className="mx-auto max-w-3xl space-y-5">
+        <div className={PHASE_FOCUSED_VIEW}>
           <button
             onClick={() => navigate('/paiements-s5')}
             className="text-xs text-anac-muted transition-colors hover:text-anac-navy"

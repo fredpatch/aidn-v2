@@ -336,7 +336,7 @@ describe('FB-25 G1 Cellule Inspection oversight', { skip: !process.env.DATABASE_
     const w = await world();
     assert.equal(await inspection.resolveInspectionReadAudience(w.pacProgress.request, w.ci, ['r3_agent']), 'oversight');
     assert.equal(await inspection.resolveInspectionReadAudience(w.scheduled.request, w.ci, ['r3_agent']), 'oversight', 'assigned visit on a managed dossier is not legacy');
-    assert.equal(await inspection.resolveInspectionReadAudience(w.legacyOpen.request, w.legacyAgent, ['r3_agent']), 'other', 'legacy assigned mission keeps its view');
+    assert.equal(await inspection.resolveInspectionReadAudience(w.legacyOpen.request, w.legacyAgent, ['r3_agent']), 'oversight', 'ANO-07: a legacy assigned CI agent reads, read-only');
     assert.equal(await inspection.resolveInspectionReadAudience(w.legacy.request, w.ci, ['r3_agent']), 'oversight');
     assert.equal(await inspection.resolveInspectionReadAudience(w.pacProgress.request, w.pacProgress.member, ['dn_agent']), 'dn');
     assert.equal(await inspection.resolveInspectionReadAudience(w.pacProgress.request, await user('fin', 's5_agent'), ['s5_agent']), 'finance');
@@ -544,11 +544,37 @@ describe('FB-25 G1 Cellule Inspection oversight', { skip: !process.env.DATABASE_
     assert.deepEqual(await snapshot(), before);
   });
 
-  it('legacy exception: the assigned agent still records its own legacy visit; managed visits stay refused', async () => {
+  it('ANO-07: no legacy exception - the assigned CI agent reads its legacy visit but cannot record it held nor submit an opinion; managed visits stay refused', async () => {
     const w = await world();
     await assert.rejects(inspection.markAssignedSiteVisitHeld(w.scheduledVisit, w.ci, { expectedPlanId: w.scheduledPlan.id, expectedDocumentVersionId: w.scheduledPlan.document }, ['r3_agent']));
-    const view = await inspection.markAssignedSiteVisitHeld(w.legacyOpenVisit, w.legacyAgent, undefined, ['r3_agent']);
-    assert.equal(view.status, 'held');
-    await assert.rejects(inspection.markAssignedSiteVisitHeld(w.legacyOpenVisit, w.ci, undefined, ['r3_agent']), /SITE_VISIT_NOT_ASSIGNED|MEETING_NOT_SCHEDULED/);
+    const ci = await user('legacy CI', 'r3_agent');
+    const legacy = await request();
+    await pool.query("INSERT INTO payments(phase_id,status,validated_at) VALUES($1,'validated',now())", [legacy.phase]);
+    const scheduled = await visit(legacy.phase, ci);
+    await assert.rejects(inspection.markAssignedSiteVisitHeld(scheduled, ci, undefined, ['r3_agent']), /INSPECTION_OVERSIGHT_READ_ONLY/);
+    await pool.query("UPDATE meetings SET status='held' WHERE id=$1", [scheduled]);
+    await assert.rejects(inspection.submitInspectionVerdict(legacy.phase, ci, 'compliant', 'Avis CI', ['r3_agent']), /INSPECTION_OVERSIGHT_READ_ONLY/);
+    assert.equal((await one('SELECT count(*) FROM site_inspections WHERE phase_id=$1', [legacy.phase])).count, '0');
+    assert.equal((await one('SELECT status FROM phases WHERE id=$1', [legacy.phase])).status, 'open');
+    assert.equal((await one("SELECT count(*) FROM audit_logs WHERE user_id=$1 AND action IN ('SITE_VISIT_HELD','INSPECTION_VERDICT_SUBMITTED','PHASE_CLOSED')", [ci])).count, '0');
+    // Still readable, as oversight: the legacy dossier and its visit stay visible.
+    assert.equal(await inspection.resolveInspectionReadAudience(legacy.request, ci, ['r3_agent']), 'oversight');
+    assert.equal((await oversight.getInspectionOversightBundle(legacy.request))!.stage, 'legacy');
+    assert.equal((await inspection.getMyQueue({ userId: ci, roles: ['r3_agent'] })).items.find(item => item.requestId === legacy.request)?.capabilities?.canSubmitLegacyVerdict, false);
+  });
+
+  it('ANO-07: the assigned agent who is a final dossier-team member is the operational actor and still records held and the opinion', async () => {
+    const operator = await user('legacy operator', 'r3_agent');
+    const legacy = await request();
+    await pool.query("INSERT INTO payments(phase_id,status,validated_at) VALUES($1,'validated',now())", [legacy.phase]);
+    const team = (await one("INSERT INTO dossier_teams(request_id,approval_number,finalized_by,finalized_at) VALUES($1,'GA-ANO07',$2,now()) RETURNING id", [legacy.request, operator])).id;
+    await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)', [team, operator]);
+    const scheduled = await visit(legacy.phase, operator);
+    const queued = (await inspection.getMyQueue({ userId: operator, roles: ['r3_agent'] })).items.find(item => item.requestId === legacy.request)!;
+    assert.deepEqual(queued.capabilities, { canMarkInspectionPerformed: true, canSubmitLegacyVerdict: false });
+    const bundle = await inspection.getBundleForRequest(legacy.request, 'dn', ['r3_agent'], operator);
+    assert.equal(bundle.capabilities?.canMarkInspectionPerformed, true);
+    assert.equal((await inspection.markAssignedSiteVisitHeld(scheduled, operator, undefined, ['r3_agent'])).status, 'held');
+    assert.equal((await inspection.submitInspectionVerdict(legacy.phase, operator, 'compliant', 'Avis équipe', ['r3_agent'])).verdict, 'compliant');
   });
 });

@@ -21,7 +21,9 @@ export const INSPECTION_TAB_MODES: Record<InspectionTab, QueueMode> = {
   all: 'history',
 };
 
-export function inspectionCallout(item: InspectionQueueItem): {
+/** ANO-04 - `oversight`: the reader is the Cellule Inspection (or SU), which
+ *  follows inspections; assigned team members keep the « mission » wording. */
+export function inspectionCallout(item: InspectionQueueItem, { oversight = false }: { oversight?: boolean } = {}): {
   title: string;
   description: string;
   blockReason: string | null;
@@ -29,8 +31,9 @@ export function inspectionCallout(item: InspectionQueueItem): {
   if (item.blockReason === 'dossier_closed')
     return {
       title: 'Dossier clos - consultation uniquement',
-      description:
-        'La mission reste consultable. Aucune action de la Cellule Inspection n’est possible.',
+      description: oversight
+        ? 'L’inspection reste consultable. Aucune action de la Cellule Inspection n’est possible.'
+        : 'La mission reste consultable. Aucune action de la Cellule Inspection n’est possible.',
       blockReason: null,
     };
   if (item.managedInspection || item.resultPackageId || item.executionPlanId) return {
@@ -61,7 +64,7 @@ export function inspectionCallout(item: InspectionQueueItem): {
     default:
       return item.bucket === 'closed'
         ? {
-            title: 'Mission clôturée',
+            title: oversight ? 'Inspection clôturée' : 'Mission clôturée',
             description: "L'avis d'inspection est enregistré.",
             blockReason: null,
           }

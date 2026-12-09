@@ -29,6 +29,7 @@ import { insertAssetWithAddress } from '../uploads/asset-registration.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { getTextValue } from '../system-parameters/system-parameters.service.js';
 import { generateCertificateReference } from './certificates.helpers.js';
+import { decideApprovalReferenceWrite, loadAuthoritativeApprovalNumber, resolveApprovalNumber } from './certificate-approval-number.js';
 import {
   EMPTY_SCOPE_DETAILS,
   type PaymentView,
@@ -107,6 +108,8 @@ async function toCertificateView(row: typeof certificates.$inferSelect): Promise
     notifiedAt: row.notifiedAt,
     collectedAt: row.collectedAt,
     approvalReferenceNumber: row.approvalReferenceNumber,
+    // ANO-05 - authoritative dossier number, effective value and mismatch state.
+    ...resolveApprovalNumber(await loadAuthoritativeApprovalNumber(db, row.requestId), row.approvalReferenceNumber),
     expiresAt: row.expiresAt,
     initialIssueDate: row.initialIssueDate,
     currentIssueDate: row.currentIssueDate,
@@ -291,7 +294,7 @@ export async function updateCertificateFields(
   certificateId: number,
   actorUserId: number,
   fields: {
-    approvalReferenceNumber?: string;
+    approvalReferenceNumber?: unknown;
     expiresAt?: string; // ISO date
     initialIssueDate?: string;
     currentIssueDate?: string;
@@ -300,8 +303,6 @@ export async function updateCertificateFields(
   }
 ): Promise<CertificateView> {
   const updates: Partial<typeof certificates.$inferInsert> = {};
-  if (fields.approvalReferenceNumber !== undefined)
-    updates.approvalReferenceNumber = fields.approvalReferenceNumber;
   if (fields.expiresAt !== undefined) updates.expiresAt = new Date(fields.expiresAt);
   if (fields.initialIssueDate !== undefined)
     updates.initialIssueDate = new Date(fields.initialIssueDate);
@@ -317,6 +318,14 @@ export async function updateCertificateFields(
     const locked = await lockCertificateForTransition(tx, certificateId);
     assertLockedDossierOpen(locked);
     if (!isCertificateContentEditable(locked.certificate.status)) throw new Error('CERTIFICATE_NOT_EDITABLE');
+    // ANO-05 - decided under the lock: a dossier with a validated number accepts
+    // only that number (an explicit alignment); a legacy dossier a bounded value.
+    const approvalReferenceNumber = decideApprovalReferenceWrite(
+      fields.approvalReferenceNumber,
+      await loadAuthoritativeApprovalNumber(tx, locked.request.id)
+    );
+    if (approvalReferenceNumber !== undefined) updates.approvalReferenceNumber = approvalReferenceNumber;
+    if (Object.keys(updates).length === 0) return locked.certificate;
     const [row] = await tx.update(certificates).set(updates).where(eq(certificates.id, certificateId)).returning();
     await logAudit(
       { userId: actorUserId, action: 'CERTIFICATE_FIELDS_UPDATED', module: 'M7', entityId: certificateId, requestId: locked.request.id },
@@ -378,7 +387,9 @@ async function renderInputsSnapshot(executor: DbExecutor, row: typeof certificat
     .innerJoin(organisations, eq(organisations.id, requests.organisationId))
     .where(eq(requests.id, row.requestId));
   const dgFullName = row.dgFullNameOverride ?? (await getTextValue('certificate_dg_full_name', 'Directeur Général'));
-  return JSON.stringify([certificateRenderSnapshot(row), organisation ?? null, dgFullName]);
+  // ANO-05 - the authoritative dossier number is a render input too.
+  const authoritativeApprovalNumber = await loadAuthoritativeApprovalNumber(executor, row.requestId);
+  return JSON.stringify([certificateRenderSnapshot(row), organisation ?? null, dgFullName, authoritativeApprovalNumber]);
 }
 
 // ── Generate the filled certificate (Puppeteer: load template, call
@@ -397,6 +408,11 @@ export async function generateCertificateDocument(
   // H1 - early refusal before rendering; decided again under the lock below.
   if (!isCertificateContentEditable(certificate.status)) throw new Error('CERTIFICATE_GENERATION_FROZEN');
   const renderedFrom = await renderInputsSnapshot(db, certificate);
+  // ANO-05 - the authoritative number wins; an unresolved stored mismatch is
+  // refused before rendering. The snapshot (stored + authoritative) rechecked
+  // under the lock below means a mismatch cannot appear unseen meanwhile.
+  const approval = resolveApprovalNumber(await loadAuthoritativeApprovalNumber(db, certificate.requestId), certificate.approvalReferenceNumber);
+  if (approval.approvalNumberMismatch) throw new Error('APPROVAL_NUMBER_MISMATCH');
 
   const [request] = await db.select().from(requests).where(eq(requests.id, certificate.requestId));
   if (!request) throw new Error('REQUEST_NOT_FOUND');
@@ -417,7 +433,7 @@ export async function generateCertificateDocument(
 
   const data: CertificateTemplateData = {
     deliveranceAuthorityCertificate,
-    approvalReferenceNumber: certificate.approvalReferenceNumber ?? '',
+    approvalReferenceNumber: approval.effectiveApprovalNumber ?? '',
     organisationName: organisation.name,
     legalAddress: organisation.legalAddress,
     phone: organisation.phone ?? '',
@@ -561,6 +577,10 @@ async function advanceSimpleStatus(
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
     assertLockedDossierOpen(locked);
     if (decideCertificateTransition(locked.certificate.status, status) === 'replay') return locked.certificate;
+    // ANO-05 - a certificate whose stored number contradicts the dossier's
+    // validated number is not printed until it is explicitly aligned.
+    if (status === 'printed' && resolveApprovalNumber(await loadAuthoritativeApprovalNumber(tx, locked.request.id), locked.certificate.approvalReferenceNumber).approvalNumberMismatch)
+      throw new Error('APPROVAL_NUMBER_MISMATCH');
     const [row] = await tx
       .update(certificates)
       .set({ status, [timestampField]: new Date() })

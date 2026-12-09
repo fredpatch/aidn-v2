@@ -18,7 +18,7 @@ process.env.JWT_REFRESH_SECRET ??= 'certificate-h1-db-test-refresh-secret';
 const DATABASE_URL = process.env.DATABASE_URL;
 const skip = DATABASE_URL ? false : 'DATABASE_URL not set (needs a migrated, disposable database)';
 
-const STAFF_ONLY_KEYS = ['id', 'reference', 'certificateType', 'typeOverriddenBy', 'createdAt', 'printedAt', 'signedAt', 'signedFileUrl', 'currentDocumentUrl', 'archivedAt', 'approvalReferenceNumber', 'expiresAt', 'initialIssueDate', 'currentIssueDate', 'dgFullNameOverride', 'scopeDetails', 'daysToDeliver', 'daysToCollect'];
+const STAFF_ONLY_KEYS = ['id', 'reference', 'certificateType', 'typeOverriddenBy', 'createdAt', 'printedAt', 'signedAt', 'signedFileUrl', 'currentDocumentUrl', 'archivedAt', 'approvalReferenceNumber', 'authoritativeApprovalNumber', 'effectiveApprovalNumber', 'approvalNumberMismatch', 'expiresAt', 'initialIssueDate', 'currentIssueDate', 'dgFullNameOverride', 'scopeDetails', 'daysToDeliver', 'daysToCollect'];
 
 describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip }, () => {
   let pool: pg.Pool;
@@ -512,5 +512,158 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
     await pool.query(`INSERT INTO user_roles (user_id, role) VALUES ($1, 's5_agent')`, [s5]);
     const { token } = fileGrant.createFileGrant({ assetId: scan.assetId, actor: { kind: 'staff', userId: s5, roles: ['s5_agent'] }, disposition: 'inline', secret: fileGrant.fileGrantSecret() });
     assert.equal((await fetch(`${baseUrl}/api/files/${scan.assetId}/content?grant=${encodeURIComponent(token)}`)).status, 403, 'grant issued under the old rule');
+  });
+
+  // ── ANO-05 - authoritative dossier approval number ───────────────────────
+
+  /** The dossier's final team with its validated number; `stored` replaces
+   *  the fixture's legacy certificate value (null = never entered). */
+  async function withFinalTeam(d: { request: number; certificate: number; user: number }, approvalNumber: string, stored: string | null) {
+    await pool.query(`INSERT INTO dossier_teams (request_id, approval_number, finalized_by, finalized_at) VALUES ($1, $2, $3, now())`, [d.request, approvalNumber, d.user]);
+    await pool.query('UPDATE certificates SET approval_reference_number = $2 WHERE id = $1', [d.certificate, stored]);
+  }
+  const storedNumber = async (certificate: number) =>
+    (await one('SELECT approval_reference_number AS v FROM certificates WHERE id = $1', [certificate])).v as string | null;
+  async function patchFields(d: { certificate: number; user: number }, body: unknown) {
+    const cookie = `${cookies.staff}=${jwt.signAccessToken({ kind: 'staff', userId: d.user, employeeCode: `E${d.user}`, roles: ['dn_agent'] })}`;
+    const response = await fetch(`${baseUrl}/api/certificates/${d.certificate}/fields`, { method: 'PATCH', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: response.status, json: (await response.json()) as { message?: string; effectiveApprovalNumber?: string | null } };
+  }
+  /** Puppeteer stub capturing the data handed to renderCertificate. */
+  function capturePuppeteer(t: TestContext) {
+    const rendered: Array<{ approvalReferenceNumber: string }> = [];
+    t.mock.method(puppeteer, 'launch', async () => ({
+      newPage: async () => ({
+        setContent: async () => undefined,
+        evaluate: async (_fn: unknown, data: { approvalReferenceNumber: string }) => { rendered.push(data); },
+        pdf: async () => Buffer.from('%PDF-1.4\nano05'),
+      }),
+      close: async () => undefined,
+    }) as never);
+    return rendered;
+  }
+
+  it('ANO-05: the finalized team number is exposed, effective and used exactly by the PDF', async (t) => {
+    const rendered = capturePuppeteer(t);
+    const d = await dossier();
+    await withFinalTeam(d, 'GA.5.3-01-2026', null);
+    try {
+      const staff = await http('GET', `/api/certificates/by-request/${d.request}`, { userId: d.user, roles: ['dn_agent'] });
+      assert.equal(staff.status, 200);
+      assert.equal(staff.json.certificate.authoritativeApprovalNumber, 'GA.5.3-01-2026');
+      assert.equal(staff.json.certificate.effectiveApprovalNumber, 'GA.5.3-01-2026');
+      assert.equal(staff.json.certificate.approvalNumberMismatch, null);
+      assert.equal(staff.json.certificate.approvalReferenceNumber, null, 'stored legacy value is not silently filled');
+      await cert.generateCertificateDocument(d.certificate, d.user);
+      assert.equal(rendered.length, 1);
+      assert.equal(rendered[0].approvalReferenceNumber, 'GA.5.3-01-2026');
+      assert.equal(await storedNumber(d.certificate), null, 'generation writes nothing to the stored number');
+      const applicant = await http('GET', `/api/certificates/by-request/${d.request}`, { applicantId: d.applicant });
+      assert.equal(JSON.stringify(applicant.json.certificate).includes('GA.5.3'), false, 'applicant projection unchanged');
+    } finally {
+      await removeGenerated(d.certificate);
+    }
+  });
+
+  it('ANO-05: a client value diverging from the authoritative number is refused, through the service and the API', async () => {
+    const d = await dossier();
+    await withFinalTeam(d, 'GA-1', null);
+    await assert.rejects(cert.updateCertificateFields(d.certificate, d.user, { approvalReferenceNumber: 'GA-2' }), { message: 'APPROVAL_NUMBER_AUTHORITATIVE' });
+    const response = await patchFields(d, { approvalReferenceNumber: 'GA-2', expiresAt: '2029-01-01' });
+    assert.equal(response.status, 409);
+    assert.match(response.json.message ?? "", /numéro d’agrément validé/);
+    const row = await one('SELECT approval_reference_number AS v, expires_at FROM certificates WHERE id = $1', [d.certificate]);
+    assert.deepEqual([row.v, row.expires_at], [null, null], 'nothing written, other fields included');
+    // Other fields stay editable without the number; the authoritative value itself is accepted.
+    const ok = await patchFields(d, { expiresAt: '2029-01-01' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.effectiveApprovalNumber, 'GA-1');
+    assert.equal((await patchFields(d, { approvalReferenceNumber: ' GA-1 ' })).status, 200);
+    assert.equal(await storedNumber(d.certificate), 'GA-1');
+  });
+
+  it('ANO-05: a matching stored value is accepted and generation proceeds', async (t) => {
+    const rendered = capturePuppeteer(t);
+    const d = await dossier();
+    await withFinalTeam(d, 'GA-1', 'GA-1');
+    try {
+      const staff = await http('GET', `/api/certificates/by-request/${d.request}`, { userId: d.user, roles: ['dn_agent'] });
+      assert.equal(staff.json.certificate.approvalNumberMismatch, null);
+      await cert.generateCertificateDocument(d.certificate, d.user);
+      assert.equal(rendered[0].approvalReferenceNumber, 'GA-1');
+    } finally {
+      await removeGenerated(d.certificate);
+    }
+  });
+
+  it('ANO-05: a mismatching stored value is reported, never overwritten, and blocks generation and printing until aligned', async (t) => {
+    const rendered = capturePuppeteer(t);
+    const d = await dossier();
+    await withFinalTeam(d, 'GA-1', 'APP-OLD');
+    try {
+      const staff = await http('GET', `/api/certificates/by-request/${d.request}`, { userId: d.user, roles: ['dn_agent'] });
+      assert.deepEqual(staff.json.certificate.approvalNumberMismatch, { storedApprovalReferenceNumber: 'APP-OLD', authoritativeApprovalNumber: 'GA-1' });
+      assert.equal(staff.json.certificate.effectiveApprovalNumber, 'GA-1');
+      await assert.rejects(cert.generateCertificateDocument(d.certificate, d.user), { message: 'APPROVAL_NUMBER_MISMATCH' });
+      assert.equal(rendered.length, 0, 'refused before rendering');
+      const generate = await http('POST', `/api/certificates/${d.certificate}/generate`, { userId: d.user, roles: ['dn_agent'] });
+      assert.equal(generate.status, 409);
+      assert.match(generate.json.message, /diffère du numéro d’agrément validé/);
+      await assert.rejects(cert.markPrinted(d.certificate, d.user), { message: 'APPROVAL_NUMBER_MISMATCH' });
+      assert.deepEqual([await storedNumber(d.certificate), (await one('SELECT status::text AS s FROM certificates WHERE id = $1', [d.certificate])).s], ['APP-OLD', 'in_preparation']);
+      assert.equal(await currentDocument(d.certificate), null);
+      // Explicit, audited alignment resolves it.
+      const aligned = await cert.updateCertificateFields(d.certificate, d.user, { approvalReferenceNumber: 'GA-1' });
+      assert.equal(aligned.approvalNumberMismatch, null);
+      await cert.generateCertificateDocument(d.certificate, d.user);
+      assert.equal(rendered[0].approvalReferenceNumber, 'GA-1');
+    } finally {
+      await removeGenerated(d.certificate);
+    }
+  });
+
+  it('ANO-05: an already printed certificate with a mismatch is reported and left unchanged', async () => {
+    const d = await dossier('printed');
+    await withFinalTeam(d, 'GA-1', 'APP-OLD');
+    const staff = await http('GET', `/api/certificates/by-request/${d.request}`, { userId: d.user, roles: ['dn_agent'] });
+    assert.deepEqual(staff.json.certificate.approvalNumberMismatch, { storedApprovalReferenceNumber: 'APP-OLD', authoritativeApprovalNumber: 'GA-1' });
+    await assert.rejects(cert.updateCertificateFields(d.certificate, d.user, { approvalReferenceNumber: 'GA-1' }), { message: 'CERTIFICATE_NOT_EDITABLE' });
+    assert.deepEqual([await storedNumber(d.certificate), (await one('SELECT status::text AS s FROM certificates WHERE id = $1', [d.certificate])).s], ['APP-OLD', 'printed']);
+  });
+
+  it('ANO-05: a legacy dossier without a final team keeps the manual number, trimmed, and the PDF uses it', async (t) => {
+    const rendered = capturePuppeteer(t);
+    const d = await dossier();
+    try {
+      const staff = await http('GET', `/api/certificates/by-request/${d.request}`, { userId: d.user, roles: ['dn_agent'] });
+      assert.deepEqual([staff.json.certificate.authoritativeApprovalNumber, staff.json.certificate.effectiveApprovalNumber, staff.json.certificate.approvalNumberMismatch], [null, 'APP-OLD', null]);
+      const saved = await patchFields(d, { approvalReferenceNumber: '  MANUEL-7  ' });
+      assert.equal(saved.status, 200);
+      assert.equal(await storedNumber(d.certificate), 'MANUEL-7');
+      await cert.generateCertificateDocument(d.certificate, d.user);
+      assert.equal(rendered[0].approvalReferenceNumber, 'MANUEL-7');
+    } finally {
+      await removeGenerated(d.certificate);
+    }
+  });
+
+  it('ANO-05: invalid manual values are controlled 400 errors and write nothing', async () => {
+    const d = await dossier();
+    for (const value of ['', '   ', 'x'.repeat(101), 42, null, ['A'], { a: 1 }]) {
+      const response = await patchFields(d, { approvalReferenceNumber: value });
+      assert.equal(response.status, 400, JSON.stringify(value));
+      assert.match(response.json.message ?? "", /1 à 100 caractères/);
+    }
+    assert.equal(await storedNumber(d.certificate), 'APP-OLD');
+  });
+
+  it('ANO-05: a final team recorded while the PDF renders makes it stale; it is not committed', async (t) => {
+    const d = await dossier();
+    await pool.query('UPDATE certificates SET approval_reference_number = NULL WHERE id = $1', [d.certificate]);
+    mockPuppeteer(t, async () => {
+      await pool.query(`INSERT INTO dossier_teams (request_id, approval_number, finalized_by, finalized_at) VALUES ($1, 'GA-LATE', $2, now())`, [d.request, d.user]);
+    });
+    await assert.rejects(cert.generateCertificateDocument(d.certificate, d.user), { message: 'CERTIFICATE_CHANGED_DURING_GENERATION' });
+    assert.equal(await currentDocument(d.certificate), null);
   });
 });
