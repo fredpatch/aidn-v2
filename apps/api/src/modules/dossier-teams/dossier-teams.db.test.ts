@@ -314,7 +314,7 @@ describe(
       }
       assert.equal(outcome, 'saved', 'role replacement must not form a users/roles lock cycle');
     });
-    it('reads a seeded final team independently and never copies the proposal into it or the certificate', async () => {
+    it('reads a seeded final team independently of the proposal; its number is authoritative over the certificate (ANO-05)', async () => {
       const id = await dossier();
       const team = await one(
         "INSERT INTO dossier_teams (request_id, approval_number, finalized_by, finalized_at) VALUES ($1,'FINAL-9',$2,now()) RETURNING id",
@@ -342,13 +342,20 @@ describe(
           .approval_reference_number,
         'CERT-OLD'
       );
+      // ANO-05 - the finalized team number is authoritative: an arbitrary
+      // different certificate number is refused, and the stored legacy value
+      // stays until an explicit alignment.
       const certificates = await import('../certificates/certificates.service.js');
-      const updatedCertificate = await certificates.updateCertificateFields(
-        certificate.id,
-        supervisor,
-        { approvalReferenceNumber: 'CERT-EDITED' }
+      const certificateRow = () => one('SELECT * FROM certificates WHERE id=$1', [certificate.id]);
+      const beforeRejected = await certificateRow();
+      await assert.rejects(
+        certificates.updateCertificateFields(certificate.id, supervisor, {
+          approvalReferenceNumber: 'CERT-EDITED',
+        }),
+        /APPROVAL_NUMBER_AUTHORITATIVE/
       );
-      assert.equal(updatedCertificate.approvalReferenceNumber, 'CERT-EDITED');
+      assert.deepEqual(await certificateRow(), beforeRejected, 'no certificate mutation');
+      assert.equal(beforeRejected.approval_reference_number, 'CERT-OLD');
       assert.deepEqual(await service.getDossierTeam(id), result);
       await pool.query('DELETE FROM certificates WHERE request_id=$1', [id]);
     });
