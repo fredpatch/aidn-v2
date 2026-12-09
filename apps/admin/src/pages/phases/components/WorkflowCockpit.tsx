@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import type { NextActionOwner, OperationalState } from '@aidn/shared';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -138,6 +138,18 @@ function infoToneClass(tone: WorkflowKeyInfoItem['tone']) {
   return 'text-anac-navy';
 }
 
+/** ANO-03 - bring the current step into view inside the horizontally
+ *  scrolling progression strip. Only the strip's own scrollLeft moves (never
+ *  scrollIntoView, which can also scroll the page vertically); nothing
+ *  happens when the strip does not overflow or the step is already visible. */
+export function revealCurrentStep(strip: HTMLElement | null, step: HTMLElement | null): void {
+  if (!strip || !step || strip.scrollWidth <= strip.clientWidth) return;
+  const stripBox = strip.getBoundingClientRect();
+  const stepBox = step.getBoundingClientRect();
+  if (stepBox.left >= stripBox.left && stepBox.right <= stripBox.right) return;
+  strip.scrollLeft += stepBox.left + stepBox.width / 2 - (stripBox.left + stripBox.width / 2);
+}
+
 /** K7b - provides the dossier state to the cards: a closed dossier is read-only. */
 export default function WorkflowCockpit(props: WorkflowCockpitProps) {
   const dossierState = useDossierState(props.requestId);
@@ -165,6 +177,11 @@ function WorkflowCockpitView({
   phaseAccessCodes,
 }: WorkflowCockpitProps & { dossierState: DossierState | null }) {
   const navigate = useNavigate();
+  const stripRef = useRef<HTMLOListElement>(null);
+  const currentStepRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    revealCurrentStep(stripRef.current, currentStepRef.current);
+  }, [currentCode]);
   const visiblePhases = PHASE_ROADMAP.filter(
     (phase) => !phaseAccessCodes || phaseAccessCodes.includes(phase.code)
   );
@@ -289,19 +306,35 @@ function WorkflowCockpitView({
           <ClosedDossierBanner />
 
           <section className="rounded-lg border border-anac-border bg-white px-5 py-4 shadow-sm">
-            <ol className="grid gap-2 md:grid-cols-5" aria-label="Progression du dossier">
+            {/* ANO-03 - below md the steps stack vertically (full-width rows);
+                from md they stay on one line inside this bounded strip: each
+                step keeps at least its label's width and the strip scrolls
+                horizontally instead of squeezing or overlapping labels. */}
+            <ol
+              ref={stripRef}
+              className="flex flex-col gap-2 md:flex-row md:gap-0 md:overflow-x-auto md:p-1 md:pb-2 md:[scrollbar-width:thin]"
+              aria-label="Progression du dossier"
+            >
               {visiblePhases.map((phase, index) => {
                 const status = phaseSummary?.find((item) => item.phaseCode === phase.code)?.status;
                 const isCurrent = phase.code === currentCode;
                 return (
-                  <li key={phase.code} className="relative min-w-0">
+                  <li
+                    key={phase.code}
+                    ref={isCurrent ? currentStepRef : undefined}
+                    className="relative min-w-0 md:min-w-max md:flex-1 md:shrink-0 md:basis-0 md:px-1"
+                  >
+                    {index > 0 && (
+                      <span className="absolute left-0 right-1/2 top-3.5 z-0 hidden h-px bg-anac-border md:block" aria-hidden="true" />
+                    )}
                     {index < visiblePhases.length - 1 && (
-                      <span className="absolute left-1/2 right-[-50%] top-3.5 z-0 hidden h-px bg-anac-border md:block" />
+                      <span className="absolute left-1/2 right-0 top-3.5 z-0 hidden h-px bg-anac-border md:block" aria-hidden="true" />
                     )}
                     <button
                       type="button"
                       onClick={() => requestId && navigate(`/demandes/${requestId}/${phase.path}`)}
                       disabled={isCurrent || !requestId}
+                      aria-current={isCurrent ? 'step' : undefined}
                       className={cn(
                         'relative z-10 flex w-full items-center gap-3 rounded px-2 py-1.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-anac-sky md:min-h-[72px] md:flex-col md:items-center md:justify-start md:text-center',
                         isCurrent ? 'bg-anac-blue/5' : 'hover:bg-anac-gray'
@@ -311,7 +344,7 @@ function WorkflowCockpitView({
                       <span className="min-w-0">
                         <span
                           className={cn(
-                            'block text-xs font-semibold',
+                            'block text-xs font-semibold md:whitespace-nowrap',
                             isCurrent
                               ? 'text-anac-blue'
                               : status === 'closed'
@@ -323,7 +356,7 @@ function WorkflowCockpitView({
                         </span>
                         <span
                           className={cn(
-                            'mt-0.5 block text-[10px]',
+                            'mt-0.5 block text-[10px] md:whitespace-nowrap',
                             status === 'closed'
                               ? 'text-anac-success'
                               : dossierClosed
