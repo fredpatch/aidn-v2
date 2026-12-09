@@ -108,6 +108,9 @@ describe('PATCH /api/meetings/:id/status refuses site visits (HTTP)', { skip }, 
        VALUES ($1, 'site_visit', $2, now() + interval '1 day', 'scheduled', 'not_required') RETURNING id`,
       [phase, ci]
     )).id as number;
+    // ANO-07 - the legacy operational actor is assigned AND on the final team.
+    const team = (await one(`INSERT INTO dossier_teams (request_id, approval_number, finalized_by, finalized_at) VALUES ($1, 'GA-MS', $2, now()) RETURNING id`, [request, ci])).id as number;
+    await pool.query(`INSERT INTO dossier_team_members (team_id, user_id) VALUES ($1, $2)`, [team, ci]);
     return { ci, request, visit };
   }
 
@@ -178,7 +181,7 @@ describe('PATCH /api/meetings/:id/status refuses site visits (HTTP)', { skip }, 
     assert.equal((await one(`SELECT status FROM meetings WHERE id = $1`, [meeting])).status, 'no_show');
   });
 
-  it('the dedicated CI path still records a paid visit held, and still refuses an unpaid one', async () => {
+  it('the dedicated path still records a paid visit held for its operational actor, and still refuses an unpaid one', async () => {
     const paid = await siteVisit('validated');
     const ok = await fetch(`${baseUrl}/api/site-inspection/site-visits/${paid.visit}/held`, {
       method: 'PATCH',

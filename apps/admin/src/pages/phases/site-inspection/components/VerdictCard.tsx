@@ -33,6 +33,9 @@ interface VerdictCardProps {
   inspection: InspectionView | null;
   paymentValidated: boolean;
   requestId: string | undefined;
+  /** ANO-07 - false: no form, the opinion is awaited (read-only). Default
+   *  true keeps the existing DN-side rendering unchanged. */
+  canSubmit?: boolean;
   setActionError: (message: string | null) => void;
 }
 
@@ -42,6 +45,7 @@ export default function VerdictCard({
   inspection,
   paymentValidated,
   requestId,
+  canSubmit = true,
   setActionError,
 }: VerdictCardProps) {
   const readOnly = useDossierReadOnly();
@@ -105,6 +109,8 @@ export default function VerdictCard({
         <ClosedDossierNote>Aucun avis - dossier clos.</ClosedDossierNote>
       ) : blockReason ? (
         <p className="text-anac-muted text-xs">{blockReason}</p>
+      ) : !canSubmit ? (
+        <p className="text-anac-muted text-xs">L’avis d’inspection n’a pas encore été enregistré.</p>
       ) : (
         <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-3">
           <p className="text-anac-muted text-xs">

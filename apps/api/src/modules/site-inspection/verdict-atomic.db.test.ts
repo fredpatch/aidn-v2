@@ -50,7 +50,7 @@ describe('BUG-M6-VERDICT-ATOMIC-1 submitInspectionVerdict (real PostgreSQL)', { 
   const one = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows[0];
 
   /** An open M6 with a validated payment and a held visit assigned to a fresh CI agent. */
-  async function readyM6(options: { dossierStatus?: string; phaseStatus?: string } = {}) {
+  async function readyM6(options: { dossierStatus?: string; phaseStatus?: string; team?: boolean } = {}) {
     const k = `${tag}-${++n}`;
     const agent = (await one(`INSERT INTO users (employee_code, full_name, email) VALUES ($1, 'Agent CI', $2) RETURNING id`, [`VA${k}`, `va-${k}@test.local`])).id as number;
     created.users.push(agent);
@@ -70,6 +70,11 @@ describe('BUG-M6-VERDICT-ATOMIC-1 submitInspectionVerdict (real PostgreSQL)', { 
        VALUES ($1, 'site_visit', $2, now() - interval '1 day', 'held', 'not_required') RETURNING id`,
       [phase, agent]
     )).id as number;
+    if (options.team ?? true) {
+      // ANO-07 - the legacy operational actor is assigned AND on the final team.
+      const team = (await one(`INSERT INTO dossier_teams (request_id, approval_number, finalized_by, finalized_at) VALUES ($1, 'GA-VA', $2, now()) RETURNING id`, [request, agent])).id as number;
+      await pool.query(`INSERT INTO dossier_team_members (team_id, user_id) VALUES ($1, $2)`, [team, agent]);
+    }
     return { agent, request, phase, visit };
   }
 
@@ -92,6 +97,20 @@ describe('BUG-M6-VERDICT-ATOMIC-1 submitInspectionVerdict (real PostgreSQL)', { 
       await pool.query(`DROP FUNCTION ${name}()`);
     }
   }
+
+  it('ANO-07: the Cellule Inspection agent assigned to the legacy visit, not on the final team, is refused; no opinion, no closure, no audit', async () => {
+    const m6 = await readyM6({ team: false });
+    await assert.rejects(site.submitInspectionVerdict(m6.phase, m6.agent, 'compliant', 'Avis CI', ['r3_agent']), /INSPECTION_OVERSIGHT_READ_ONLY/);
+    assert.equal((await inspections(m6.phase)).length, 0);
+    assert.equal((await phaseRow(m6.phase)).status, 'open');
+    assert.deepEqual(await auditsOf(m6.agent), []);
+  });
+
+  it('ANO-07: an SU assigned to the legacy visit keeps its existing right, without a team', async () => {
+    const m6 = await readyM6({ team: false });
+    assert.equal((await site.submitInspectionVerdict(m6.phase, m6.agent, 'compliant', 'Avis SU', ['SU'])).verdict, 'compliant');
+    assert.equal((await phaseRow(m6.phase)).status, 'closed');
+  });
 
   it('success: one opinion, M6 closed at the opinion time, one pair of audits (actor, M6, verdict)', async () => {
     const m6 = await readyM6();

@@ -8,7 +8,7 @@ import { OPERATIONAL_OWNERS } from '@aidn/shared';
 import { api } from '../../lib/axios';
 import type { InspectionQueueItem } from '../../lib/api/site-inspection.types';
 import { renderWithProviders } from '../../test/render';
-import { mission } from '../../test/inspectionFixtures';
+import { READ_ONLY, mission } from '../../test/inspectionFixtures';
 import MyInspectionsPage from './MyInspectionsPage';
 
 let roles = ['r3_agent'];
@@ -352,6 +352,37 @@ describe('managed final-team inspections', () => {
     expect(within(article).getByText('Détails de l’inspection')).toBeInTheDocument();
     expect(within(article).getByRole('link', { name: 'Ouvrir l’inspection' })).toBeInTheDocument();
     expect(screen.queryByText(/Mes missions|Mes inspections|Mission clôturée|Ouvrir la mission|Détails de la mission/)).not.toBeInTheDocument();
+  });
+
+  it('ANO-07: a Cellule Inspection agent assigned to a legacy visit opens it read-only: no « Enregistrer la tenue », no verdict form', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(
+      queue([mission({ capabilities: READ_ONLY }), verdictDue(2, { capabilities: READ_ONLY })], { to_hold: 1, verdict_due: 1 })
+    );
+    renderPage('/mes-inspections?vue=missions');
+    await screen.findAllByRole('option');
+    const toHold = pane();
+    expect(within(toHold).getByText('DEM-CI-01')).toBeInTheDocument();
+    expect(within(toHold).getByRole('link', { name: 'Ouvrir l’inspection' })).toBeInTheDocument();
+    expect(within(toHold).queryByRole('button', { name: 'Enregistrer la tenue' })).not.toBeInTheDocument();
+    fireEvent.click(tabBtn(/^Avis à rendre/));
+    const verdict = await screen.findByRole('article', { name: /DEM-CI-02/ });
+    expect(within(verdict).queryByLabelText('Note')).not.toBeInTheDocument();
+    expect(within(verdict).queryByRole('button', { name: "Soumettre l'avis" })).not.toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('ANO-07: an SU keeps the CTA on its own assignment when the server grants it, and none without the grant', async () => {
+    roles = ['SU'];
+    vi.spyOn(api, 'get').mockResolvedValue(queue([mission()], { to_hold: 1 }));
+    const { unmount } = renderPage('/mes-inspections?vue=missions');
+    await screen.findAllByRole('option');
+    expect(within(pane()).getByRole('button', { name: 'Enregistrer la tenue' })).toBeInTheDocument();
+    unmount();
+    vi.spyOn(api, 'get').mockResolvedValue(queue([mission({ capabilities: READ_ONLY })], { to_hold: 1 }));
+    renderPage('/mes-inspections?vue=missions');
+    await screen.findAllByRole('option');
+    expect(within(pane()).queryByRole('button', { name: 'Enregistrer la tenue' })).not.toBeInTheDocument();
   });
 
   it('ANO-04: an assigned team member keeps the operational « mission » wording', async () => {

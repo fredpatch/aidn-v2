@@ -144,7 +144,8 @@ export default function SiteInspectionPhasePage() {
                 requestId={requestId}
                 invoiceSent={!!bundle.payment?.invoiceFileUrl}
                 canScheduleVisit={false}
-                canMarkHeld
+                // ANO-07 - server capability: the legacy operational actor only.
+                canMarkHeld={bundle.capabilities?.canMarkInspectionPerformed === true}
                 setActionError={setActionError}
               />}
 
@@ -154,6 +155,7 @@ export default function SiteInspectionPhasePage() {
                 inspection={bundle.inspection}
                 paymentValidated={bundle.payment?.status === 'validated'}
                 requestId={requestId}
+                canSubmit={bundle.capabilities?.canSubmitLegacyVerdict === true}
                 setActionError={setActionError}
               />}
             </>

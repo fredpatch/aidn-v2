@@ -182,6 +182,10 @@ describe('D1 real execution transaction', { skip: !process.env.DATABASE_URL }, (
       assert.equal(legacyDnQueue.items.find(item=>item.phaseId===legacy.phase),undefined,'a newly reachable queue must not grant the old R3 assignment scope to a DN-only viewer');
       const deniedLegacy=await request('/site-visits/'+legacy.visit+'/held',legacy.primary,['dn_agent'],'PATCH',{}); assert.equal(deniedLegacy.status,403);
       assert.equal((await one('SELECT status FROM meetings WHERE id=$1',[legacy.visit])).status,'scheduled');
+      // ANO-07 - the assigned r3_agent outside the final team is the read-only Cellule Inspection.
+      const ciLegacy=await request('/site-visits/'+legacy.visit+'/held',legacy.primary,['r3_agent'],'PATCH',{}); assert.equal(ciLegacy.status,403); assert.equal((await ciLegacy.json() as {code:string}).code,'INSPECTION_OVERSIGHT_READ_ONLY');
+      assert.equal((await one('SELECT status FROM meetings WHERE id=$1',[legacy.visit])).status,'scheduled');
+      await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)',[legacy.team,legacy.primary]);
       assert.equal((await request('/site-visits/'+legacy.visit+'/held',legacy.primary,['r3_agent'],'PATCH',{})).status,200);
     } finally { await new Promise<void>(resolve=>server.close(()=>resolve())); }
   });

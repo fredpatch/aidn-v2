@@ -133,7 +133,11 @@ export function InspectionPane({
     ) : undefined;
 
   // D11/D14 - the services act only for the assigned agent, even for an SU.
-  const allowed = managed ? item.capabilities?.canMarkInspectionPerformed === true && !item.dossierClosed : canAct(item.owner, roles as InternalRole[]) && item.assignedToViewer && !!cta;
+  // ANO-07 - and on a legacy visit only when the server grants the action: the
+  // Cellule Inspection is read-only even on a visit assigned to it.
+  const legacyGranted = item.actionKey === 'record_visit_held' ? item.capabilities?.canMarkInspectionPerformed === true
+    : item.actionKey === 'submit_verdict' && item.capabilities?.canSubmitLegacyVerdict === true;
+  const allowed = managed ? item.capabilities?.canMarkInspectionPerformed === true && !item.dossierClosed : legacyGranted && canAct(item.owner, roles as InternalRole[]) && item.assignedToViewer && !!cta;
 
   return (
     <QueueReadingPane

@@ -35,6 +35,8 @@ const COMMON_ERRORS: ErrorMap = {
   INSPECTION_M6_CLOSURE_SIGNATURE_ROLE_REQUIRED: { status: 403, message: 'Seuls la Réception, l’Assistant(e) DG ou un SU conduisent le circuit de signature DG.' },
   // INSPECTION-V2G - FB-25 Cellule Inspection read-only oversight, re-read from the database.
   INSPECTION_OVERSIGHT_FORBIDDEN: { status: 403, message: 'Le pilotage des inspections est réservé à la Cellule Inspection.' },
+  // ANO-07 - the Cellule Inspection is read-only, legacy visits included.
+  INSPECTION_OVERSIGHT_READ_ONLY: { status: 403, message: 'La Cellule Inspection dispose d’un accès en lecture seule : seul un membre de l’équipe finale du dossier peut enregistrer cette action.' },
   INSPECTION_M6_CLOSURE_STALE: { status: 409, message: 'Ce courrier de clôture n’est plus la tentative en cours. Actualisez la tâche.' },
   INSPECTION_M6_CLOSURE_ALREADY_COMPLETED: { status: 409, message: 'Le retour signé de ce courrier est déjà enregistré ; la phase M6 est clôturée.' },
   INSPECTION_M6_CLOSURE_ALREADY_IN_SIGNATURE: { status: 409, message: 'Ce courrier est déjà en circuit de signature DG.' },

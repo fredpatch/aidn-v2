@@ -33,6 +33,7 @@ import { loadPacViewsByFnc, type PacReviewReadContext } from './pac/pac.facts.js
 import { pacReadinessOfEvidence } from './pac/pac.readiness.facts.js';
 import { closureContextOf, loadM6ClosureRecordsByPhase, toM6ClosureView } from './m6-closure/m6-closure.facts.js';
 import { canReadManagedInspectionAsOversight, loadInspectionOversightReader, requestHasM6Phase } from './oversight/oversight.access.js';
+import { canOperateLegacySiteVisit, isLegacySiteVisitOperator } from './legacy-operator.js';
 
 function toPaymentView(row: typeof payments.$inferSelect): PaymentView {
   return {
@@ -177,6 +178,12 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
     ...(planning ? audience === 'finance' ? { planningStage: planning.planningStage, planningBlocker: planning.planningBlocker,
       capabilities: { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: planning.capabilities.canSendInvoice } } : planning : {}),
     ...(execution?.managedInspection ? { capabilities: { ...(planning?.capabilities ?? { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: false }), canMarkInspectionPerformed: execution.allowed, canSubmitLegacyVerdict: false } } : {}),
+    // ANO-07 - legacy visit actions are server capabilities too: only the
+    // assigned operational actor (final team member, or assigned SU) gets them.
+    ...(audience === 'dn' && !execution?.managedInspection && siteVisitRow ? { capabilities: {
+      ...(planning?.capabilities ?? { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: false }),
+      ...(await legacyCapabilities(phase, siteVisitRow, payment ?? null, inspectionRow ?? null, viewerId, viewerRoles)),
+    } } : {}),
     ...(resultEvidence ? { resultEvidence } : {}),
     phase: {
       id: phase.id,
@@ -190,60 +197,40 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
   };
 }
 
-export async function assertR3AssignedToRequest(
-  requestId: number,
-  r3AgentId: number
-): Promise<void> {
-  const [phase] = await db
-    .select()
-    .from(phases)
-    .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
-  if (!phase) throw new Error('PHASE_NOT_FOUND');
-
-  const [siteVisit] = await db
-    .select()
-    .from(meetings)
-    .where(
-      and(
-        eq(meetings.phaseId, phase.id),
-        eq(meetings.meetingType, 'site_visit'),
-        eq(meetings.dnAgentId, r3AgentId),
-        // Access follows the current visit, not a superseded one.
-        ne(meetings.status, 'rescheduled')
-      )
-    );
-  if (!siteVisit) throw new Error('SITE_VISIT_NOT_ASSIGNED');
+/** ANO-07 - legacy (unmanaged) visit actions for one viewer. The dossier
+ *  state is still enforced by the services; this only decides who sees them. */
+async function legacyCapabilities(
+  phase: typeof phases.$inferSelect,
+  visit: typeof meetings.$inferSelect,
+  payment: typeof payments.$inferSelect | null,
+  inspection: typeof siteInspections.$inferSelect | null,
+  viewerId: number | undefined,
+  viewerRoles: readonly string[]
+): Promise<{ canMarkInspectionPerformed: boolean; canSubmitLegacyVerdict: boolean }> {
+  const operator = viewerId !== undefined && await isLegacySiteVisitOperator(db, { requestId: phase.requestId, userId: viewerId, assignedAgentId: visit.dnAgentId, roles: viewerRoles });
+  const open = operator && phase.status === 'open' && !inspection;
+  return {
+    canMarkInspectionPerformed: open && canRecordSiteVisitHeld(visit, payment),
+    canSubmitLegacyVerdict: open && visit.status === 'held' && payment?.status === 'validated',
+  };
 }
 
 export type InspectionReadAudience = 'dn' | 'finance' | 'other' | 'oversight';
 
-/** Staff read audience of a dossier's M6 bundle, in a fixed order. Existing
- *  audiences are unchanged (DN/SU, Finance, final team, legacy assigned
- *  r3_agent). INSPECTION-V2G - anyone else is served only as the read-only
- *  `oversight` audience, from a database re-read of the Cellule Inspection
- *  authority and an M6 phase on the request (FB-25). */
+/** Staff read audience of a dossier's M6 bundle, in a fixed order: DN/SU,
+ *  Finance, final team. INSPECTION-V2G - anyone else is served only as the
+ *  read-only `oversight` audience, from a database re-read of the Cellule
+ *  Inspection authority and an M6 phase on the request (FB-25). ANO-07 - this
+ *  includes an r3_agent still assigned to a legacy visit: the former `other`
+ *  mission view (held / verdict) is gone; a legacy operator who is on the
+ *  final team is already served as `dn`. */
 export async function resolveInspectionReadAudience(requestId: number, userId: number, roles: readonly string[]): Promise<InspectionReadAudience> {
   if (roles.some(role => ['dn_agent','dn_supervisor','SU'].includes(role))) return 'dn';
   if (roles.includes('s5_agent')) return 'finance';
   if (await isAssignedDossierTeamMember(db, requestId, userId)) return 'dn';
-  // The legacy assigned agent keeps its own mission view (held / verdict),
-  // only while the database still says it is an active r3_agent.
   const reader = await loadInspectionOversightReader(db, userId);
-  if (reader.active && reader.hasR3Agent && await isLegacyAssignedMission(requestId, userId)) return 'other';
   if (canReadManagedInspectionAsOversight(reader, { hasM6Phase: await requestHasM6Phase(db, requestId) })) return 'oversight';
   throw new Error('SITE_VISIT_NOT_ASSIGNED');
-}
-
-/** Current visit assigned to this agent on an M6 that is not managed (no
- *  audit plan, no result package): the only remaining operational CI scope. */
-async function isLegacyAssignedMission(requestId: number, userId: number): Promise<boolean> {
-  try {
-    await assertR3AssignedToRequest(requestId, userId);
-  } catch {
-    return false;
-  }
-  const [phase] = await db.select({ id: phases.id }).from(phases).where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
-  return !!phase && !(await isManagedInspection(db, phase.id));
 }
 
 // ── Invoice ───────────────────────────────────────────────────────────────
@@ -323,11 +310,15 @@ export async function markAssignedSiteVisitHeld(
   if (actorRoles && !actorRoles.some(role => role === 'r3_agent' || role === 'SU')) throw new Error('SITE_VISIT_NOT_ASSIGNED');
   await assertMeetingDossierOpen(db, meetingId);
   const [row] = await db
-    .select({ visit: meetings, payment: payments })
+    .select({ visit: meetings, payment: payments, requestId: phases.requestId })
     .from(meetings)
+    .innerJoin(phases, eq(phases.id, meetings.phaseId))
     .leftJoin(payments, eq(payments.phaseId, meetings.phaseId))
     .where(and(eq(meetings.id, meetingId), eq(meetings.meetingType, 'site_visit'), eq(meetings.dnAgentId, r3AgentId)));
   if (!row) throw new Error('SITE_VISIT_NOT_ASSIGNED');
+  // ANO-07 - being the assigned CI agent is not enough: the Cellule Inspection
+  // is read-only. Checked before any state precondition, so it never learns more.
+  if (!(await isLegacySiteVisitOperator(db, { requestId: row.requestId, userId: r3AgentId, assignedAgentId: row.visit.dnAgentId, roles: actorRoles ?? [] }))) throw new Error('INSPECTION_OVERSIGHT_READ_ONLY');
   if (row.visit.status !== 'scheduled') throw new Error('MEETING_NOT_SCHEDULED');
   // B4 - a visit is recorded as held only once its M6 payment is validated.
   if (!canRecordSiteVisitHeld(row.visit, row.payment)) throw new Error('SITE_VISIT_PAYMENT_NOT_VALIDATED');
@@ -362,7 +353,8 @@ export async function submitInspectionVerdict(
   phaseId: number,
   r3AgentId: number,
   verdict: 'compliant' | 'non_compliant' | 'compliant_with_reserves',
-  note: string
+  note: string,
+  actorRoles: readonly string[] = []
 ): Promise<InspectionView> {
   const inspection = await db.transaction(async (tx) => {
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
@@ -396,6 +388,8 @@ export async function submitInspectionVerdict(
       .orderBy(desc(meetings.scheduledAt));
     if (!siteVisit) throw new Error('SITE_VISIT_NOT_SCHEDULED');
     if (siteVisit.dnAgentId !== r3AgentId) throw new Error('SITE_VISIT_NOT_ASSIGNED');
+    // ANO-07 - the Cellule Inspection is read-only, even on its own legacy visit.
+    if (!(await isLegacySiteVisitOperator(tx, { requestId: phase.requestId, userId: r3AgentId, assignedAgentId: siteVisit.dnAgentId, roles: actorRoles }))) throw new Error('INSPECTION_OVERSIGHT_READ_ONLY');
     if (siteVisit.status !== 'held') throw new Error('SITE_VISIT_NOT_HELD');
 
     const submittedAt = new Date();
@@ -451,7 +445,7 @@ type QueueRow = {
 };
 type Op = Pick<InspectionQueueItem, 'bucket' | 'state' | 'owner' | 'actionKey' | 'blockReason' | 'urgency' | 'dueAt'>;
 
-export function buildInspectionItem(row: QueueRow, viewerId: number, now: Date): InspectionQueueItem {
+export function buildInspectionItem(row: QueueRow, viewerId: number, now: Date, viewerRoles: readonly string[] = []): InspectionQueueItem {
   const flags = dossierFlags(row.requestStatus);
   const done = (bucket: 'closed' | 'inactive', blockReason: Op['blockReason']): Op => ({
     bucket, state: 'done', owner: null, actionKey: 'none', blockReason, urgency: 'normal', dueAt: null,
@@ -475,6 +469,7 @@ export function buildInspectionItem(row: QueueRow, viewerId: number, now: Date):
   } else if (row.siteVisit.status === 'held') {
     op = { bucket: 'verdict_due', state: 'action_required', owner: OPERATIONAL_OWNERS.inspection, actionKey: 'submit_verdict', blockReason: null, urgency: 'normal', dueAt: null };
   } else op = done('inactive', null); // no_show, file_cancelled...
+  const legacyOperator = canOperateLegacySiteVisit({ assignedToActor: row.siteVisit.dnAgentId === viewerId, actorIsSu: viewerRoles.includes('SU'), finalTeamMember: !!row.member });
   return {
     id: `site_visit:${row.siteVisit.id}`,
     requestId: row.requestId,
@@ -490,6 +485,12 @@ export function buildInspectionItem(row: QueueRow, viewerId: number, now: Date):
     siteVisit: toSiteVisitView(row.siteVisit),
     inspection: row.inspection ? toInspectionView(row.inspection) : null,
     ...(row.execution?.managedInspection ? { managedInspection: true, executionStage: row.execution.executionStage, performedAt: row.execution.performedAt, recordedAt: row.execution.recordedAt, performedBy: row.execution.performedBy, resultPackageId: row.execution.resultPackageId, executionPlanId: row.execution.planId, executionDocumentVersionId: row.execution.documentVersionId, capabilities: { canMarkInspectionPerformed: row.execution.allowed, canSubmitLegacyVerdict: false } } : {}),
+    // ANO-07 - legacy actions are offered to the operational actor only, never
+    // to a Cellule Inspection agent merely assigned to the visit.
+    ...(row.execution?.managedInspection ? {} : { capabilities: {
+      canMarkInspectionPerformed: legacyOperator && op.actionKey === 'record_visit_held',
+      canSubmitLegacyVerdict: legacyOperator && op.actionKey === 'submit_verdict',
+    } }),
     ...(row.resultEvidence ? { resultEvidence: row.resultEvidence } : {}),
     assignedToViewer: row.execution?.managedInspection ? !!row.member : row.siteVisit.dnAgentId === viewerId,
     assignedAgentName: row.agentName,
@@ -570,6 +571,6 @@ export async function getMyQueue(viewer: { userId: number; roles: readonly strin
     member: membership.has(row.requestId),
     execution: decisions.get(row.phaseId),
     resultEvidence: evidenceByPhase.get(row.phaseId) ?? null,
-  }, viewer.userId, now));
+  }, viewer.userId, now, viewer.roles));
   return { items, counts: countBuckets(INSPECTION_BUCKETS, items) };
 }
