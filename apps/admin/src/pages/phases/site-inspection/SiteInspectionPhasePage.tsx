@@ -18,6 +18,7 @@ import { PAYMENT_STATUS_LABELS, SITE_VISIT_STATUS_LABELS } from './constants';
 import { canViewInspectionOversight } from '@aidn/shared';
 import { isInspectionOversightBundle } from '../../../lib/api/site-inspection.types';
 import OversightInspectionView from './oversight/OversightInspectionView';
+import { PHASE_FOCUSED_VIEW } from '../components/phaseLayout';
 
 const DN_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
 const S5_ROLES = ['s5_agent', 'SU'];
@@ -68,7 +69,7 @@ export default function SiteInspectionPhasePage() {
   if (isS5OnlyView) {
     return (
       <DossierStateValue state={dossierState}>
-        <div className="mx-auto max-w-3xl space-y-5">
+        <div className={PHASE_FOCUSED_VIEW}>
           <button
             onClick={() => navigate('/paiements-s5')}
             className="text-xs text-anac-muted transition-colors hover:text-anac-navy"
@@ -111,7 +112,7 @@ export default function SiteInspectionPhasePage() {
   if (isR3OnlyView) {
     return (
       <DossierStateValue state={dossierState}>
-        <div className="mx-auto max-w-3xl space-y-5">
+        <div className={PHASE_FOCUSED_VIEW}>
           <button
             // INSPECTION-V2G-G2 - oversight readers reach this legacy view from
             // « Historique des inspections suivies », not from the pilotage list.

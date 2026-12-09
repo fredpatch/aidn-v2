@@ -23,6 +23,7 @@ import { useCanAct } from '../../../lib/next-action-owner';
 import type { DossierState } from '../../../lib/api/phases.types';
 import { ClosedDossierBanner, DossierStateValue, useDossierState } from './DossierReadOnly';
 import { PhaseDossierContext, useDossierIdentity } from './PhaseDossierContext';
+import { COCKPIT_CONTENT, COCKPIT_GRID, COCKPIT_LEFT_RAIL, COCKPIT_MAIN, COCKPIT_RIGHT_RAIL } from './phaseLayout';
 
 export interface WorkflowChecklistItem {
   label: string;
@@ -275,7 +276,7 @@ function WorkflowCockpitView({
         </div>
       </div>
 
-      <main className="mx-auto max-w-[1480px] space-y-5 px-6 py-5">
+      <main className={COCKPIT_MAIN}>
         <header className="space-y-4">
           <button
             type="button"
@@ -377,8 +378,8 @@ function WorkflowCockpitView({
           </section>
         </header>
 
-        <div className="grid items-start gap-5 xl:grid-cols-[260px_minmax(0,1fr)_300px]">
-          <aside className="space-y-4 xl:sticky xl:top-4">
+        <div className={COCKPIT_GRID} data-layout="phase-cockpit">
+          <aside className={COCKPIT_LEFT_RAIL}>
             <section className="rounded-lg border border-anac-border bg-white p-4 shadow-sm">
               <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-anac-muted">
                 Phases du dossier
@@ -489,12 +490,12 @@ function WorkflowCockpitView({
             )}
           </aside>
 
-          <section className="min-w-0 space-y-4">
+          <section className={COCKPIT_CONTENT}>
             <div className="xl:hidden">{callout(false)}</div>
             {children}
           </section>
 
-          <aside className="space-y-4 xl:sticky xl:top-4">
+          <aside className={COCKPIT_RIGHT_RAIL}>
             <section aria-label="Prochaine action" className="hidden space-y-2 xl:block">
               <h2 className="text-sm font-semibold text-anac-navy">
                 {!dossierClosed && allowed && railAction.state === 'action_required'
