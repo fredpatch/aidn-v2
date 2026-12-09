@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useQuery } from '@tanstack/react-query';
 import { renderWithProviders } from '../../../../test/render';
 import type { InspectionResultEvidenceView } from '../../../../lib/api/site-inspection.types';
 import { uploadFile } from '../../../../lib/uploads';
@@ -170,6 +171,88 @@ describe('InspectionResultEvidenceCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Créer la FNC' }));
     await waitFor(() => expect(createInspectionFnc).toHaveBeenCalledWith(6, expect.objectContaining({ description: 'Écart sans PDF', expectedRevision: 3 })));
     expect(vi.mocked(createInspectionFnc).mock.calls[0][1]).not.toHaveProperty('uploadAssetId');
+  });
+
+  describe('FNC creation feedback (ANO-06)', () => {
+    const openForm = () => fireEvent.click(screen.getByRole('button', { name: 'Ajouter une FNC' }));
+    const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Créer la FNC' }));
+
+    it.each([['whitespace-only', '   \n\t  '], ['empty', '']])('%s description: explicit French error and no mutation', async (_label, value) => {
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base()} />);
+      openForm();
+      fireEvent.change(screen.getByLabelText('Référence métier (facultative)'), { target: { value: 'FNC-9' } });
+      fireEvent.change(screen.getByLabelText('Description'), { target: { value } });
+      submit();
+      expect(await screen.findByRole('alert')).toHaveTextContent('La description de la non-conformité est obligatoire.');
+      expect(createInspectionFnc).not.toHaveBeenCalled();
+      expect(uploadFile).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Créer la FNC' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Référence métier (facultative)')).toHaveValue('FNC-9');
+    });
+
+    it('valid description: creates once, keeps the authoritative result, closes the form and shows the FNC', async () => {
+      const evidence = base();
+      const created = { id: 21, clientCreationId: '33333333-3333-4333-8333-333333333333', businessReference: 'FNC-9', description: 'Écart constaté', hasDocument: false, documentVersionId: null, document: null, createdAt: '2026-12-08T09:00:00Z' };
+      const authoritative = { ...evidence, revision: 4, fncs: [created], fncCount: 1, fncIncompleteCount: 1, incompleteFncIds: [21] };
+      vi.mocked(createInspectionFnc).mockResolvedValue({ resultEvidence: authoritative });
+      function Harness() {
+        const { data } = useQuery<{ resultEvidence: InspectionResultEvidenceView }>({ queryKey: queryKeys.siteInspection.bundle('10'), queryFn: () => new Promise(() => {}) });
+        return data ? <InspectionResultEvidenceCard phaseId={6} requestId="10" evidence={data.resultEvidence} /> : null;
+      }
+      const view = renderWithProviders(<Harness />, { seed: [[queryKeys.siteInspection.bundle('10'), { resultEvidence: evidence }]] });
+      vi.spyOn(view.queryClient, 'invalidateQueries').mockResolvedValue();
+      openForm();
+      fireEvent.change(screen.getByLabelText('Référence métier (facultative)'), { target: { value: ' FNC-9 ' } });
+      fireEvent.change(screen.getByLabelText('Description'), { target: { value: '  Écart constaté  ' } });
+      submit();
+      expect(await screen.findByText('Écart constaté')).toBeInTheDocument();
+      expect(createInspectionFnc).toHaveBeenCalledTimes(1);
+      expect(createInspectionFnc).toHaveBeenCalledWith(6, expect.objectContaining({ businessReference: 'FNC-9', description: 'Écart constaté', expectedRevision: 3 }));
+      expect(screen.queryByRole('button', { name: 'Créer la FNC' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect((view.queryClient.getQueryData(queryKeys.siteInspection.bundle('10')) as { resultEvidence: InspectionResultEvidenceView }).resultEvidence).toEqual(authoritative);
+    });
+
+    it('API rejection: shows the server error, keeps the form and its input, never replays the mutation', async () => {
+      vi.mocked(createInspectionFnc).mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { message: 'Le dossier de résultat a été modifié entre-temps.' } } });
+      const view = renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base()} />);
+      const invalidate = vi.spyOn(view.queryClient, 'invalidateQueries').mockResolvedValue();
+      openForm();
+      fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Écart refusé' } });
+      submit();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Le dossier de résultat a été modifié entre-temps.');
+      await waitFor(() => expect(invalidate).toHaveBeenCalled());
+      expect(createInspectionFnc).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Description')).toHaveValue('Écart refusé');
+      expect(screen.getByRole('button', { name: 'Créer la FNC' })).toBeEnabled();
+    });
+
+    it('upload failure: visible error, no FNC mutation, form kept', async () => {
+      vi.mocked(uploadFile).mockRejectedValue(new Error('network'));
+      const view = renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base()} />);
+      vi.spyOn(view.queryClient, 'invalidateQueries').mockResolvedValue();
+      openForm();
+      fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Écart avec PDF' } });
+      fireEvent.change(screen.getByLabelText('PDF individuel (facultatif à la création)'), { target: { files: [new File(['pdf'], 'fnc.pdf', { type: 'application/pdf' })] } });
+      submit();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Impossible d’enregistrer la preuve de résultat.');
+      expect(uploadFile).toHaveBeenCalledTimes(1);
+      expect(createInspectionFnc).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Description')).toHaveValue('Écart avec PDF');
+    });
+
+    it('valid description with PDF: uploads first and sends the asset id once', async () => {
+      const evidence = base();
+      vi.mocked(uploadFile).mockResolvedValue({ uploadAssetId: 701, originalName: 'fnc.pdf', mimeType: 'application/pdf', sizeBytes: 3 });
+      vi.mocked(createInspectionFnc).mockResolvedValue({ resultEvidence: { ...evidence, revision: 4 } });
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={evidence} />);
+      openForm();
+      fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Écart avec PDF' } });
+      fireEvent.change(screen.getByLabelText('PDF individuel (facultatif à la création)'), { target: { files: [new File(['pdf'], 'fnc.pdf', { type: 'application/pdf' })] } });
+      submit();
+      await waitFor(() => expect(createInspectionFnc).toHaveBeenCalledTimes(1));
+      expect(createInspectionFnc).toHaveBeenCalledWith(6, expect.objectContaining({ description: 'Écart avec PDF', uploadAssetId: 701, expectedRevision: 3 }));
+    });
   });
 
   it('uploads the validated prepared CR and transmits it with exact revision and document pin', async () => {

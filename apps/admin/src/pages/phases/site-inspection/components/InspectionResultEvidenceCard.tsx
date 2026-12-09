@@ -21,6 +21,8 @@ import { queryKeys } from '../../../../lib/react-query/queryKeys';
 import { useDossierReadOnly } from '../../components/DossierReadOnly';
 import M6ClosureSection from './M6ClosureSection';
 
+const FNC_DESCRIPTION_REQUIRED = 'La description de la non-conformité est obligatoire.';
+
 export default function InspectionResultEvidenceCard({ phaseId, requestId, evidence }: { phaseId: number; requestId?: string; evidence: InspectionResultEvidenceView }) {
   const client = useQueryClient();
   const readOnly = useDossierReadOnly();
@@ -80,10 +82,11 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const description = String(form.get('description') ?? '').trim();
-    if (!description) return;
+    if (!description) { setError(FNC_DESCRIPTION_REQUIRED); return; }
+    const pdfInput = event.currentTarget.elements.namedItem('pdf');
+    const file = pdfInput instanceof HTMLInputElement ? pdfInput.files?.[0] : undefined;
     await run(async () => {
-      const file = form.get('pdf');
-      const uploadAssetId = file instanceof File && file.size ? (await uploadFile(file, 'site-inspection')).uploadAssetId : undefined;
+      const uploadAssetId = file && file.size ? (await uploadFile(file, 'site-inspection')).uploadAssetId : undefined;
       const result = await createInspectionFnc(phaseId, {
         clientCreationId: crypto.randomUUID(),
         businessReference: String(form.get('reference') ?? '').trim() || null,
@@ -97,7 +100,7 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const description = String(form.get('description') ?? '').trim();
-    if (!description) return;
+    if (!description) { setError(FNC_DESCRIPTION_REQUIRED); return; }
     await run(async () => {
       const result = await updateInspectionFnc(fnc.id, { businessReference: String(form.get('reference') ?? '').trim() || null, description, expectedRevision: evidence.revision });
       setEditing(null);
@@ -255,7 +258,8 @@ function blockerLabel(blocker: string, fncs: InspectionFncView[]): string {
 }
 
 function FncForm({ fnc, busy, onSubmit, onCancel }: { fnc?: InspectionFncView; busy: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) {
-  return <form onSubmit={onSubmit} className="space-y-3 rounded-lg border border-anac-blue/20 bg-anac-blue/5 p-3">
+  // noValidate: the submit handler owns validation, so a blank or whitespace-only description always gets the French message.
+  return <form noValidate onSubmit={onSubmit} className="space-y-3 rounded-lg border border-anac-blue/20 bg-anac-blue/5 p-3">
     <label className="block text-xs font-semibold text-anac-muted">Référence métier (facultative)<input name="reference" defaultValue={fnc?.businessReference ?? ''} maxLength={100} className="input mt-1" /></label>
     <label className="block text-xs font-semibold text-anac-muted">Description<textarea name="description" defaultValue={fnc?.description ?? ''} maxLength={4000} rows={3} required className="input mt-1 h-auto py-2" /></label>
     {!fnc && <label className="block text-xs font-semibold text-anac-muted">PDF individuel (facultatif à la création)<input name="pdf" type="file" accept="application/pdf" className="mt-1 block text-sm" /></label>}
