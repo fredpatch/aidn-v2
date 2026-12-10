@@ -1,4 +1,4 @@
-import { eq, and, notInArray } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { readFile, mkdir, writeFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -42,7 +42,9 @@ import { rejectPhasePayment, validatePhasePaymentInTx } from '../payments/paymen
 import { assertCertificateDossierOpen, assertDossierOpen } from '../requests/dossier-open.js';
 import { assertLockedDossierOpen, lockCertificateForTransition } from './certificate-lock.js';
 import { initializeM7Deliverables } from './deliverables/m7-deliverables.service.js';
-import { hasTrustedM7Closure } from './closure/m7-closure.trust.js';
+import { activeM7ClosureCircuit, hasTrustedM7Closure } from './closure/m7-closure.trust.js';
+import { completeM7 } from './closure/m7-completion.js';
+import { getM7DeliveryReadiness } from './deliverables/m7-deliverables.service.js';
 import {
   certificateRenderSnapshot,
   decideCertificateTransition,
@@ -658,7 +660,12 @@ export const markArchived = (id: number, userId: number) =>
 
 /** archived -> notified, with exactly one CERTIFICATE_READY row: the row is
  *  written in the transition's transaction, never on a replay. No mail is
- *  sent (M11). */
+ *  sent (M11).
+ *
+ *  ANO-09 - the gate is the pre-closure delivery readiness (open dossier and
+ *  M7, payment validated, archived certificate with a valid signed scan,
+ *  every required letter finalized and intact). The closure courrier comes
+ *  after the handover: it is not a prerequisite of the invitation. */
 export async function notifyApplicant(
   certificateId: number,
   actorUserId: number
@@ -668,10 +675,11 @@ export async function notifyApplicant(
     // K7 - closed dossier: read-only (requests/dossier-open.ts).
     assertLockedDossierOpen(locked);
     if (decideCertificateTransition(locked.certificate.status, 'notified') === 'replay') return locked.certificate;
-    // INSPECTION-V2H-H2B - the invitation requires the trusted M7 closure
-    // courrier (DG-signed return recorded, pinned, intact). Read under the M7
-    // lock that every closure transition also takes.
-    if (!locked.phase || !(await hasTrustedM7Closure(tx, locked.phase.id))) throw new Error('M7_CLOSURE_NOT_TRUSTED');
+    // Read under the M7 lock that every deliverable command also takes, so
+    // the letters cannot change between this check and the transition.
+    if (!locked.phase) throw new Error('M7_PHASE_NOT_FOUND');
+    const readiness = await getM7DeliveryReadiness(tx, locked.request.id);
+    if (!readiness.ready) throw new Error(readiness.blockers[0].code);
     const [row] = await tx
       .update(certificates)
       .set({ status: 'notified', notifiedAt: new Date() })
@@ -703,19 +711,20 @@ export async function notifyApplicant(
   return toCertificateView(updated);
 }
 
-// Collection auto-closes the M7 phase - the certificate lifecycle IS the
-// phase's reason to stay open, per the M7 spec ("la phase reste ouverte tout
-// le long du cycle"). No separate manual close endpoint exists for M7.
-// WORKFLOW-FOUNDATION-1A - KNOWN TRANSITIONAL EXCEPTION to the closure
-// courrier rule (modules/phase-closure): the Delivery integration moves M7 to
-// collected -> closure courrier -> M7 closed -> dossier completed, and drops
-// this auto-close; until then the courrier is refused on M7 (deferred policy).
+// ANO-09 - the physical handover records the certificate as collected and
+// nothing else: M7 stays open and the dossier active until the closure
+// courrier's DG-signed return (phase-closure recordPhaseClosureReturn ->
+// completeM7). The handover makes that courrier possible.
 //
-// INSPECTION-V2H-H1 - one transaction: request locked FOR UPDATE (it is
-// completed here), then M7, then the certificate. Certificate collected, M7
-// closed and request completed share one timestamp with their three audit
-// rows; any failure rolls all of it back. A replay on a coherent completed
-// dossier returns it unchanged; an incoherent one is reported, not repaired.
+// Grandfathering: a legacy open dossier whose closure courrier was already
+// signed before the handover (the former H2B order) has nothing left once
+// handed over; the handover then completes M7 through the same completeM7.
+//
+// INSPECTION-V2H-H1 - one transaction: request locked FOR UPDATE (taken
+// directly: it may be completed here, never a share lock upgraded), then M7,
+// then the certificate. A replay on a coherent collected certificate (M7
+// open, or closed with the dossier completed) returns it unchanged; an
+// incoherent one is reported, not repaired.
 export async function markCollected(
   certificateId: number,
   actorUserId: number
@@ -746,18 +755,6 @@ export async function markCollected(
       .where(and(eq(certificates.id, certificateId), eq(certificates.status, 'notified')))
       .returning();
     if (!collected) throw new Error('INVALID_STATUS_TRANSITION');
-    const [closed] = await tx
-      .update(phases)
-      .set({ status: 'closed', closedAt: now })
-      .where(and(eq(phases.id, phase.id), eq(phases.status, 'open')))
-      .returning({ id: phases.id });
-    if (!closed) throw new Error('CERTIFICATE_COLLECTION_INCONSISTENT');
-    const [completed] = await tx
-      .update(requests)
-      .set({ status: 'completed', updatedAt: now })
-      .where(and(eq(requests.id, request.id), notInArray(requests.status, ['completed', 'cancelled', 'rejected'])))
-      .returning({ id: requests.id });
-    if (!completed) throw new Error('DOSSIER_CLOSED');
 
     await logAudit(
       {
@@ -770,28 +767,19 @@ export async function markCollected(
       },
       tx
     );
-    await logAudit(
-      {
-        userId: actorUserId,
-        action: 'PHASE_CLOSED',
-        module: 'M7',
-        entityId: phase.id,
+    // Legacy H2B order only: the trusted signed courrier already exists.
+    const circuit = await activeM7ClosureCircuit(tx, phase.id);
+    if (circuit?.status === 'signed_returned' && (await hasTrustedM7Closure(tx, phase.id))) {
+      await completeM7(tx, {
+        phaseId: phase.id,
         requestId: request.id,
-        details: { trigger: 'auto_on_collection' },
-      },
-      tx
-    );
-    await logAudit(
-      {
-        userId: actorUserId,
-        action: 'REQUEST_COMPLETED',
-        module: 'M7',
-        entityId: request.id,
-        requestId: request.id,
-        details: { trigger: 'certificate_collected' },
-      },
-      tx
-    );
+        actorUserId,
+        closureDocumentUrl: circuit.signedDocumentUrl,
+        closureId: circuit.id,
+        trigger: 'handover_after_signed_closure',
+        now,
+      });
+    }
     return collected;
   });
   return toCertificateView(updated);

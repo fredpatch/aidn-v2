@@ -47,6 +47,7 @@ export const M7_BLOCKER_LABELS: Record<string, string> = {
   M7_PAYMENT_NOT_VALIDATED: 'Paiement non validé',
   M7_CERTIFICATE_NOT_ARCHIVED: 'Certificat non finalisé',
   M7_CERTIFICATE_SCAN_INVALID: 'Copie signée du certificat indisponible',
+  M7_CERTIFICATE_NOT_COLLECTED: 'Le certificat doit avoir été remis au postulant avant le dépôt du courrier de clôture',
   M7_DELIVERABLE_APPLICABILITY_PENDING: 'Applicabilité de certains courriers à préciser',
   M7_DELIVERABLE_NOT_FINALIZED: 'Des courriers d’acceptation ou d’approbation restent à finaliser',
   M7_DELIVERABLE_FILE_INVALID: 'Un document finalisé est indisponible',

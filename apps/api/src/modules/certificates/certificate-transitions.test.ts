@@ -43,16 +43,21 @@ describe('M7 certificate transition policy', () => {
     for (const status of CERTIFICATE_LIFECYCLE.slice(1)) assert.equal(isCertificateContentEditable(status), false, status);
   });
 
-  it('accepts a collected certificate only with M7 closed and the dossier completed', () => {
+  it('ANO-09: a collected certificate is coherent with M7 open (courrier to come) or with M7 closed and the dossier completed', () => {
     const at = new Date('2026-12-04T10:00:00Z');
-    const coherent = { certificateStatus: 'collected', collectedAt: at, phaseStatus: 'closed', phaseClosedAt: at, requestStatus: 'completed' };
-    assert.equal(isCoherentCollection(coherent), true);
-    assert.equal(isCoherentCollection({ ...coherent, phaseStatus: 'open' }), false);
-    assert.equal(isCoherentCollection({ ...coherent, phaseStatus: null }), false);
-    assert.equal(isCoherentCollection({ ...coherent, phaseClosedAt: null }), false);
-    assert.equal(isCoherentCollection({ ...coherent, requestStatus: 'in_progress' }), false);
-    assert.equal(isCoherentCollection({ ...coherent, requestStatus: 'rejected' }), false);
-    assert.equal(isCoherentCollection({ ...coherent, collectedAt: null }), false);
+    const handedOver = { certificateStatus: 'collected', collectedAt: at, phaseStatus: 'open', phaseClosedAt: null, requestStatus: 'in_progress' };
+    assert.equal(isCoherentCollection(handedOver), true, 'handed over, closure courrier still to come');
+    assert.equal(isCoherentCollection({ ...handedOver, requestStatus: 'completed' }), false, 'completed dossier with M7 open');
+    assert.equal(isCoherentCollection({ ...handedOver, phaseClosedAt: at }), false, 'open phase with a closing date');
+    const closed = { certificateStatus: 'collected', collectedAt: at, phaseStatus: 'closed', phaseClosedAt: at, requestStatus: 'completed' };
+    assert.equal(isCoherentCollection(closed), true, 'historical or closure-completed');
+    assert.equal(isCoherentCollection({ ...closed, phaseStatus: null }), false);
+    assert.equal(isCoherentCollection({ ...closed, phaseClosedAt: null }), false);
+    assert.equal(isCoherentCollection({ ...closed, requestStatus: 'in_progress' }), false);
+    assert.equal(isCoherentCollection({ ...closed, requestStatus: 'rejected' }), false);
+    assert.equal(isCoherentCollection({ ...closed, collectedAt: null }), false);
+    assert.equal(isCoherentCollection({ ...handedOver, collectedAt: null }), false);
+    assert.equal(isCoherentCollection({ ...handedOver, certificateStatus: 'notified' }), false);
   });
 
   it('render snapshot changes with any rendered field', () => {

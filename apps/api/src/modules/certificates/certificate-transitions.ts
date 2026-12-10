@@ -25,8 +25,11 @@ export function isCertificateContentEditable(status: string): boolean {
   return status === 'in_preparation';
 }
 
-/** A collected certificate is only coherent with its M7 closed and the
- *  dossier completed (markCollected writes all three in one transaction).
+/** A collected certificate is coherent in two shapes (ANO-09):
+ *  - M7 still open (closedAt null) on a dossier not completed: handed over,
+ *    the closure courrier is still to come;
+ *  - M7 closed (closedAt set) and the dossier completed: the closure circuit
+ *    ended it, or a historical dossier closed on the handover.
  *  Anything else is reported, never repaired. */
 export function isCoherentCollection(facts: {
   certificateStatus: string;
@@ -35,11 +38,9 @@ export function isCoherentCollection(facts: {
   phaseClosedAt: Date | null;
   requestStatus: string;
 }): boolean {
-  return facts.certificateStatus === 'collected'
-    && facts.collectedAt !== null
-    && facts.phaseStatus === 'closed'
-    && facts.phaseClosedAt !== null
-    && facts.requestStatus === 'completed';
+  if (facts.certificateStatus !== 'collected' || facts.collectedAt === null) return false;
+  if (facts.phaseStatus === 'open') return facts.phaseClosedAt === null && facts.requestStatus !== 'completed';
+  return facts.phaseStatus === 'closed' && facts.phaseClosedAt !== null && facts.requestStatus === 'completed';
 }
 
 /** The certificate fields a generated PDF is rendered from. Compared under

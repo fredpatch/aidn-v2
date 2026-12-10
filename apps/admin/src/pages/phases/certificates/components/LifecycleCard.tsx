@@ -111,6 +111,17 @@ export default function LifecycleCard({
       {certificate.status === 'printed' && (
         <div className="space-y-3">
           <p className="text-xs text-anac-muted">Imprimé le {formatDateTime(certificate.printedAt)}.</p>
+          {/* ANO-08 - printing is a workflow state only: the generated copy
+              stays consultable so it can be printed again. Persisted URL first. */}
+          {generatedDocumentUrl && (
+            <p className="text-xs">
+              <DocumentPreviewLink
+                title="Certificat généré"
+                url={generatedDocumentUrl}
+                label="Consulter le certificat généré"
+              />
+            </p>
+          )}
           {!readOnly && (
             <>
               <p className="text-xs text-anac-muted">

@@ -1,5 +1,5 @@
-/** INSPECTION-V2H-H2C - the M7 delivery page: payment, certificate,
- *  « Approbation documentaire », closure courrier, invitation, handover.
+/** INSPECTION-V2H-H2C / ANO-09 - the M7 delivery page: payment, certificate,
+ *  « Approbation documentaire », invitation, handover, closure courrier.
  *  Every action follows the server's capabilities (deliverables view and
  *  closure state seeded here), never a client-side lifecycle. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,6 +59,14 @@ function view(over: Partial<M7DeliverablesView> = {}, rows: Partial<Record<strin
     available: true,
     deliverables: Object.keys(LABELS).map((type) => row(type, rows[type])),
     readiness: {
+      ready: false,
+      blockers: [
+        { code: 'M7_CERTIFICATE_NOT_ARCHIVED' },
+        { code: 'M7_DELIVERABLE_APPLICABILITY_PENDING', deliverableTypes: ['quality_manual_acceptance'] },
+        { code: 'M7_CERTIFICATE_NOT_COLLECTED' },
+      ],
+    },
+    deliveryReadiness: {
       ready: false,
       blockers: [
         { code: 'M7_CERTIFICATE_NOT_ARCHIVED' },
@@ -208,14 +216,14 @@ beforeEach(() => {
 });
 
 describe('M7 page order and deliverables', () => {
-  it('renders payment, certificate, documentary approval, closure courrier, invitation, handover - in that order', async () => {
+  it('ANO-09: renders payment, certificate, documentary approval, invitation, handover, closure courrier - in that order', async () => {
     renderPage();
     const order = [
       await screen.findByText('Génération et cycle de délivrance'),
       section('Approbation documentaire'),
-      section('Courrier de clôture de la phase de délivrance'),
       section('Invitation au retrait'),
       section('Remise du certificat'),
+      section('Courrier de clôture de la phase de délivrance'),
     ];
     const payment = screen.getAllByText(/Paiement/).find((node) => node.closest('.card'));
     expect(payment).toBeDefined();
@@ -356,6 +364,7 @@ describe('M7 closure courrier', () => {
     expect(within(card).getByText('Le courrier de clôture ne peut pas encore être engagé.')).toBeInTheDocument();
     expect(within(card).getByText('Certificat non finalisé')).toBeInTheDocument();
     expect(within(card).getByText('Applicabilité de certains courriers à préciser')).toBeInTheDocument();
+    expect(within(card).getByText('Le certificat doit avoir été remis au postulant avant le dépôt du courrier de clôture')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/M7_[A-Z_]+/);
     expect(within(card).queryByRole('button', { name: 'Déposer le courrier de clôture' })).toBeNull();
   });
@@ -384,17 +393,17 @@ describe('M7 closure courrier', () => {
     expect(within(section('Courrier de clôture de la phase de délivrance')).getByText(title)).toBeInTheDocument();
   });
 
-  it('signed return: « Courrier signé reçu », its date and document, and M7 explicitly still open', () => {
+  it('signed return: « Courrier signé reçu », its date and document; M7 closed and the dossier completed', () => {
     renderPage({
-      m7: view({ closure: { ...view().closure, state: 'signed_returned', signedReturnedAt: '2026-11-07T09:00:00.000Z' } }),
-      closure: closureState({ closure: circuit('signed_returned'), readiness: null }),
+      bundle: bundle(certificate({ status: 'collected', notifiedAt: '2026-11-05T09:00:00.000Z', collectedAt: '2026-11-06T09:00:00.000Z' }), 'closed'),
+      m7: view({ closure: { ...view().closure, state: 'signed_returned', signedReturnedAt: '2026-11-07T09:00:00.000Z', invitationBasis: 'documentary_approval' } }),
+      closure: closureState({ phaseStatus: 'closed', closure: circuit('signed_returned'), readiness: null }),
     });
     const card = section('Courrier de clôture de la phase de délivrance');
     expect(within(card).getByText('Courrier signé reçu')).toBeInTheDocument();
     expect(within(card).getByText(/Reçu le 07\/11\/2026/)).toBeInTheDocument();
-    expect(within(card).getByText(/La phase reste ouverte jusqu’à la remise physique du certificat\./)).toBeInTheDocument();
+    expect(within(card).getByText(/Phase de délivrance clôturée, dossier terminé\./)).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'Voir le courrier signé' })).toBeInTheDocument();
-    expect(within(card).queryByText(/Phase clôturée/)).toBeNull();
   });
 
   it('anomaly: a safe notice, no download of the broken evidence', () => {
@@ -413,41 +422,124 @@ describe('M7 closure courrier', () => {
   });
 });
 
-describe('Invitation and handover', () => {
-  it('before the trusted signed return: the gate notice, no invitation action', () => {
-    renderPage({ m7: view({ closure: { ...view().closure, state: 'in_signature' } }) });
+describe('Invitation and handover (ANO-09: before the closure courrier)', () => {
+  it('documentary approval incomplete: the gate notice and its blockers, no invitation or handover action', () => {
+    renderPage();
     const card = section('Invitation au retrait');
     expect(within(card).getByText(INVITATION_GATE_NOTICE)).toBeInTheDocument();
+    expect(within(card).getByText('Certificat non finalisé')).toBeInTheDocument();
+    expect(within(card).getByText('Applicabilité de certains courriers à préciser')).toBeInTheDocument();
+    expect(within(card).queryByText(/remis au postulant/)).toBeNull();
     expect(within(card).queryByRole('button')).toBeNull();
     expect(within(section('Remise du certificat')).queryByRole('button')).toBeNull();
   });
 
-  it('after the trusted signed return (canInvite): the invitation is sent', async () => {
+  it('documentary approval finalized (canInvite): the invitation is sent before any closure courrier, which stays blocked', async () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: null });
-    renderPage({ m7: view({ closure: { ...view().closure, state: 'signed_returned', canInvite: true } }) });
+    renderPage({
+      m7: view({
+        deliveryReadiness: { ready: true, blockers: [] },
+        readiness: { ready: false, blockers: [{ code: 'M7_CERTIFICATE_NOT_COLLECTED' }] },
+        closure: { ...view().closure, state: 'not_ready', canInvite: true },
+      }),
+    });
+    const courrier = section('Courrier de clôture de la phase de délivrance');
+    expect(within(courrier).getByText('Le certificat doit avoir été remis au postulant avant le dépôt du courrier de clôture')).toBeInTheDocument();
+    expect(within(courrier).queryByRole('button', { name: 'Déposer le courrier de clôture' })).toBeNull();
     fireEvent.click(within(section('Invitation au retrait')).getByRole('button', { name: 'Inviter le postulant à retirer le certificat' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/certificates/5/notify'));
   });
 
-  it('invited: « Postulant invité au retrait » with its date; the handover is recorded', async () => {
+  it('invited: « Postulant invité au retrait » with its date; the handover is recorded without claiming the phase closed', async () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: null });
     renderPage({
       bundle: bundle(certificate({ status: 'notified', notifiedAt: '2026-11-08T09:00:00.000Z' })),
-      m7: view({ closure: { ...view().closure, state: 'signed_returned', invitationBasis: 'trusted_closure' } }),
+      m7: view({
+        readiness: { ready: false, blockers: [{ code: 'M7_CERTIFICATE_NOT_COLLECTED' }] },
+        closure: { ...view().closure, state: 'not_ready', invitationBasis: 'documentary_approval' },
+      }),
     });
     const invitation = section('Invitation au retrait');
     expect(within(invitation).getByText('Postulant invité au retrait')).toBeInTheDocument();
     expect(within(invitation).getByText(/08\/11\/2026/)).toBeInTheDocument();
-    fireEvent.click(within(section('Remise du certificat')).getByRole('button', { name: 'Enregistrer la remise du certificat' }));
+    const handover = section('Remise du certificat');
+    expect(
+      within(handover).getByText('Enregistrez la remise physique du certificat au postulant. Le courrier de clôture pourra ensuite être déposé.')
+    ).toBeInTheDocument();
+    expect(handover.textContent).not.toMatch(/clôturée|terminé/);
+    fireEvent.click(within(handover).getByRole('button', { name: 'Enregistrer la remise du certificat' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/certificates/5/collected'));
   });
 
-  it('grandfathered pre-H2 invitation: historical notices, no letter row or closure blocker, handover available', () => {
+  it('handed over, M7 open: « Certificat remis le », the closure courrier becomes actionable; nothing reads closed or completed', () => {
+    const scope = { qualification: 'Q', qualificationEn: 'Q', limitations: 'Nil' };
+    renderPage({
+      bundle: bundle(certificate({
+        status: 'collected', notifiedAt: '2026-11-08T09:00:00.000Z', collectedAt: '2026-11-09T09:00:00.000Z',
+        scopeDetails: { aeronefs: scope, moteurs: scope, composants: scope, specialisee: scope },
+      })),
+      m7: view({
+        readiness: { ready: true, blockers: [] },
+        deliveryReadiness: { ready: true, blockers: [] },
+        closure: { ...view().closure, state: 'ready', invitationBasis: 'documentary_approval' },
+      }),
+      closure: closureState({ readiness: { ready: true, blockerCode: null, blockerMessage: null } }),
+    });
+    const handover = section('Remise du certificat');
+    expect(within(handover).getByText(/Certificat remis le/)).toBeInTheDocument();
+    expect(within(handover).getByText('Le courrier de clôture peut maintenant être traité.')).toBeInTheDocument();
+    expect(within(handover).queryByText('Phase de délivrance clôturée')).toBeNull();
+    expect(within(handover).queryByText('Dossier terminé')).toBeNull();
+    expect(within(handover).queryByRole('button')).toBeNull();
+    const courrier = section('Courrier de clôture de la phase de délivrance');
+    expect(within(courrier).getByText('Prêt pour le courrier de clôture')).toBeInTheDocument();
+    expect(within(courrier).getByRole('button', { name: 'Déposer le courrier de clôture' })).toBeInTheDocument();
+    // The cockpit's next action (helpers certificateWorkflowSummary).
+    const next = screen.getByRole('region', { name: 'Prochaine action' });
+    expect(within(next).getByText('Courrier de clôture à traiter')).toBeInTheDocument();
+    expect(next.textContent).not.toMatch(/terminé|clôturée/);
+    expect(screen.queryByText('Dossier terminé')).toBeNull();
+    expect(screen.queryByText('Phase de délivrance clôturée')).toBeNull();
+  });
+
+  it('after the closure courrier signed return (M7 closed): the handover card reads phase closed and dossier completed', () => {
+    renderPage({
+      bundle: bundle(
+        certificate({ status: 'collected', notifiedAt: '2026-11-08T09:00:00.000Z', collectedAt: '2026-11-09T09:00:00.000Z' }),
+        'closed'
+      ),
+      m7: view({ closure: { ...view().closure, state: 'signed_returned', invitationBasis: 'documentary_approval' } }),
+      closure: closureState({ phaseStatus: 'closed', closure: circuit('signed_returned'), readiness: null }),
+    });
+    const handover = section('Remise du certificat');
+    expect(within(handover).getByText(/Certificat remis le/)).toBeInTheDocument();
+    expect(within(handover).getByText('Phase de délivrance clôturée')).toBeInTheDocument();
+    expect(within(handover).getByText('Dossier terminé')).toBeInTheDocument();
+    expect(within(handover).queryByText('Le courrier de clôture peut maintenant être traité.')).toBeNull();
+    expect(within(handover).queryByRole('button')).toBeNull();
+  });
+
+  it('grandfathered pre-H2 invitation, M7 open: historical invitation notice; the letters and the courrier follow the current rules', () => {
     renderPage({
       bundle: bundle(certificate({ status: 'notified', notifiedAt: '2026-10-08T09:00:00.000Z' })),
       m7: view({ closure: { ...view().closure, state: 'not_ready', invitationBasis: 'pre_h2' } }),
     });
     expect(within(section('Invitation au retrait')).getByText('Invitation enregistrée selon le circuit antérieur.')).toBeInTheDocument();
+    const letters = section('Approbation documentaire');
+    expect(within(letters).queryByText(/aucun courrier d’approbation documentaire n’a été suivi/)).toBeNull();
+    expect(within(letters).getByText(LABELS.mpm_acceptance)).toBeInTheDocument();
+    const courrier = section('Courrier de clôture de la phase de délivrance');
+    expect(within(courrier).getByText('Le courrier de clôture ne peut pas encore être engagé.')).toBeInTheDocument();
+    expect(within(courrier).queryByText(/aucun courrier de clôture n’est attendu/)).toBeNull();
+    expect(within(section('Remise du certificat')).getByRole('button', { name: 'Enregistrer la remise du certificat' })).toBeInTheDocument();
+  });
+
+  it('grandfathered pre-H2, M7 closed: history only, no letter row or closure blocker', () => {
+    renderPage({
+      bundle: bundle(certificate({ status: 'collected', notifiedAt: '2026-10-08T09:00:00.000Z', collectedAt: '2026-10-09T09:00:00.000Z' }), 'closed'),
+      m7: view({ closure: { ...view().closure, state: 'not_ready', invitationBasis: 'pre_h2' } }),
+      closure: closureState({ phaseStatus: 'closed', readiness: null }),
+    });
     const letters = section('Approbation documentaire');
     expect(within(letters).getByText(/aucun courrier d’approbation documentaire n’a été suivi/)).toBeInTheDocument();
     expect(within(letters).queryByRole('listitem')).toBeNull();
@@ -455,11 +547,10 @@ describe('Invitation and handover', () => {
     const courrier = section('Courrier de clôture de la phase de délivrance');
     expect(within(courrier).getByText(/aucun courrier de clôture n’est attendu/)).toBeInTheDocument();
     expect(within(courrier).queryByText(/ne peut pas encore être engagé/)).toBeNull();
-    expect(document.body.textContent).not.toMatch(/Certificat non finalisé|restent à finaliser/);
-    expect(within(section('Remise du certificat')).getByRole('button', { name: 'Enregistrer la remise du certificat' })).toBeInTheDocument();
+    expect(within(section('Remise du certificat')).getByText('Dossier terminé')).toBeInTheDocument();
   });
 
-  it('closure anomaly after invitation: an internal notice, the handover stays available', () => {
+  it('closure anomaly after a legacy invitation: an internal notice, the handover stays available', () => {
     renderPage({
       bundle: bundle(certificate({ status: 'notified', notifiedAt: '2026-11-08T09:00:00.000Z' })),
       m7: view({ closure: { ...view().closure, state: 'anomaly', invitationBasis: 'closure_anomaly' } }),
@@ -468,25 +559,6 @@ describe('Invitation and handover', () => {
       within(section('Invitation au retrait')).getByText('Anomalie sur le courrier de clôture - invitation déjà enregistrée.')
     ).toBeInTheDocument();
     expect(within(section('Remise du certificat')).getByRole('button', { name: 'Enregistrer la remise du certificat' })).toBeInTheDocument();
-  });
-
-  it('collected: certificate handed over, M7 closed, dossier completed', () => {
-    renderPage({
-      bundle: bundle(
-        certificate({ status: 'collected', notifiedAt: '2026-11-08T09:00:00.000Z', collectedAt: '2026-11-09T09:00:00.000Z' }),
-        'closed'
-      ),
-      m7: view({ closure: { ...view().closure, state: 'signed_returned', invitationBasis: 'trusted_closure' } }),
-      closure: closureState({ phaseStatus: 'closed', closure: circuit('signed_returned'), readiness: null }),
-    });
-    const handover = section('Remise du certificat');
-    expect(within(handover).getByText(/Certificat remis le/)).toBeInTheDocument();
-    expect(within(handover).getByText('Phase de délivrance clôturée')).toBeInTheDocument();
-    expect(within(handover).getByText('Dossier terminé')).toBeInTheDocument();
-    expect(within(handover).queryByRole('button')).toBeNull();
-    expect(
-      within(section('Courrier de clôture de la phase de délivrance')).getByText(/Phase de délivrance clôturée à la remise du certificat/)
-    ).toBeInTheDocument();
   });
 });
 

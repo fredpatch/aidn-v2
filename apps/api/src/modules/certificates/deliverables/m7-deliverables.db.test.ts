@@ -317,13 +317,15 @@ describe('INSPECTION-V2H-H2A M7 document deliverables (real PostgreSQL)', { skip
 
   // ── readiness and integrity ─────────────────────────────────────────────
 
-  it('readiness: payment, archived certificate with a valid scan, every decision, every required letter finalized and valid', async () => {
+  it('delivery readiness: payment, archived certificate with a valid scan, every decision, every required letter finalized and valid', async () => {
     const d = await dossier({ m7: 'open', certificate: 'signed' });
-    const codes = async () => (await svc.getM7ClosureReadiness(db, d.request)).blockers.map((b: { code: string }) => b.code);
+    const codes = async () => (await svc.getM7DeliveryReadiness(db, d.request)).blockers.map((b: { code: string }) => b.code);
     assert.deepEqual(await codes(), ['M7_CERTIFICATE_NOT_ARCHIVED', 'M7_DELIVERABLE_APPLICABILITY_PENDING', 'M7_DELIVERABLE_NOT_FINALIZED']);
     const scan = await archivedCertificate(d);
     await finalizeAll(d);
-    assert.deepEqual(await svc.getM7ClosureReadiness(db, d.request), { ready: true, blockers: [] });
+    assert.deepEqual(await svc.getM7DeliveryReadiness(db, d.request), { ready: true, blockers: [] });
+    // ANO-09 - the closure courrier additionally waits for the handover.
+    assert.deepEqual(await svc.getM7ClosureReadiness(db, d.request), { ready: false, blockers: [{ code: 'M7_CERTIFICATE_NOT_COLLECTED' }] });
     await pool.query(`UPDATE payments SET status = 'pending_validation' WHERE phase_id = $1`, [d.phase]);
     assert.deepEqual(await codes(), ['M7_PAYMENT_NOT_VALIDATED']);
     await pool.query(`UPDATE payments SET status = 'validated' WHERE phase_id = $1`, [d.phase]);
@@ -337,12 +339,12 @@ describe('INSPECTION-V2H-H2A M7 document deliverables (real PostgreSQL)', { skip
     await svc.setM7Applicability(d.request, 'quality_manual', { integratedInMpm: true, reason: 'Intégré' }, actor(d));
     await svc.setM7Applicability(d.request, 'capability_list', { integratedInMpm: true, reason: 'Intégrée' }, actor(d));
     for (const type of ALWAYS.slice(0, 4)) { await upload(d, type); await svc.finalizeM7Deliverable(d.request, type, actor(d)); }
-    const missing = await svc.getM7ClosureReadiness(db, d.request);
+    const missing = await svc.getM7DeliveryReadiness(db, d.request);
     assert.deepEqual(missing.blockers, [{ code: 'M7_DELIVERABLE_NOT_FINALIZED', deliverableTypes: ['mpm_acceptance'] }]);
     await upload(d, 'mpm_acceptance');
-    assert.equal((await svc.getM7ClosureReadiness(db, d.request)).ready, false, 'uploaded is not finalized');
+    assert.equal((await svc.getM7DeliveryReadiness(db, d.request)).ready, false, 'uploaded is not finalized');
     await svc.finalizeM7Deliverable(d.request, 'mpm_acceptance', actor(d));
-    assert.equal((await svc.getM7ClosureReadiness(db, d.request)).ready, true);
+    assert.equal((await svc.getM7DeliveryReadiness(db, d.request)).ready, true);
   });
 
   it('a broken finalized letter: record and history stay, readiness fails, the applicant download is refused', async () => {
@@ -352,7 +354,7 @@ describe('INSPECTION-V2H-H2A M7 document deliverables (real PostgreSQL)', { skip
     const owner = { applicantId: d.applicant };
     assert.equal((await http('GET', files.mpm_acceptance.fileUrl, owner)).status, 200);
     fs.writeFileSync(files.mpm_acceptance.full, 'corrupted');
-    const readiness = await svc.getM7ClosureReadiness(db, d.request);
+    const readiness = await svc.getM7DeliveryReadiness(db, d.request);
     assert.deepEqual(readiness.blockers, [{ code: 'M7_DELIVERABLE_FILE_INVALID', deliverableTypes: ['mpm_acceptance'] }]);
     assert.ok((await row(d.request, 'mpm_acceptance')).finalized_at, 'finalization kept');
     assert.equal((await http('GET', files.mpm_acceptance.fileUrl, owner)).status, 404);
@@ -510,9 +512,9 @@ describe('INSPECTION-V2H-H2A M7 document deliverables (real PostgreSQL)', { skip
     await pool.query(`UPDATE upload_assets SET mime_type = 'image/png', original_name = 'scan.png', size_bytes = $2 WHERE id = $1`, [scan.assetId, png.length]);
     await pool.query(`UPDATE document_versions SET mime_type = 'image/png' WHERE file_url = $1`, [scan.fileUrl]);
     await finalizeAll(d);
-    assert.deepEqual(await svc.getM7ClosureReadiness(db, d.request), { ready: true, blockers: [] });
+    assert.deepEqual(await svc.getM7DeliveryReadiness(db, d.request), { ready: true, blockers: [] });
     fs.writeFileSync(scan.full, Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(png.length - 6)]));
-    assert.deepEqual((await svc.getM7ClosureReadiness(db, d.request)).blockers.map((b: { code: string }) => b.code), ['M7_CERTIFICATE_SCAN_INVALID']);
+    assert.deepEqual((await svc.getM7DeliveryReadiness(db, d.request)).blockers.map((b: { code: string }) => b.code), ['M7_CERTIFICATE_SCAN_INVALID']);
   });
 
   it('an SU link racing a DN upload never moves the letter away from its M7 owner', async () => {

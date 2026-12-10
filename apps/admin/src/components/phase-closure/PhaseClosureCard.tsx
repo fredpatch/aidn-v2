@@ -16,10 +16,11 @@ interface PhaseClosureCardProps {
   canReadDocuments?: boolean;
   depositAvailable?: boolean;
   showPreparedAfterClosure?: boolean;
-  /** INSPECTION-V2H-H2C - M7: the courrier state and readiness blockers of the
-   *  server's delivery view. The signed return does not close M7 (the
-   *  physical handover does); the deposited PDF is the DN-signed courrier
-   *  prepared outside AIDN. */
+  /** INSPECTION-V2H-H2C / ANO-09 - M7: the courrier state and readiness
+   *  blockers of the server's delivery view. The courrier follows the
+   *  physical handover and its signed return closes M7 and completes the
+   *  dossier; the deposited PDF is the DN-signed courrier prepared outside
+   *  AIDN. */
   m7?: M7ClosureCopy;
 }
 
@@ -28,8 +29,8 @@ export interface M7ClosureCopy {
   signedReturnedAt: string | null;
   /** Business wording of the server's blockers (never raw codes). */
   blockers: string[];
-  /** The server's invitationBasis is 'pre_h2': invited under the former
-   *  circuit, no closure courrier is expected (history, not an error). */
+  /** M7 closed after a 'pre_h2' invitation (former circuit): no closure
+   *  courrier was expected (history, not an error). */
   historical?: boolean;
 }
 
@@ -133,7 +134,7 @@ export function PhaseClosureCard({
           title="Courrier signé reçu"
           detail={`Reçu le ${formatDay(m7.signedReturnedAt ?? closure?.signedAt)}. ${
             state.phaseStatus === 'closed'
-              ? 'Phase de délivrance clôturée à la remise du certificat.'
+              ? 'Phase de délivrance clôturée, dossier terminé.'
               : 'La phase reste ouverte jusqu’à la remise physique du certificat.'
           }`}
         >

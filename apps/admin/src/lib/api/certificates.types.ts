@@ -83,6 +83,7 @@ export type M7ReadinessBlockerCode =
   | 'M7_PAYMENT_NOT_VALIDATED'
   | 'M7_CERTIFICATE_NOT_ARCHIVED'
   | 'M7_CERTIFICATE_SCAN_INVALID'
+  | 'M7_CERTIFICATE_NOT_COLLECTED'
   | 'M7_DELIVERABLE_APPLICABILITY_PENDING'
   | 'M7_DELIVERABLE_NOT_FINALIZED'
   | 'M7_DELIVERABLE_FILE_INVALID';
@@ -107,7 +108,11 @@ export interface M7DeliverableView {
 }
 
 export type M7ClosureState = 'not_ready' | 'ready' | 'submitted' | 'in_signature' | 'signed_returned' | 'anomaly';
-export type M7InvitationBasis = 'trusted_closure' | 'closure_anomaly' | 'pre_h2';
+/** ANO-09 - 'documentary_approval' is the current order (letters finalized,
+ *  then invitation; the courrier comes after the handover). 'trusted_closure'
+ *  and 'closure_anomaly' are legacy only (courrier signed before the
+ *  invitation); 'pre_h2' predates the documentary approval. */
+export type M7InvitationBasis = 'documentary_approval' | 'trusted_closure' | 'closure_anomaly' | 'pre_h2';
 
 export interface M7ClosureView {
   state: M7ClosureState;
@@ -121,6 +126,9 @@ export interface M7ClosureView {
 export interface M7DeliverablesView {
   available: boolean;
   deliverables: M7DeliverableView[];
+  /** Closure courrier readiness (delivery readiness + handover). */
   readiness: { ready: boolean; blockers: M7ReadinessBlocker[] };
+  /** ANO-09 - the invitation gate (no courrier involved). */
+  deliveryReadiness: { ready: boolean; blockers: M7ReadinessBlocker[] };
   closure: M7ClosureView;
 }

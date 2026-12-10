@@ -28,6 +28,7 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
   let fileGrant: Record<string, any>;
   let jwt: Record<string, any>;
   let puppeteer: any;
+  let deliverables: any;
   /* eslint-enable @typescript-eslint/no-explicit-any */
   let server: Server;
   let baseUrl = '';
@@ -40,6 +41,7 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
     pool = new pg.Pool({ connectionString: DATABASE_URL });
     const dbModule = await import('../../shared/db/index.js');
     cert = await import('./certificates.service.js');
+    deliverables = await import('./deliverables/m7-deliverables.service.js');
     fileGrant = await import('../files/file-grant.js');
     puppeteer = (await import('puppeteer')).default;
     uploadsRoot = (await import('../../shared/uploads-root.js')).UPLOADS_ROOT;
@@ -188,15 +190,21 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
     return { launches: () => launches };
   }
 
-  /** INSPECTION-V2H-H2B - the invitation needs a trusted M7 closure: a
-   *  DG-signed return pinned as the M7 phase's current closure document. */
-  async function trustedClosure(d: { user: number; request: number; phase: number }) {
-    const draft = await asset(d.user, true);
-    const signed = await asset(d.user, true);
-    for (const file of [draft, signed]) await pool.query(`UPDATE upload_assets SET linked_owner_type = 'phase_closure_document', linked_owner_id = $2, linked_at = now() WHERE id = $1`, [file.assetId, d.phase]);
-    await pool.query(`INSERT INTO document_versions (owner_type, owner_id, file_url, mime_type, uploaded_by, is_current, trashed_at) VALUES ('phase_closure_document', $1, $2, 'application/pdf', $3, false, now())`, [d.phase, draft.fileUrl, d.user]);
-    await pool.query(`INSERT INTO document_versions (owner_type, owner_id, file_url, mime_type, uploaded_by, is_current) VALUES ('phase_closure_document', $1, $2, 'application/pdf', $3, true)`, [d.phase, signed.fileUrl, d.user]);
-    await pool.query(`INSERT INTO phase_closure_circuits (phase_id, request_id, status, draft_document_url, signed_document_url, signature_sent_at, signed_at, created_by) VALUES ($1, $2, 'signed_returned', $3, $4, now(), now(), $5)`, [d.phase, d.request, draft.fileUrl, signed.fileUrl, d.user]);
+  /** ANO-09 - the invitation needs the pre-closure delivery readiness: the
+   *  signed scan current and intact, every required letter finalized (no
+   *  closure courrier). Quality Manual and capability list integrated. */
+  async function deliveryReady(d: { user: number; request: number; phase: number; certificate: number }) {
+    const dn = { userId: d.user, roles: ['dn_supervisor'] };
+    const scan = await asset(d.user, true);
+    await pool.query(`UPDATE upload_assets SET linked_owner_type = 'certificate_document', linked_owner_id = $2, linked_at = now() WHERE id = $1`, [scan.assetId, d.certificate]);
+    await pool.query(`INSERT INTO document_versions (owner_type, owner_id, file_url, mime_type, uploaded_by, is_current) VALUES ('certificate_document', $1, $2, 'application/pdf', $3, true)`, [d.certificate, scan.fileUrl, d.user]);
+    await pool.query('UPDATE certificates SET signed_file_url = $2 WHERE id = $1', [d.certificate, scan.fileUrl]);
+    await deliverables.setM7Applicability(d.request, 'quality_manual', { integratedInMpm: true, reason: 'Intégré au MPM' }, dn);
+    await deliverables.setM7Applicability(d.request, 'capability_list', { integratedInMpm: true, reason: 'Intégrée au MPM' }, dn);
+    for (const type of ['responsible_manager_acceptance', 'maintenance_manager_acceptance', 'sms_manager_acceptance', 'quality_manager_acceptance', 'mpm_acceptance']) {
+      await deliverables.uploadM7Deliverable(d.request, type, (await asset(d.user, true)).assetId, dn);
+      await deliverables.finalizeM7Deliverable(d.request, type, dn);
+    }
   }
 
   const currentDocument = async (certificate: number) =>
@@ -325,8 +333,10 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
 
   it('two concurrent notifications: one transition, one CERTIFICATE_READY row, one audit', async () => {
     const d = await dossier('archived');
-    await assert.rejects(cert.notifyApplicant(d.certificate, d.user), { message: 'M7_CLOSURE_NOT_TRUSTED' });
-    await trustedClosure(d);
+    // ANO-09 - refused on the delivery readiness (no signed scan yet), not on a courrier.
+    await assert.rejects(cert.notifyApplicant(d.certificate, d.user), { message: 'M7_CERTIFICATE_SCAN_INVALID' });
+    await deliveryReady(d);
+    assert.equal((await one('SELECT count(*)::int AS c FROM phase_closure_circuits WHERE phase_id = $1', [d.phase])).c, 0, 'no courrier involved');
     const gate = await barrier('SELECT id FROM phases WHERE id = $1 FOR UPDATE', [d.phase]);
     const both = Promise.all([settle(cert.notifyApplicant(d.certificate, d.user)), settle(cert.notifyApplicant(d.certificate, d.user))]);
     await gate.waiters(2);
@@ -341,25 +351,24 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
 
   // ── collection ────────────────────────────────────────────────────────
 
-  it('collection: certificate collected, M7 closed and dossier completed together, audits once', async () => {
+  it('ANO-09 collection: the certificate is collected, M7 stays open and the dossier active; one audit; exact replay', async () => {
     const d = await dossier('notified');
     const view = await cert.markCollected(d.certificate, d.user);
     assert.equal(view.status, 'collected');
     const s = await state(d);
-    assert.deepEqual([s.certificate, s.phase, s.request], ['collected', 'closed', 'completed']);
-    assert.equal(s.collected_at.getTime(), s.closed_at.getTime(), 'one server timestamp');
+    assert.deepEqual([s.certificate, s.phase, s.closed_at, s.request], ['collected', 'open', null, 'in_progress']);
+    assert.ok(s.collected_at instanceof Date);
     assert.equal(await audits('CERTIFICATE_STATUS_CHANGED', d.certificate, 'collected'), 1);
-    assert.equal(await audits('PHASE_CLOSED', d.phase), 1);
-    assert.equal(await audits('REQUEST_COMPLETED', d.request), 1);
+    assert.equal(await audits('PHASE_CLOSED', d.phase), 0, 'the handover never closes M7');
+    assert.equal(await audits('REQUEST_COMPLETED', d.request), 0, 'nor completes the dossier');
     const replay = await cert.markCollected(d.certificate, d.user);
     assert.equal(replay.collectedAt.getTime(), view.collectedAt.getTime());
-    assert.equal(await audits('PHASE_CLOSED', d.phase), 1);
-    assert.equal(await audits('REQUEST_COMPLETED', d.request), 1);
-    // the completed dossier stays read-only for every other step
-    await assert.rejects(cert.notifyApplicant(d.certificate, d.user), { message: 'DOSSIER_CLOSED' });
+    assert.equal(await audits('CERTIFICATE_STATUS_CHANGED', d.certificate, 'collected'), 1);
+    const again = await state(d);
+    assert.deepEqual([again.phase, again.closed_at, again.request], ['open', null, 'in_progress']);
   });
 
-  it('two concurrent collections: one completion, one audit set', async () => {
+  it('two concurrent collections: one collection audit, no completion', async () => {
     const d = await dossier('notified');
     const gate = await barrier('SELECT id FROM requests WHERE id = $1 FOR UPDATE', [d.request]);
     const both = Promise.all([settle(cert.markCollected(d.certificate, d.user)), settle(cert.markCollected(d.certificate, d.user))]);
@@ -368,16 +377,14 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
     const results = await both;
     assert.deepEqual(results.map((r) => r.error), [null, null]);
     assert.equal(await audits('CERTIFICATE_STATUS_CHANGED', d.certificate, 'collected'), 1);
-    assert.equal(await audits('PHASE_CLOSED', d.phase), 1);
-    assert.equal(await audits('REQUEST_COMPLETED', d.request), 1);
+    assert.equal(await audits('PHASE_CLOSED', d.phase), 0);
+    assert.equal(await audits('REQUEST_COMPLETED', d.request), 0);
+    assert.deepEqual([(await state(d)).phase, (await state(d)).request], ['open', 'in_progress']);
   });
 
   for (const [where, trigger] of [
     ['certificate update', (d: Awaited<ReturnType<typeof dossier>>) => `AFTER UPDATE ON certificates FOR EACH ROW WHEN (NEW.id = ${d.certificate} AND NEW.status = 'collected')`],
-    ['M7 close', (d: Awaited<ReturnType<typeof dossier>>) => `AFTER UPDATE ON phases FOR EACH ROW WHEN (NEW.id = ${d.phase} AND NEW.status = 'closed')`],
-    ['request completion', (d: Awaited<ReturnType<typeof dossier>>) => `AFTER UPDATE ON requests FOR EACH ROW WHEN (NEW.id = ${d.request} AND NEW.status = 'completed')`],
-    ['first audit', (d: Awaited<ReturnType<typeof dossier>>) => `AFTER INSERT ON audit_logs FOR EACH ROW WHEN (NEW.action = 'CERTIFICATE_STATUS_CHANGED' AND NEW.entity_id = ${d.certificate})`],
-    ['last audit', (d: Awaited<ReturnType<typeof dossier>>) => `AFTER INSERT ON audit_logs FOR EACH ROW WHEN (NEW.action = 'REQUEST_COMPLETED' AND NEW.entity_id = ${d.request})`],
+    ['collection audit', (d: Awaited<ReturnType<typeof dossier>>) => `AFTER INSERT ON audit_logs FOR EACH ROW WHEN (NEW.action = 'CERTIFICATE_STATUS_CHANGED' AND NEW.entity_id = ${d.certificate})`],
   ] as const) {
     it(`a failure at the ${where} rolls the whole collection back`, async () => {
       const d = await dossier('notified');
@@ -395,17 +402,21 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
       assert.equal(await audits('PHASE_CLOSED', d.phase), 0);
       assert.equal(await audits('REQUEST_COMPLETED', d.request), 0);
       await cert.markCollected(d.certificate, d.user);
-      assert.equal((await state(d)).request, 'completed');
+      const retried = await state(d);
+      assert.deepEqual([retried.certificate, retried.phase, retried.request], ['collected', 'open', 'in_progress']);
     });
   }
 
   it('an incoherent collected certificate is reported, never repaired', async () => {
+    const noDate = await dossier('collected');
+    await assert.rejects(cert.markCollected(noDate.certificate, noDate.user), { message: 'CERTIFICATE_COLLECTION_INCONSISTENT' }, 'no collectedAt');
     const d = await dossier('collected');
     await pool.query('UPDATE certificates SET collected_at = now() WHERE id = $1', [d.certificate]);
-    await assert.rejects(cert.markCollected(d.certificate, d.user), { message: 'CERTIFICATE_COLLECTION_INCONSISTENT' });
+    await pool.query(`UPDATE requests SET status = 'completed' WHERE id = $1`, [d.request]);
+    await assert.rejects(cert.markCollected(d.certificate, d.user), { message: 'CERTIFICATE_COLLECTION_INCONSISTENT' }, 'completed dossier with M7 open');
     const s = await state(d);
-    assert.deepEqual([s.phase, s.request], ['open', 'in_progress']);
-    assert.equal(await audits('REQUEST_COMPLETED', d.request), 0);
+    assert.deepEqual([s.phase, s.closed_at, s.request], ['open', null, 'completed']);
+    assert.equal(await audits('PHASE_CLOSED', d.phase), 0);
   });
 
   it('a historical completed M7 is returned as is, with no new audit', async () => {
@@ -429,7 +440,7 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
     assert.deepEqual([s.certificate, s.phase, s.request], ['notified', 'open', 'rejected']);
   });
 
-  it('collection first, then a Finance dossier rejection: the rejection is refused on the completed dossier', async () => {
+  it('collection first, then a Finance dossier rejection: serialized after the handover, which is kept', async () => {
     const d = await dossier('notified');
     // Not reachable in the product (the certificate exists only once the
     // payment is validated); forced here to exercise the lock order.
@@ -441,10 +452,13 @@ describe('INSPECTION-V2H-H1 M7 certificate lifecycle (real PostgreSQL)', { skip 
     await gate.waiters(2);
     await gate.release();
     assert.equal((await collecting).error, null);
-    assert.equal((await rejecting).error?.message, 'DOSSIER_CLOSED');
+    // ANO-09 - the dossier is no longer completed on the handover: the
+    // rejection runs after the committed collection and never undoes it.
+    assert.equal((await rejecting).error, null);
     const s = await state(d);
-    assert.deepEqual([s.certificate, s.phase, s.request], ['collected', 'closed', 'completed']);
-    assert.equal((await one('SELECT status::text FROM payments WHERE id = $1', [d.payment])).status, 'pending_validation');
+    assert.deepEqual([s.certificate, s.phase, s.request], ['collected', 'open', 'rejected']);
+    assert.ok(s.collected_at instanceof Date, 'the committed handover is kept');
+    assert.equal(await audits('REQUEST_COMPLETED', d.request), 0);
   });
 
   it('M7 payment of a dossier with its certificate cannot be rejected (validated)', async () => {

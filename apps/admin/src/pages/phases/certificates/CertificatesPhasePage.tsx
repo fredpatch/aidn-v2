@@ -205,6 +205,7 @@ export default function CertificatesPhasePage() {
             {(m7.view || m7.loading || m7.failed) && (
               <DeliverablesCard
                 view={m7.view}
+                phaseClosed={bundle.phase.status === 'closed'}
                 loading={m7.loading}
                 failed={m7.failed}
                 busy={m7.busy}
@@ -212,6 +213,26 @@ export default function CertificatesPhasePage() {
                 onUpload={m7.uploadDocument}
                 onFinalize={m7.finalizeDocument}
               />
+            )}
+
+            {/* ANO-09 - business order: invitation, handover, then the closure
+                courrier, whose signed return ends M7. */}
+            {bundle.certificate && (
+              <>
+                <InvitationCard
+                  requestId={requestId}
+                  certificate={bundle.certificate}
+                  closure={m7.view?.closure ?? null}
+                  blockers={(m7.view?.deliveryReadiness?.blockers ?? []).map((blocker) => m7BlockerLabel(blocker.code))}
+                  setActionError={setActionError}
+                />
+                <HandoverCard
+                  requestId={requestId}
+                  certificate={bundle.certificate}
+                  phaseClosed={bundle.phase.status === 'closed'}
+                  setActionError={setActionError}
+                />
+              </>
             )}
 
             {m7.view && (
@@ -225,25 +246,11 @@ export default function CertificatesPhasePage() {
                   state: m7.view.closure.state,
                   signedReturnedAt: m7.view.closure.signedReturnedAt,
                   blockers: m7.view.readiness.blockers.map((blocker) => m7BlockerLabel(blocker.code)),
-                  historical: m7.view.closure.invitationBasis === 'pre_h2',
+                  // History only once M7 is closed: an open pre-H2 dossier
+                  // follows the current rules (letters, then the courrier).
+                  historical: m7.view.closure.invitationBasis === 'pre_h2' && bundle.phase.status === 'closed',
                 }}
               />
-            )}
-
-            {bundle.certificate && (
-              <>
-                <InvitationCard
-                  requestId={requestId}
-                  certificate={bundle.certificate}
-                  closure={m7.view?.closure ?? null}
-                  setActionError={setActionError}
-                />
-                <HandoverCard
-                  requestId={requestId}
-                  certificate={bundle.certificate}
-                  setActionError={setActionError}
-                />
-              </>
             )}
           </>
         )}

@@ -3,7 +3,9 @@
  *  phase (update), then the deliverable rows (update, type order), then the
  *  upload asset - the H1 certificate order with the deliverable rows in place
  *  of the certificate. The closure courrier, the invitation gate and the
- *  handover are H2B: H2A only reads whether a closure circuit exists. */
+ *  handover are H2B: H2A only reads whether a closure circuit exists.
+ *  ANO-09 - the invitation needs the delivery readiness (no courrier); the
+ *  closure courrier needs it plus the recorded handover. */
 import fs from 'node:fs/promises';
 import { fileAddress } from '@aidn/shared';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
@@ -47,12 +49,15 @@ import {
   isM7ApplicabilitySubject,
   isM7DeliverableType,
   m7ClosureReadiness,
+  m7DeliveryReadiness,
   mutabilityBlocker,
   parseApplicabilityInput,
   type DeliverableFacts,
   type M7Applicability,
   type M7DeliverableType,
+  type M7Readiness,
   type M7ReadinessBlocker,
+  type M7ReadinessFacts,
 } from './m7-deliverables.policy.js';
 
 export const M7_DELIVERABLE_OWNER = 'm7_document_deliverable' as const;
@@ -330,7 +335,10 @@ export interface M7DeliverablesView {
   /** False when M7 is closed or the dossier closed before H2A: no rows exist. */
   available: boolean;
   deliverables: M7DeliverableView[];
+  /** Readiness of the closure courrier (delivery readiness + handover). */
   readiness: { ready: boolean; blockers: M7ReadinessBlocker[] };
+  /** ANO-09 - pre-closure delivery readiness: the invitation gate. */
+  deliveryReadiness: { ready: boolean; blockers: M7ReadinessBlocker[] };
   closure: M7ClosureView;
 }
 
@@ -340,13 +348,19 @@ export interface M7ClosureView {
   submittedAt: Date | null;
   signatureSentAt: Date | null;
   signedReturnedAt: Date | null;
-  /** The certificate is archived and the signed return is trusted. */
+  /** ANO-09 - the certificate is archived and the delivery readiness holds
+   *  (documentary approval finalized and intact); no closure courrier. */
   canInvite: boolean;
-  /** For an invited / collected certificate: 'trusted_closure', or
-   *  'pre_h2' when the invitation predates H2B (no signed-returned M7
-   *  courrier exists; every invitation since H2B requires one), or
-   *  'closure_anomaly' when that signed courrier is no longer intact. */
-  invitationBasis: 'trusted_closure' | 'closure_anomaly' | 'pre_h2' | null;
+  /** What an invited / collected certificate was invited on (computed, never
+   *  stored):
+   *  - 'documentary_approval': ANO-09 order, every required letter was
+   *    finalized at the invitation (the closure courrier comes after the
+   *    handover);
+   *  - 'trusted_closure' / 'closure_anomaly': LEGACY ONLY (H2B order), the
+   *    signed closure courrier was recorded before the invitation, and is
+   *    intact / no longer intact. No new invitation is recorded this way;
+   *  - 'pre_h2': invited before the documentary approval existed. */
+  invitationBasis: 'documentary_approval' | 'trusted_closure' | 'closure_anomaly' | 'pre_h2' | null;
 }
 
 /** DN / SU view. Initializes an open pre-H2A M7 on first access. */
@@ -358,7 +372,9 @@ export async function getM7DeliverablesView(requestId: number): Promise<M7Delive
     locked = await db.transaction((tx) => lockM7Deliverables(tx, requestId));
   }
   const mutable = mutabilityBlocker(mutability(locked)) === null;
-  const readiness = await getM7ClosureReadiness(db, requestId);
+  const facts = await loadM7ReadinessFacts(db, requestId);
+  const readiness = m7ClosureReadiness(facts);
+  const deliveryReadiness = m7DeliveryReadiness(facts);
   const documents = await currentDocuments(db, locked.rows);
   const subjectFinalized = (type: M7DeliverableType) => {
     const subject = Object.values(M7_APPLICABILITY_SUBJECTS).find((types) => (types as readonly string[]).includes(type));
@@ -386,14 +402,18 @@ export async function getM7DeliverablesView(requestId: number): Promise<M7Delive
     available: locked.rows.length > 0,
     deliverables,
     readiness,
-    closure: await getM7ClosureView(locked, readiness.ready),
+    deliveryReadiness,
+    closure: await getM7ClosureView(locked, readiness.ready, deliveryReadiness.ready),
   };
 }
 
-async function getM7ClosureView(locked: LockedM7, ready: boolean): Promise<M7ClosureView> {
+async function getM7ClosureView(locked: LockedM7, ready: boolean, deliveryReady: boolean): Promise<M7ClosureView> {
   const circuit = await activeM7ClosureCircuit(db, locked.phase.id);
   const trusted = circuit?.status === 'signed_returned' && (await hasTrustedM7Closure(db, locked.phase.id));
-  const [certificate] = await db.select({ status: certificates.status }).from(certificates).where(eq(certificates.requestId, locked.request.id));
+  const [certificate] = await db
+    .select({ status: certificates.status, notifiedAt: certificates.notifiedAt })
+    .from(certificates)
+    .where(eq(certificates.requestId, locked.request.id));
   const state: M7ClosureView['state'] = !circuit ? (ready ? 'ready' : 'not_ready')
     : circuit.status === 'submitted' ? 'submitted'
     : circuit.status === 'in_signature_circuit' ? 'in_signature'
@@ -404,11 +424,31 @@ async function getM7ClosureView(locked: LockedM7, ready: boolean): Promise<M7Clo
     submittedAt: circuit?.submittedAt ?? null,
     signatureSentAt: circuit?.signatureSentAt ?? null,
     signedReturnedAt: circuit?.signedAt ?? null,
-    canInvite: trusted && certificate?.status === 'archived' && locked.phase.status === 'open' && !isDossierClosed(locked.request.status),
-    // 'closure_anomaly': invited on a signed return whose evidence is no longer
-    // intact (reported, never repaired; the handover stays possible).
-    invitationBasis: !invited ? null : circuit?.status !== 'signed_returned' ? 'pre_h2' : trusted ? 'trusted_closure' : 'closure_anomaly',
+    canInvite: deliveryReady && certificate?.status === 'archived' && locked.phase.status === 'open' && !isDossierClosed(locked.request.status),
+    invitationBasis: !invited ? null : invitationBasis(locked.rows, circuit, trusted, certificate.notifiedAt),
   };
+}
+
+/** See M7ClosureView.invitationBasis. A signed courrier recorded at or before
+ *  the invitation is the legacy H2B order; 'closure_anomaly' when its
+ *  evidence is no longer intact (reported, never repaired). */
+function invitationBasis(
+  rows: readonly DeliverableRow[],
+  circuit: Awaited<ReturnType<typeof activeM7ClosureCircuit>>,
+  trusted: boolean,
+  notifiedAt: Date | null
+): NonNullable<M7ClosureView['invitationBasis']> {
+  const signedBeforeInvitation = circuit?.status === 'signed_returned' && !!circuit.signedAt
+    && (!notifiedAt || circuit.signedAt.getTime() <= notifiedAt.getTime());
+  if (signedBeforeInvitation) return trusted ? 'trusted_closure' : 'closure_anomaly';
+  const byType = new Map(rows.map((row) => [row.deliverableType, row]));
+  const finalizedAtInvitation = rows.length > 0 && M7_DELIVERABLE_TYPES.every((type) => {
+    const row = byType.get(type);
+    const applicability = row ? row.applicability : initialApplicability(type);
+    if (applicability === 'not_applicable') return true;
+    return applicability === 'required' && !!row?.finalizedAt && (!notifiedAt || row.finalizedAt.getTime() <= notifiedAt.getTime());
+  });
+  return finalizedAtInvitation ? 'documentary_approval' : 'pre_h2';
 }
 
 export interface ApplicantClosureDocument {
@@ -449,9 +489,21 @@ export async function loadApplicantApprovalDocuments(requestId: number): Promise
     .map((row) => ({ type: row.type, label: M7_DELIVERABLE_LABELS[row.type], finalizedAt: row.finalizedAt, fileUrl: row.fileUrl }));
 }
 
-/** Read-only: may the M7 closure courrier start (H2B)? Rechecks every
- *  finalized letter and the signed certificate scan on disk. */
-export async function getM7ClosureReadiness(executor: DbExecutor, requestId: number): Promise<{ ready: boolean; blockers: M7ReadinessBlocker[] }> {
+/** Read-only: may the M7 closure courrier start (H2B)? Delivery readiness
+ *  plus the recorded handover (ANO-09). */
+export async function getM7ClosureReadiness(executor: DbExecutor, requestId: number): Promise<M7Readiness> {
+  return m7ClosureReadiness(await loadM7ReadinessFacts(executor, requestId));
+}
+
+/** ANO-09 - read-only: may the applicant be invited to collect? No closure
+ *  courrier involved. Read under the caller's locks inside a command. */
+export async function getM7DeliveryReadiness(executor: DbExecutor, requestId: number): Promise<M7Readiness> {
+  return m7DeliveryReadiness(await loadM7ReadinessFacts(executor, requestId));
+}
+
+/** The readiness facts, rechecking every finalized letter and the signed
+ *  certificate scan on disk. */
+async function loadM7ReadinessFacts(executor: DbExecutor, requestId: number): Promise<M7ReadinessFacts> {
   const [request] = await executor.select({ status: requests.status }).from(requests).where(eq(requests.id, requestId));
   const [phase] = await executor.select().from(phases).where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M7')));
   const [payment] = phase ? await executor.select({ status: payments.status }).from(payments).where(eq(payments.phaseId, phase.id)) : [];
@@ -462,14 +514,15 @@ export async function getM7ClosureReadiness(executor: DbExecutor, requestId: num
     ...factsOf(row),
     currentFileValid: row.finalizedAt ? await isValidCurrentFile(row, documents.get(row.currentDocumentVersionId ?? -1)) : false,
   })));
-  return m7ClosureReadiness({
+  return {
     dossierOpen: !!request && !isDossierClosed(request.status),
     phaseOpen: phase?.status === 'open',
     paymentValidated: payment?.status === 'validated',
     certificateStatus: certificate?.status ?? null,
+    certificateCollectedAt: certificate?.collectedAt ?? null,
     certificateScanValid: certificate ? await isValidCertificateScan(executor, certificate) : false,
     deliverables,
-  });
+  };
 }
 
 /** The signed scan is the certificate's current document and a valid PDF. */

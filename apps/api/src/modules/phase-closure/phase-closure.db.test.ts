@@ -919,18 +919,19 @@ describe('WORKFLOW-FOUNDATION-1A phase closure courrier (real PostgreSQL)', { sk
     });
   });
 
-  describe('known transitional exceptions (not on the closure courrier yet)', () => {
+  describe('M7 end of workflow (ANO-09)', () => {
     // M6 auto-closes on the R3 verdict (site-inspection/verdict-atomic.db.test.ts)
-    // until Inspection V2 replaces the phase.
-    it('M7: collecting the certificate closes M7 and completes the dossier, with no courrier', async () => {
+    // until Inspection V2 replaces the phase. M7 no longer closes on the
+    // handover: its closure courrier does (certificates/closure/m7-closure.db.test.ts).
+    it('M7: collecting the certificate neither closes M7 nor completes the dossier, and creates no courrier', async () => {
       const d = await dossier(['M7']);
       const certificate = (await one(
         `INSERT INTO certificates (request_id, reference, certificate_type, status) VALUES ($1, $2, 'agreement', 'notified') RETURNING id`,
         [d.request, `CERT-PC-${tag}-${++n}`.slice(0, 30)]
       )).id;
       await certificatesSvc.markCollected(certificate, d.actor);
-      assert.equal((await phaseRow(d.phase.M7)).status, 'closed');
-      assert.equal((await one(`SELECT status FROM requests WHERE id = $1`, [d.request])).status, 'completed');
+      assert.equal((await phaseRow(d.phase.M7)).status, 'open');
+      assert.equal((await one(`SELECT status FROM requests WHERE id = $1`, [d.request])).status, 'in_progress');
       assert.equal(await closure.getPhaseClosure(d.phase.M7), null);
     });
   });
