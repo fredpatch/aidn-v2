@@ -6,23 +6,27 @@ import { formatDateTime } from '../helpers';
 import { useCertificateLifecycle } from '../hooks/useCertificateLifecycle';
 import type { CertificateView } from '../types';
 
-/** INSPECTION-V2H-H2C - « Invitation au retrait » and « Remise du
- *  certificat »: the last two M7 steps. The invitation is offered only on the
- *  server's `canInvite` (trusted signed closure courrier); the handover only
- *  on a notified certificate. No role check grants either. */
+/** INSPECTION-V2H-H2C / ANO-09 - « Invitation au retrait » and « Remise du
+ *  certificat », before the closure courrier. The invitation is offered only
+ *  on the server's `canInvite` (archived certificate, documentary approval
+ *  finalized); the handover only on a notified certificate. The handover
+ *  never closes M7: the closure courrier's signed return does. No role check
+ *  grants either. */
 
 export const INVITATION_GATE_NOTICE =
-  'L’invitation au retrait sera disponible après réception du courrier de clôture signé.';
+  'L’invitation au retrait sera disponible une fois le certificat archivé et l’approbation documentaire finalisée.';
 
 interface Props {
   requestId: string | undefined;
   certificate: CertificateView;
   /** The server's M7 closure projection; null when unavailable to this viewer. */
   closure: M7ClosureView | null;
+  /** Business wording of the server's delivery-readiness blockers. */
+  blockers?: string[];
   setActionError: (message: string | null) => void;
 }
 
-export function InvitationCard({ requestId, certificate, closure, setActionError }: Props) {
+export function InvitationCard({ requestId, certificate, closure, blockers = [], setActionError }: Props) {
   const { busy, advance } = useCertificateLifecycle(requestId, setActionError);
   const readOnly = useDossierReadOnly();
   const invited = certificate.status === 'notified' || certificate.status === 'collected';
@@ -47,7 +51,7 @@ export function InvitationCard({ requestId, certificate, closure, setActionError
     body = (
       <div className="space-y-2">
         <p className="text-xs text-anac-muted">
-          Le courrier de clôture signé est reçu : le postulant peut être invité à retirer son certificat.
+          L’approbation documentaire est finalisée : le postulant peut être invité à retirer son certificat.
         </p>
         <Button size="sm" onClick={() => advance(certificate.id, 'notify')} disabled={busy}>
           Inviter le postulant à retirer le certificat
@@ -55,7 +59,18 @@ export function InvitationCard({ requestId, certificate, closure, setActionError
       </div>
     );
   } else {
-    body = <p className="text-xs text-anac-muted">{INVITATION_GATE_NOTICE}</p>;
+    body = (
+      <div className="space-y-1">
+        <p className="text-xs text-anac-muted">{INVITATION_GATE_NOTICE}</p>
+        {!readOnly && blockers.length > 0 && (
+          <ul className="list-disc pl-5 text-xs text-anac-muted" aria-label="Conditions de l’invitation">
+            {blockers.map((blocker) => (
+              <li key={blocker}>{blocker}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -69,7 +84,15 @@ export function InvitationCard({ requestId, certificate, closure, setActionError
   );
 }
 
-export function HandoverCard({ requestId, certificate, setActionError }: Omit<Props, 'closure'>) {
+interface HandoverProps {
+  requestId: string | undefined;
+  certificate: CertificateView;
+  /** M7 closed: by the closure courrier's signed return (or historically). */
+  phaseClosed: boolean;
+  setActionError: (message: string | null) => void;
+}
+
+export function HandoverCard({ requestId, certificate, phaseClosed, setActionError }: HandoverProps) {
   const { busy, advance } = useCertificateLifecycle(requestId, setActionError);
   const readOnly = useDossierReadOnly();
 
@@ -78,8 +101,14 @@ export function HandoverCard({ requestId, certificate, setActionError }: Omit<Pr
     body = (
       <div className="space-y-1 text-sm">
         <p className="font-medium text-anac-success">Certificat remis le {formatDateTime(certificate.collectedAt)}</p>
-        <p className="text-xs text-anac-muted">Phase de délivrance clôturée</p>
-        <p className="text-xs text-anac-muted">Dossier terminé</p>
+        {phaseClosed ? (
+          <>
+            <p className="text-xs text-anac-muted">Phase de délivrance clôturée</p>
+            <p className="text-xs text-anac-muted">Dossier terminé</p>
+          </>
+        ) : (
+          <p className="text-xs text-anac-muted">Le courrier de clôture peut maintenant être traité.</p>
+        )}
         {certificate.daysToDeliver !== null && (
           <p className="text-xs text-anac-muted">
             Délai de délivrance (paiement vers invitation) : {certificate.daysToDeliver} jour(s).
@@ -96,8 +125,8 @@ export function HandoverCard({ requestId, certificate, setActionError }: Omit<Pr
     body = (
       <div className="space-y-2">
         <p className="text-xs text-anac-muted">
-          Le postulant retire le certificat en personne. Enregistrez la remise : la phase de délivrance
-          sera clôturée et le dossier terminé.
+          Enregistrez la remise physique du certificat au postulant. Le courrier de clôture pourra ensuite être
+          déposé.
         </p>
         <Button size="sm" onClick={() => advance(certificate.id, 'collected')} disabled={busy}>
           Enregistrer la remise du certificat

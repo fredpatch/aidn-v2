@@ -11,6 +11,7 @@ import {
   decideUpload,
   initialApplicability,
   m7ClosureReadiness,
+  m7DeliveryReadiness,
   mutabilityBlocker,
   parseApplicabilityInput,
   type DeliverableFacts,
@@ -96,10 +97,14 @@ describe('upload and finalization', () => {
 
 describe('M7 closure readiness', () => {
   const finalized = (type: M7DeliverableType) => ({ ...facts(type, { applicability: 'required', hasDocument: true, finalized: true }), currentFileValid: true });
+  const COLLECTED_AT = new Date('2026-12-08T10:00:00Z');
+  /** ANO-09 - closure-ready: the certificate is handed over. */
   const ready = (): M7ReadinessFacts => ({
-    dossierOpen: true, phaseOpen: true, paymentValidated: true, certificateStatus: 'archived', certificateScanValid: true,
+    dossierOpen: true, phaseOpen: true, paymentValidated: true, certificateStatus: 'collected', certificateCollectedAt: COLLECTED_AT, certificateScanValid: true,
     deliverables: M7_DELIVERABLE_TYPES.map(finalized),
   });
+  /** Invitation-ready: archived, not yet invited nor handed over. */
+  const archived = (): M7ReadinessFacts => ({ ...ready(), certificateStatus: 'archived', certificateCollectedAt: null });
   const codes = (input: M7ReadinessFacts) => m7ClosureReadiness(input).blockers.map((blocker) => blocker.code);
 
   it('ready with every letter finalized and valid', () => {
@@ -117,10 +122,30 @@ describe('M7 closure readiness', () => {
     assert.deepEqual(codes({ ...ready(), dossierOpen: false }), ['M7_NOT_OPEN']);
     assert.deepEqual(codes({ ...ready(), phaseOpen: false }), ['M7_NOT_OPEN']);
     assert.deepEqual(codes({ ...ready(), paymentValidated: false }), ['M7_PAYMENT_NOT_VALIDATED']);
-    for (const status of ['in_preparation', 'printed', 'signed', 'notified', 'collected', null]) {
-      assert.deepEqual(codes({ ...ready(), certificateStatus: status }), ['M7_CERTIFICATE_NOT_ARCHIVED'], String(status));
+    for (const status of ['in_preparation', 'printed', 'signed', null]) {
+      assert.deepEqual(codes({ ...ready(), certificateStatus: status }), ['M7_CERTIFICATE_NOT_ARCHIVED', 'M7_CERTIFICATE_NOT_COLLECTED'], String(status));
     }
     assert.deepEqual(codes({ ...ready(), certificateScanValid: false }), ['M7_CERTIFICATE_SCAN_INVALID']);
+  });
+
+  it('ANO-09: the closure courrier needs the handover; the invitation (delivery readiness) does not', () => {
+    for (const status of ['archived', 'notified']) {
+      const input = { ...archived(), certificateStatus: status };
+      assert.deepEqual(m7DeliveryReadiness(input), { ready: true, blockers: [] }, status);
+      assert.deepEqual(codes(input), ['M7_CERTIFICATE_NOT_COLLECTED'], status);
+    }
+    assert.deepEqual(codes({ ...ready(), certificateCollectedAt: null }), ['M7_CERTIFICATE_NOT_COLLECTED'], 'status without the date');
+    assert.deepEqual(m7DeliveryReadiness(ready()), { ready: true, blockers: [] }, 'collected is archived or later');
+  });
+
+  it('ANO-09: delivery readiness keeps every pre-closure blocker, never the handover one', () => {
+    const delivery = (input: M7ReadinessFacts) => m7DeliveryReadiness(input).blockers.map((blocker) => blocker.code);
+    assert.deepEqual(delivery({ ...archived(), paymentValidated: false }), ['M7_PAYMENT_NOT_VALIDATED']);
+    assert.deepEqual(delivery({ ...archived(), certificateStatus: 'signed' }), ['M7_CERTIFICATE_NOT_ARCHIVED']);
+    assert.deepEqual(delivery({ ...archived(), certificateScanValid: false }), ['M7_CERTIFICATE_SCAN_INVALID']);
+    assert.deepEqual(delivery({ ...archived(), phaseOpen: false }), ['M7_NOT_OPEN']);
+    const pending = { ...archived(), deliverables: archived().deliverables.map((row) => row.deliverableType === 'mpm_acceptance' ? { ...row, finalized: false } : row) };
+    assert.deepEqual(m7DeliveryReadiness(pending).blockers, [{ code: 'M7_DELIVERABLE_NOT_FINALIZED', deliverableTypes: ['mpm_acceptance'] }]);
   });
 
   it('names the pending, unfinalized and broken letters', () => {
@@ -139,7 +164,7 @@ describe('M7 closure readiness', () => {
   });
 
   it('missing rows (never initialized) count as pending or unfinalized, never as done', () => {
-    const result = m7ClosureReadiness({ ...ready(), deliverables: [] });
+    const result = m7DeliveryReadiness({ ...ready(), deliverables: [] });
     assert.equal(result.ready, false);
     assert.deepEqual(result.blockers.map((blocker) => [blocker.code, blocker.deliverableTypes?.length]), [
       ['M7_DELIVERABLE_APPLICABILITY_PENDING', 3],

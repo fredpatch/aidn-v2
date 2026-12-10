@@ -116,13 +116,20 @@ export function decideFinalize(row: DeliverableFacts, currentFileValid: boolean)
   return 'apply';
 }
 
-// ── Readiness for the M7 closure courrier (read-only in H2A) ────────────────
+// ── Readiness: invitation, then closure courrier ────────────────────────────
+//
+// ANO-09 - the validated order is: certificate archived + documentary
+// approval finalized -> invitation -> physical handover -> closure courrier
+// -> DG circuit -> signed return, which closes M7 and completes the dossier.
+// One pure rule (delivery readiness) gates the invitation; the closure
+// courrier needs the same rule plus the recorded handover.
 
 export type M7ReadinessBlockerCode =
   | 'M7_NOT_OPEN'
   | 'M7_PAYMENT_NOT_VALIDATED'
   | 'M7_CERTIFICATE_NOT_ARCHIVED'
   | 'M7_CERTIFICATE_SCAN_INVALID'
+  | 'M7_CERTIFICATE_NOT_COLLECTED'
   | 'M7_DELIVERABLE_APPLICABILITY_PENDING'
   | 'M7_DELIVERABLE_NOT_FINALIZED'
   | 'M7_DELIVERABLE_FILE_INVALID';
@@ -137,6 +144,8 @@ export interface M7ReadinessFacts {
   phaseOpen: boolean;
   paymentValidated: boolean;
   certificateStatus: string | null;
+  /** Recorded handover (closure readiness only). */
+  certificateCollectedAt: Date | null;
   /** The signed scan is the certificate's current document and a valid PDF. */
   certificateScanValid: boolean;
   /** Every deliverable row; missing rows count as pending. */
@@ -148,17 +157,30 @@ export const M7_READINESS_MESSAGES: Record<M7ReadinessBlockerCode, string> = {
   M7_PAYMENT_NOT_VALIDATED: 'Le paiement de délivrance doit être validé.',
   M7_CERTIFICATE_NOT_ARCHIVED: 'Le certificat signé doit être archivé.',
   M7_CERTIFICATE_SCAN_INVALID: 'Le scan du certificat signé est manquant ou illisible.',
+  M7_CERTIFICATE_NOT_COLLECTED: 'Le certificat doit avoir été remis au postulant avant le dépôt du courrier de clôture.',
   M7_DELIVERABLE_APPLICABILITY_PENDING: 'L’applicabilité des courriers conditionnels doit être décidée.',
   M7_DELIVERABLE_NOT_FINALIZED: 'Chaque courrier requis doit être validé et retourné au postulant.',
   M7_DELIVERABLE_FILE_INVALID: 'Un courrier retourné est manquant ou illisible.',
 };
 
-/** Ready for the M7 closure courrier when every blocker is absent. */
-export function m7ClosureReadiness(facts: M7ReadinessFacts): { ready: boolean; blockers: M7ReadinessBlocker[] } {
+/** The certificate lifecycle has reached « archived » (the signed scan is
+ *  archived); the invitation and the handover come after it. */
+const ARCHIVED_OR_LATER: readonly string[] = ['archived', 'notified', 'collected'];
+
+export interface M7Readiness {
+  ready: boolean;
+  blockers: M7ReadinessBlocker[];
+}
+
+/** Pre-closure delivery readiness, the invitation gate: open M7 and dossier,
+ *  payment validated, certificate archived (or later) with a valid signed
+ *  scan, every required letter finalized and intact. No closure courrier is
+ *  involved. */
+export function m7DeliveryReadiness(facts: M7ReadinessFacts): M7Readiness {
   const blockers: M7ReadinessBlocker[] = [];
   if (!facts.dossierOpen || !facts.phaseOpen) blockers.push({ code: 'M7_NOT_OPEN' });
   if (!facts.paymentValidated) blockers.push({ code: 'M7_PAYMENT_NOT_VALIDATED' });
-  if (facts.certificateStatus !== 'archived') blockers.push({ code: 'M7_CERTIFICATE_NOT_ARCHIVED' });
+  if (!facts.certificateStatus || !ARCHIVED_OR_LATER.includes(facts.certificateStatus)) blockers.push({ code: 'M7_CERTIFICATE_NOT_ARCHIVED' });
   else if (!facts.certificateScanValid) blockers.push({ code: 'M7_CERTIFICATE_SCAN_INVALID' });
 
   const byType = new Map(facts.deliverables.map((row) => [row.deliverableType, row]));
@@ -176,5 +198,13 @@ export function m7ClosureReadiness(facts: M7ReadinessFacts): { ready: boolean; b
   if (pending.length) blockers.push({ code: 'M7_DELIVERABLE_APPLICABILITY_PENDING', deliverableTypes: pending });
   if (notFinalized.length) blockers.push({ code: 'M7_DELIVERABLE_NOT_FINALIZED', deliverableTypes: notFinalized });
   if (invalid.length) blockers.push({ code: 'M7_DELIVERABLE_FILE_INVALID', deliverableTypes: invalid });
+  return { ready: blockers.length === 0, blockers };
+}
+
+/** Ready for the M7 closure courrier: delivery readiness and the certificate
+ *  physically handed over (status collected, collectedAt recorded). */
+export function m7ClosureReadiness(facts: M7ReadinessFacts): M7Readiness {
+  const blockers = [...m7DeliveryReadiness(facts).blockers];
+  if (facts.certificateStatus !== 'collected' || !facts.certificateCollectedAt) blockers.push({ code: 'M7_CERTIFICATE_NOT_COLLECTED' });
   return { ready: blockers.length === 0, blockers };
 }

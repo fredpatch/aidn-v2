@@ -30,9 +30,15 @@ export function buildCertificatesPresentation(bundle: CertificatesBundle) {
   let description = 'Cette phase couvre le paiement final, la préparation et le retrait du certificat.';
   let tone: PhaseTone = 'info';
 
-  if (simplifiedStatus === 'collected' || phaseClosed) {
+  if (phaseClosed) {
     title = 'Certificat retiré';
     description = 'Le certificat a été retiré et le workflow est terminé.';
+    tone = 'success';
+  } else if (simplifiedStatus === 'collected') {
+    // ANO-09 - handed over; the ANAC closes the phase with its closure
+    // courrier (internal circuit): not yet « terminé ».
+    title = 'Certificat retiré';
+    description = 'Le certificat vous a été remis. L’ANAC finalise la clôture de la délivrance.';
     tone = 'success';
   } else if (simplifiedStatus === 'notified') {
     title = 'Certificat prêt au retrait';

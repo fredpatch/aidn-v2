@@ -94,10 +94,10 @@ function deepEvaluationBlocker(facts: ClosureFacts): string | null {
   return null;
 }
 
-/** Not available through the closure courrier yet. M6: the current site
+/** Not available through these synchronous facts. M6: the current site
  *  inspection is obsolete and auto-closes on the verdict until Inspection
- *  V2 replaces it. M7: delivery closes on certificate collection until the
- *  Delivery integration gives it a readiness rule (and dossier completion). */
+ *  V2 replaces it. M7 never reaches this table: its readiness is the
+ *  delivery view's (assertPhaseReadyForClosure below). */
 const deferred = (): string => 'PHASE_CLOSURE_NOT_SUPPORTED';
 
 const BLOCKER_BY_PHASE: Record<string, (facts: ClosureFacts) => string | null> = {
@@ -220,8 +220,8 @@ export async function loadClosureFacts(executor: DbExecutor, phase: ClosurePhase
 /** The phase's readiness rule, by phase code; precise error codes kept. */
 export async function assertPhaseReadyForClosure(executor: DbExecutor, phase: ClosurePhase): Promise<void> {
   // INSPECTION-V2H-H2B - M7: H2A readiness (certificate archived with a valid
-  // scan, every « Approbation documentaire » decision and letter), never the
-  // synchronous facts below.
+  // scan, every « Approbation documentaire » decision and letter) and, since
+  // ANO-09, the recorded handover; never the synchronous facts below.
   if (phase.phaseCode === 'M7') {
     const readiness = await getM7ClosureReadiness(executor, phase.requestId);
     if (!readiness.ready) throw new Error(readiness.blockers[0].code);

@@ -3,6 +3,7 @@ import type { PhaseClosureState, PhaseClosureStatus, PhaseClosureView } from '@a
 import { db, type DbTx } from '../../shared/db/index.js';
 import { documentVersions, phaseClosureCircuits, phases, requests } from '../../shared/db/schema.js';
 import { assertValidM7ClosurePdf, isCurrentValidM7ClosureDocument } from '../certificates/closure/m7-closure.trust.js';
+import { completeM7 } from '../certificates/closure/m7-completion.js';
 
 /** INSPECTION-V2H-H2B - the M7 courriers are PDFs only. */
 const PDF_ONLY = { acceptedMimeTypes: ['application/pdf'] as const };
@@ -30,8 +31,9 @@ import { assertGenericM6ClosureAllowed } from '../site-inspection/pac/m6-closure
  *  (history, never deleted) when the signed return becomes current, and
  *  phases.closure_document_url keeps pointing at the signed return.
  *
- *  Closing a phase never completes the dossier here: M7 / dossier completion
- *  belongs to the Delivery integration. */
+ *  Closing a phase never completes the dossier, except M7 (ANO-09): its
+ *  signed return, recorded once the certificate is handed over, closes M7
+ *  and completes the dossier (certificates/closure/m7-completion.ts). */
 
 type ClosureRow = typeof phaseClosureCircuits.$inferSelect;
 type PhaseRow = typeof phases.$inferSelect;
@@ -68,7 +70,12 @@ async function lockClosure(tx: DbTx, closureId: number): Promise<ClosureRow> {
 
 /** M4 closure follows the same request → phase → artifact order as uploads
  * and meetings. Other phases retain their established locking behavior. */
-async function lockClosureForMutation(tx: DbTx, closureId: number, allowClosed = false): Promise<ClosureRow> {
+async function lockClosureForMutation(
+  tx: DbTx,
+  closureId: number,
+  allowClosed = false,
+  m7RequestLock: 'share' | 'update' = 'share'
+): Promise<ClosureRow> {
   const [context] = await tx.select({ requestId: phases.requestId, phaseId: phases.id, phaseCode: phases.phaseCode })
     .from(phaseClosureCircuits).innerJoin(phases, eq(phases.id, phaseClosureCircuits.phaseId))
     .where(eq(phaseClosureCircuits.id, closureId));
@@ -80,12 +87,14 @@ async function lockClosureForMutation(tx: DbTx, closureId: number, allowClosed =
   // INSPECTION-V2H-H2B - M7 takes the H1 / H2A order: request (share), then
   // the M7 phase (update), then the circuit. Every certificate and deliverable
   // command holds the same M7 lock, so readiness read here cannot move.
-  if (context.phaseCode === 'M7') await lockM7ForClosure(tx, context.requestId, context.phaseId);
+  // ANO-09 - the signed return completes the dossier: it takes the request
+  // FOR UPDATE directly (never a share lock upgraded later).
+  if (context.phaseCode === 'M7') await lockM7ForClosure(tx, context.requestId, context.phaseId, m7RequestLock);
   return lockClosure(tx, closureId);
 }
 
-async function lockM7ForClosure(tx: DbTx, requestId: number, phaseId: number): Promise<PhaseRow> {
-  await tx.select({ id: requests.id }).from(requests).where(eq(requests.id, requestId)).for('share');
+async function lockM7ForClosure(tx: DbTx, requestId: number, phaseId: number, requestLock: 'share' | 'update'): Promise<PhaseRow> {
+  await tx.select({ id: requests.id }).from(requests).where(eq(requests.id, requestId)).for(requestLock);
   return lockPhase(tx, phaseId);
 }
 
@@ -235,22 +244,27 @@ export async function markPhaseClosureInCircuit(closureId: number, actorUserId: 
  *  phase (same timestamp, closure_document_url = signed return) and audits
  *  both. Retrying with the same file returns the closed circuit.
  *
- *  INSPECTION-V2H-H2B - M7 is the exception: the DG-signed return is recorded
- *  and pinned, but M7 stays open (no PHASE_CLOSED, no completion). It makes
- *  the invitation possible; M7 closes on the physical handover (H1). */
+ *  ANO-09 - M7: the courrier can only reach its signed return once the
+ *  certificate is handed over (readiness rechecked here). The return then
+ *  closes M7 and completes the dossier in this transaction (PHASE_CLOSURE_
+ *  RETURNED, PHASE_CLOSED, REQUEST_COMPLETED). An exact replay writes
+ *  nothing, even once the dossier is completed. */
 export async function recordPhaseClosureReturn(
   closureId: number,
   actorUserId: number,
   attachment: PreparedAttachment
 ): Promise<PhaseClosureView> {
   const { closure, attached } = await db.transaction(async (tx) => {
-    const locked = await lockClosureForMutation(tx, closureId, true);
+    const locked = await lockClosureForMutation(tx, closureId, true, 'update');
     if (locked.status === 'cancelled') throw new Error('PHASE_CLOSURE_CANCELLED');
+    const exactReplay = locked.status === 'signed_returned' && locked.signedDocumentUrl === attachment.fileUrl;
+    // ANO-09 - the M7 return completes the dossier: its replay is answered
+    // before the closed-dossier guard, under the same locks.
+    const [m7Context] = await tx.select({ phaseCode: phases.phaseCode }).from(phases).where(eq(phases.id, locked.phaseId));
+    if (exactReplay && m7Context?.phaseCode === 'M7') return { closure: locked, attached: false };
     await assertPhaseDossierOpen(tx, locked.phaseId);
     const phase = await lockPhase(tx, locked.phaseId);
-    if (locked.status === 'signed_returned' && locked.signedDocumentUrl === attachment.fileUrl) {
-      return { closure: locked, attached: false };
-    }
+    if (exactReplay) return { closure: locked, attached: false };
     if (locked.status !== 'in_signature_circuit') throw new Error('INVALID_PHASE_CLOSURE_TRANSITION');
     if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
     if (phase.phaseCode === 'M4') await assertPhaseReadyForClosure(tx, phase);
@@ -279,11 +293,20 @@ export async function recordPhaseClosureReturn(
       .returning();
     const details = auditDetails(phase);
     if (phase.phaseCode === 'M7') {
-      // M7 stays open; only the circuit and its pinned signed document change.
+      // Handover recorded (readiness above): the signed return ends M7.
       await logAudit(
         { userId: actorUserId, action: 'PHASE_CLOSURE_RETURNED', module: 'M7', entityId: closureId, requestId: phase.requestId, details },
         tx
       );
+      await completeM7(tx, {
+        phaseId: phase.id,
+        requestId: phase.requestId,
+        actorUserId,
+        closureDocumentUrl: attachment.fileUrl,
+        closureId,
+        trigger: 'closure_signed_return',
+        now,
+      });
       return { closure: returned, attached: true };
     }
     await tx

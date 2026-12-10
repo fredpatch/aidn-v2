@@ -108,13 +108,25 @@ describe('Portal M7 documents', () => {
     expect((await screen.findAllByText('Certificat prêt au retrait')).length).toBeGreaterThan(0);
   });
 
-  it('after the handover: « Certificat retiré le … » and the phase reads closed', async () => {
+  it('ANO-09 after the handover, M7 still open: « Certificat retiré le … », never « terminé », no certificate file', async () => {
+    bundle = fixture({
+      certificate: { status: 'collected', notifiedAt: '2026-11-13T09:00:00.000Z', collectedAt: '2026-11-14T09:00:00.000Z' },
+    });
+    renderSection();
+    expect(await screen.findByText(/Certificat retiré le 14\/11\/2026/)).toBeInTheDocument();
+    expect(screen.getByText('Le certificat vous a été remis. L’ANAC finalise la clôture de la délivrance.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/workflow est terminé/);
+    expect(screen.queryByRole('button', { name: 'Télécharger' })).toBeNull();
+  });
+
+  it('after the closure courrier signed return (M7 closed): « Certificat retiré le … » and the workflow reads finished', async () => {
     bundle = fixture({
       phase: { id: 7, status: 'closed' },
       certificate: { status: 'collected', notifiedAt: '2026-11-13T09:00:00.000Z', collectedAt: '2026-11-14T09:00:00.000Z' },
     });
     renderSection();
     expect(await screen.findByText(/Certificat retiré le 14\/11\/2026/)).toBeInTheDocument();
+    expect(screen.getByText('Le certificat a été retiré et le workflow est terminé.')).toBeInTheDocument();
   });
 
   it('a foreign dossier (refused by the API) shows no document', async () => {

@@ -35,6 +35,8 @@ const SUBJECTS: Array<{ subject: M7ApplicabilitySubject; question: string; types
 
 interface DeliverablesCardProps {
   view: M7DeliverablesView | null;
+  /** M7 closed: a pre-H2 invitation is then history only. */
+  phaseClosed?: boolean;
   loading: boolean;
   failed: boolean;
   busy: boolean;
@@ -45,6 +47,7 @@ interface DeliverablesCardProps {
 
 export default function DeliverablesCard({
   view,
+  phaseClosed = false,
   loading,
   failed,
   busy,
@@ -67,8 +70,9 @@ export default function DeliverablesCard({
   else if (failed || !view) body = <p className="text-sm text-anac-muted">Documents indisponibles.</p>;
   else if (!view.available) body = <p className="text-sm text-anac-muted">Aucun document disponible.</p>;
   // Grandfathered (server invitationBasis): invited before the documentary
-  // approval existed - history only, nothing to produce or upload.
-  else if (view.closure.invitationBasis === 'pre_h2')
+  // approval existed and M7 closed - history only. ANO-09: while M7 is open
+  // the letters are still to produce, before the closure courrier.
+  else if (view.closure.invitationBasis === 'pre_h2' && phaseClosed)
     body = (
       <p className="text-sm text-anac-muted">
         Invitation enregistrée selon le circuit antérieur : aucun courrier d’approbation documentaire n’a été suivi
