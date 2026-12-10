@@ -17,6 +17,7 @@ import {
 import type { InspectionFncView, InspectionQueueResponse, InspectionResultEvidenceView, PacReadinessView, SiteInspectionBundle } from '../../../../lib/api/site-inspection.types';
 import type { ResultEvidenceResult } from '../../../../lib/api/site-inspection.api';
 import { uploadFile } from '../../../../lib/uploads';
+import { createClientId } from '../../../../lib/client-id';
 import { queryKeys } from '../../../../lib/react-query/queryKeys';
 import { useDossierReadOnly } from '../../components/DossierReadOnly';
 import M6ClosureSection from './M6ClosureSection';
@@ -88,7 +89,8 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
     await run(async () => {
       const uploadAssetId = file && file.size ? (await uploadFile(file, 'site-inspection')).uploadAssetId : undefined;
       const result = await createInspectionFnc(phaseId, {
-        clientCreationId: crypto.randomUUID(),
+        // ANO-13 - no secure-context dependency (plain-HTTP staging).
+        clientCreationId: createClientId(),
         businessReference: String(form.get('reference') ?? '').trim() || null,
         description, ...(uploadAssetId ? { uploadAssetId } : {}), expectedRevision: evidence.revision,
       });
