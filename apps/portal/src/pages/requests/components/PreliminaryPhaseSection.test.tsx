@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/render';
 import { api } from '../../../lib/axios';
@@ -174,6 +174,13 @@ describe('PRELIM-V2C applicant workspace', () => {
     expect(api.get).toHaveBeenCalledWith('/preliminary-evaluation/by-request/42');
   });
   it('counter-proposes through the existing command then displays the refetched waiting state', async () => {
+    // The proposal field's minimum is "now": freeze the clock (Date only,
+    // timers stay real) so the fixed proposed slot always lies in the future.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-01T09:00'));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     vi.spyOn(api, 'post').mockImplementation(async (url, input) => {
       expect(url).toBe('/meetings/10/propose-alternate');
       expect(input).toEqual({
@@ -195,6 +202,9 @@ describe('PRELIM-V2C applicant workspace', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer ma proposition' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The modal closes before the refetch: synchronize on the refetched
+    // (authoritative) waiting state, not on the modal.
+    expect(await screen.findByText('En attente de validation par la DN')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Confirmer le rendez-vous' })
     ).not.toBeInTheDocument();
