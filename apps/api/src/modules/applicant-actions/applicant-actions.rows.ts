@@ -1,6 +1,7 @@
-/** SESSION1-UX-1 - the rows the applicant-actions policy reads. Exactly ten
+/** SESSION1-UX-1 - the rows the applicant-actions policy reads. Exactly eleven
  *  queries in one round, whatever the number of dossiers (pinned by the DB test). */
-import { and, desc, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
+import type { ApplicantPacState } from '@aidn/shared';
 import { db } from '../../shared/db/index.js';
 import {
   certificates,
@@ -14,11 +15,15 @@ import {
   requests,
   auditLogs,
   phaseClosureCircuits,
+  inspectionResultPackages,
+  inspectionFncs,
+  inspectionFncPacSubmissions,
 } from '../../shared/db/schema.js';
 import { CLOSED_DOSSIER_STATUSES } from '../requests/dossier-open.js';
 import { FORMAL_MEETING_AUTHORITY_ACTION, type FormalMeetingAuthorityDecision } from '../formal-request/formal-meeting-authority.js';
 import { loadCurrentAuditPlans } from '../site-inspection/audit-plan/audit-plan.facts.js';
 import { verifyAuditPlanDocuments } from '../site-inspection/audit-plan/audit-plan.evidence.js';
+import { derivePacState } from '../site-inspection/pac/pac.policy.js';
 
 export interface ApplicantActionRows {
   phases: Array<{ id: number; requestId: number; requestReference: string; requestStatus: string; phaseCode: string; status: string }>;
@@ -36,6 +41,9 @@ export interface ApplicantActionRows {
   certificates: Array<{ id: number; requestId: number; status: string }>;
   closures?: Array<{ phaseId: number; status: string }>;
   formalMeetingAuthorities?: FormalMeetingAuthorityDecision[];
+  /** ANO-14 - one row per FNC of a COMPLETED M6 result package, with the PAC
+   *  state of its latest submission (derivePacState, as the PAC read model). */
+  pacFncs?: Array<{ phaseId: number; fncId: number; pacState: ApplicantPacState }>;
   inspectionPlans?: Array<{ planId: number; phaseId: number; documentVersionId: number; applicantStatus: string; applicantComment: string | null; evidenceValid: boolean }>;
 }
 
@@ -54,14 +62,14 @@ function scoped({ applicantId, includeClosedDossiers = false }: ApplicantActionS
   return conditions.length ? and(...conditions) : undefined;
 }
 
-/** Exactly 10 queries, whatever the number of dossiers. Open dossiers only,
+/** Exactly 11 queries, whatever the number of dossiers. Open dossiers only,
  *  unless includeClosedDossiers (Demandes cockpit, which also lists terminal
  *  dossiers and reuses these rows instead of re-reading the tables).
  *  applicantId undefined = every applicant. buildApplicantActions skips closed
  *  dossiers itself. */
 export async function loadApplicantActionRows(scope: ApplicantActionScope): Promise<ApplicantActionRows> {
   const where = scoped(scope);
-  const [phaseRows, meetingRows, formRows, formalDocumentRows, circuitRows, paymentRows, evaluationRows, certificateRows, closureRows, authorityRows] =
+  const [phaseRows, meetingRows, formRows, formalDocumentRows, circuitRows, paymentRows, evaluationRows, certificateRows, closureRows, authorityRows, pacRows] =
     await Promise.all([
       db
         .select({
@@ -164,6 +172,17 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
         .innerJoin(requests, eq(requests.id, phases.requestId))
         .where(and(where, eq(auditLogs.action, FORMAL_MEETING_AUTHORITY_ACTION), eq(auditLogs.module, 'M4'), eq(phases.phaseCode, 'M4')))
         .orderBy(phases.id, desc(auditLogs.id)),
+      // ANO-14 - FNCs of completed (published) M6 results and all their PAC
+      // revisions, in one query; the latest revision decides below.
+      db.select({ phaseId: inspectionResultPackages.phaseId, fncId: inspectionFncs.id,
+        revisionNumber: inspectionFncPacSubmissions.revisionNumber, reviewDecision: inspectionFncPacSubmissions.reviewDecision })
+        .from(inspectionResultPackages)
+        .innerJoin(phases, eq(phases.id, inspectionResultPackages.phaseId))
+        .innerJoin(requests, eq(requests.id, phases.requestId))
+        .innerJoin(inspectionFncs, eq(inspectionFncs.resultPackageId, inspectionResultPackages.id))
+        .leftJoin(inspectionFncPacSubmissions, eq(inspectionFncPacSubmissions.fncId, inspectionFncs.id))
+        .where(and(where, eq(phases.phaseCode, 'M6'), isNotNull(inspectionResultPackages.completedAt)))
+        .orderBy(asc(inspectionFncs.id), asc(inspectionFncPacSubmissions.revisionNumber)),
     ]);
   const currentPlans = await loadCurrentAuditPlans(db, phaseRows.filter(p => p.phaseCode === 'M6').map(p => p.id));
   const evidence = await verifyAuditPlanDocuments(db, [...currentPlans.values()]);
@@ -177,8 +196,20 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
     evaluations: evaluationRows,
     certificates: certificateRows,
     closures: closureRows,
+    pacFncs: latestPacStates(pacRows),
     formalMeetingAuthorities: authorityRows.map(row => row.details as FormalMeetingAuthorityDecision),
     inspectionPlans: [...currentPlans.values()].map(plan => ({ planId: plan.id, phaseId: plan.phaseId, documentVersionId: plan.documentVersionId,
       applicantStatus: plan.applicantStatus, applicantComment: plan.applicantComment, evidenceValid: evidence.has(plan.id) })),
   };
+}
+
+/** Latest revision per FNC (rows ordered by FNC, then revision). */
+function latestPacStates(rows: Array<{ phaseId: number; fncId: number; revisionNumber: number | null; reviewDecision: 'accepted' | 'revision_requested' | null }>) {
+  const latest = new Map<number, (typeof rows)[number]>();
+  for (const row of rows) latest.set(row.fncId, row);
+  return [...latest.values()].map(row => ({
+    phaseId: row.phaseId,
+    fncId: row.fncId,
+    pacState: derivePacState(row.revisionNumber === null ? null : { reviewDecision: row.reviewDecision }),
+  }));
 }

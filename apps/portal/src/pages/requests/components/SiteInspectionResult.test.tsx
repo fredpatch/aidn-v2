@@ -88,6 +88,52 @@ describe('applicant inspection result publication', () => {
     expect(screen.queryByText('Accepter le PAC')).not.toBeInTheDocument();
   });
 
+  describe('ANO-14 aggregate PAC guidance', () => {
+    type State = 'awaiting_submission' | 'submitted' | 'revision_requested' | 'accepted';
+    const withStates = (...states: State[]) => show({ ...base, resultDossier: {
+      completedAt: '2026-11-30T12:00:00Z', supervisionReport: file('supervision.pdf', 902), closureMeetingReport: file('cr.pdf', 905),
+      fncs: states.map((pacState, index) => {
+        const id = 21 + index;
+        const submitted = pacState !== 'awaiting_submission';
+        const currentSubmission = submitted ? { id: 200 + id, revisionNumber: 1, submittedAt: '2026-11-30T13:00:00Z', reviewDecision: pacState === 'accepted' || pacState === 'revision_requested' ? pacState : null, reviewReason: pacState === 'revision_requested' ? 'Préciser' : null, reviewedAt: pacState === 'submitted' ? null : '2026-11-30T14:00:00Z', file: file(`pac-${id}.pdf`, 960 + id) } : null;
+        return { id, businessReference: `R${index + 1}`, description: 'Écart', file: file(`f-${id}.pdf`, 930 + id), pac: {
+          fncId: id, pacState, currentSubmission, submissionHistory: currentSubmission ? [currentSubmission] : [], submissionCount: submitted ? 1 : 0,
+          canApplicantSubmitPac: pacState === 'awaiting_submission' || pacState === 'revision_requested', integrityBlocker: null,
+        } };
+      }),
+    } });
+    const guidance = () => screen.getByRole('note', { name: 'Avancement des PAC' });
+
+    it('missing PACs: count and the closure rule, anchored on #pac', () => {
+      withStates('awaiting_submission', 'awaiting_submission');
+      expect(guidance()).toHaveTextContent('PAC à soumettre : 2');
+      expect(guidance()).toHaveTextContent('La clôture de la phase ne pourra commencer qu’après l’acceptation de tous les PAC requis.');
+      expect(guidance().closest('#pac')).not.toBeNull();
+      expect(screen.getAllByLabelText('PDF du PAC')).toHaveLength(2);
+    });
+    it('revision requested: counted as to submit and named', () => {
+      withStates('revision_requested', 'accepted');
+      expect(guidance()).toHaveTextContent('PAC à soumettre : 1');
+      expect(guidance()).toHaveTextContent('Révision du PAC requise');
+      expect(screen.getByLabelText('Nouvelle version du PAC')).toBeInTheDocument();
+    });
+    it('awaiting review: informational only, no submit control and no CTA', () => {
+      withStates('submitted', 'accepted');
+      expect(guidance()).toHaveTextContent('PAC soumis - en attente d’examen par l’ANAC');
+      expect(guidance()).not.toHaveTextContent(/à soumettre/);
+      expect(screen.queryByLabelText(/^(PDF du PAC|Nouvelle version du PAC)$/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Soumettre/ })).not.toBeInTheDocument();
+    });
+    it('all accepted', () => {
+      withStates('accepted', 'accepted');
+      expect(guidance()).toHaveTextContent('Tous les PAC sont acceptés.');
+    });
+    it('zero FNC: no PAC guidance', () => {
+      withStates();
+      expect(screen.queryByRole('note', { name: 'Avancement des PAC' })).not.toBeInTheDocument();
+    });
+  });
+
   it('FB-24: in progress shows no document; closed publishes only the DG-signed courrier', () => {
     const dossier = { completedAt: '2026-11-30T12:00:00Z', supervisionReport: file('supervision.pdf', 902), fncs: [], closureMeetingReport: file('cr-final-signe.pdf', 905) };
     const pending = show({ ...base, resultDossier: dossier, closureCourrier: { state: 'in_progress' } });

@@ -357,7 +357,7 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
     assert.equal(new Set(both.map((x) => x.id)).size, both.length);
   });
 
-  it('issues exactly 10 queries whatever the number of dossiers', async () => {
+  it('issues exactly 11 queries whatever the number of dossiers', async () => {
     const agent = await user();
     const countQueries = async <T>(run: () => Promise<T>): Promise<number> => {
       const original = appPool.query.bind(appPool);
@@ -382,17 +382,17 @@ describe('SESSION1-UX-1 applicant actions (real PostgreSQL)', { skip }, () => {
       await meeting(d.phase.M3, agent, { offsetHours: 240 + i });
     }
 
-    assert.equal(await countQueries(() => rowsModule.loadApplicantActionRows({ applicantId: single.applicant })), 10);
-    assert.equal(await countQueries(() => rowsModule.loadApplicantActionRows({ applicantId: owner.applicant })), 10);
-    assert.equal(await countQueries(() => service.listApplicantActions(single.applicant)), 10);
-    assert.equal(await countQueries(() => service.listApplicantActions(owner.applicant)), 10);
+    assert.equal(await countQueries(() => rowsModule.loadApplicantActionRows({ applicantId: single.applicant })), 11);
+    assert.equal(await countQueries(() => rowsModule.loadApplicantActionRows({ applicantId: owner.applicant })), 11);
+    assert.equal(await countQueries(() => service.listApplicantActions(single.applicant)), 11);
+    assert.equal(await countQueries(() => service.listApplicantActions(owner.applicant)), 11);
     assert.equal((await list(owner.applicant)).length, 3);
     const inspectionOwner = await newApplicant();
     await planFixture(inspectionOwner);
-    assert.equal(await countQueries(() => service.listApplicantActions(inspectionOwner.applicant)), 12);
+    assert.equal(await countQueries(() => service.listApplicantActions(inspectionOwner.applicant)), 13);
     await planFixture(inspectionOwner);
     await planFixture(inspectionOwner);
-    assert.equal(await countQueries(() => service.listApplicantActions(inspectionOwner.applicant)), 12);
+    assert.equal(await countQueries(() => service.listApplicantActions(inspectionOwner.applicant)), 13);
     assert.equal((await list(inspectionOwner.applicant)).length, 3);
   });
 });

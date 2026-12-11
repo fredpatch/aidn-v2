@@ -39,6 +39,47 @@ describe('buildApplicantActions', () => {
     assert.deepEqual(buildApplicantActions({ ...data, phases: [phase(6, 1, 'M6', 'open', 'DEM-A', 'completed')] }, NOW), []);
     assert.deepEqual(buildApplicantActions({ ...data, phases: [...data.phases, phase(7, 1, 'M7')] }, NOW), []);
   });
+  describe('ANO-14 inspection_pac_submission', () => {
+    type Pac = NonNullable<ApplicantActionRows['pacFncs']>[number];
+    const pac = (fncId: number, pacState: Pac['pacState'], phaseId = 6): Pac => ({ phaseId, fncId, pacState });
+    const m6 = (pacFncs: Pac[], extra: Partial<ApplicantActionRows> = {}) => rows({ phases: [phase(6, 1, 'M6')], pacFncs, ...extra });
+    const pacActions = (data: ApplicantActionRows) => buildApplicantActions(data, NOW).filter(a => a.key === 'inspection_pac_submission');
+
+    it('completed result with one missing PAC: one action, M6, anchor pac, count 1, blocking priority', () => {
+      const [only, ...rest] = pacActions(m6([pac(31, 'awaiting_submission')]));
+      assert.deepEqual(rest, []);
+      assert.deepEqual([only.id, only.requestId, only.phaseCode, only.anchor, only.count, only.dueAt, only.urgent],
+        ['inspection_pac_submission:1:6', 1, 'M6', 'pac', 1, null, false]);
+      assert.ok(only.priority < 80);
+    });
+    it('missing and revision-requested PACs aggregate into one action with count=2', () => {
+      const out = pacActions(m6([pac(31, 'awaiting_submission'), pac(32, 'revision_requested'), pac(33, 'accepted'), pac(34, 'submitted')]));
+      assert.equal(out.length, 1);
+      assert.equal(out[0].count, 2);
+    });
+    it('submitted (awaiting review) and accepted PACs never produce an action', () => {
+      assert.deepEqual(pacActions(m6([pac(31, 'submitted')])), []);
+      assert.deepEqual(pacActions(m6([pac(31, 'accepted'), pac(32, 'submitted')])), []);
+    });
+    it('zero FNC (or no completed result) produces no action', () => {
+      assert.deepEqual(pacActions(m6([])), []);
+      assert.deepEqual(pacActions(rows({ phases: [phase(6, 1, 'M6')] })), []);
+    });
+    it('closed M6, closed dossier or an existing M7: no action', () => {
+      const due = [pac(31, 'awaiting_submission')];
+      assert.deepEqual(pacActions(m6(due, { phases: [phase(6, 1, 'M6', 'closed')] })), []);
+      assert.deepEqual(pacActions(m6(due, { phases: [phase(6, 1, 'M6', 'open', 'DEM-A', 'completed')] })), []);
+      assert.deepEqual(pacActions(m6(due, { phases: [phase(6, 1, 'M6'), phase(7, 1, 'M7')] })), []);
+    });
+    it("FNCs of another dossier's M6 never count for this dossier", () => {
+      const out = pacActions(rows({
+        phases: [phase(6, 1, 'M6'), phase(16, 2, 'M6', 'open', 'DEM-B')],
+        pacFncs: [pac(31, 'awaiting_submission', 6), pac(41, 'revision_requested', 16), pac(42, 'awaiting_submission', 16)],
+      }));
+      assert.deepEqual(out.map(a => [a.requestId, a.count]), [[1, 1], [2, 2]]);
+    });
+  });
+
   it('M4 confirmation remains in parallel with missing pieces, but frozen and closed M4 have no writes', () => {
     const data = rows({ phases: [phase(4, 1, 'M4')], meetings: [meeting({ phaseId: 4, meetingType: 'formal' })], formalDocuments: docs(4, 11) });
     assert.deepEqual(buildApplicantActions(data, NOW).map(a => a.key), ['meeting_confirmation', 'formal_missing_documents']);
@@ -226,5 +267,6 @@ describe('orderApplicantActions / anchors', () => {
     assert.equal(ACTION_ANCHORS.meeting(12), 'rendez-vous-12');
     assert.equal(ACTION_ANCHORS.signedReport(12), 'compte-rendu-12');
     assert.equal(ACTION_ANCHORS.payment('M5'), 'paiement-M5');
+    assert.equal(ACTION_ANCHORS.pac, 'pac');
   });
 });

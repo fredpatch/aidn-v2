@@ -16,6 +16,7 @@ import {
   expectsDocumentCorrection,
   expectsFormalDocuments,
   expectsFormalLetter,
+  expectsPacSubmission,
   expectsPaymentProof,
   expectsPreliminaryDeclaration,
   isFormalDocumentMissing,
@@ -31,12 +32,12 @@ describe('applicant action keys and priorities', () => {
     assert.deepEqual([...APPLICANT_ACTION_KEYS], [
       'meeting_confirmation', 'signed_meeting_report', 'preliminary_declaration', 'formal_letter',
       'formal_missing_documents', 'payment_proof', 'document_correction', 'certificate_collection',
-      'respond_inspection_audit_plan',
+      'respond_inspection_audit_plan', 'inspection_pac_submission',
     ]);
     assert.deepEqual(APPLICANT_ACTION_PRIORITY, {
       meeting_confirmation: 10, payment_proof: 20, document_correction: 30, formal_letter: 40,
       formal_missing_documents: 50, preliminary_declaration: 60, signed_meeting_report: 80, certificate_collection: 90,
-      respond_inspection_audit_plan: 15,
+      respond_inspection_audit_plan: 15, inspection_pac_submission: 70,
     });
     assert.equal(URGENCY_WINDOW_HOURS, 72);
   });
@@ -118,5 +119,14 @@ describe('M7 certificate collection', () => {
     for (const status of ['in_preparation', 'printed', 'signed', 'archived', 'notified', 'collected']) {
       assert.equal(expectsCertificateCollection({ status }), status === 'notified');
     }
+  });
+});
+
+describe('M6 PAC (ANO-14)', () => {
+  it('expected only with no submission yet or a revision requested', () => {
+    assert.equal(expectsPacSubmission('awaiting_submission'), true);
+    assert.equal(expectsPacSubmission('revision_requested'), true);
+    assert.equal(expectsPacSubmission('submitted'), false);
+    assert.equal(expectsPacSubmission('accepted'), false);
   });
 });
