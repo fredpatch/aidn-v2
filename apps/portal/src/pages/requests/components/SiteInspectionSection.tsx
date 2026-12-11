@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { apiErrorMessage } from '../../../lib/axios';
 import type { ApplicantPacView } from '../../../lib/api/requests.types';
 import { expectsPacSubmission } from '@aidn/shared';
+import { createClientId } from '../../../lib/client-id';
 
 export function buildSiteInspectionPresentation(bundle: SiteInspectionBundle) {
   const phaseClosed = bundle.phase?.status === 'closed';
@@ -80,7 +81,7 @@ function PacSubmissionBlock({ fncId, initial, invalidate }: { fncId: number; ini
     setBusy(true); setError(null);
     try {
       const uploaded = await uploadFile(file, 'site-inspection-pac');
-      const command = { uploadAssetId: uploaded.uploadAssetId, clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: pac.currentSubmission?.id ?? null };
+      const command = { uploadAssetId: uploaded.uploadAssetId, clientSubmissionId: createClientId(), expectedCurrentSubmissionId: pac.currentSubmission?.id ?? null };
       setPending(command); await send(command);
     } catch (cause) { setError(apiErrorMessage(cause, 'Impossible de téléverser le PAC.')); setBusy(false); }
   }
