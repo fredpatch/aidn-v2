@@ -227,6 +227,52 @@ describe('InspectionResultEvidenceCard', () => {
       expect(screen.getByRole('button', { name: 'Créer la FNC' })).toBeEnabled();
     });
 
+    it('ANO-13 insecure context (no crypto.randomUUID): the upload is followed by the FNC POST with a UUID-v4 clientCreationId', async () => {
+      vi.stubGlobal('crypto', { getRandomValues: (array: Uint8Array) => { for (let i = 0; i < array.length; i += 1) array[i] = Math.floor(Math.random() * 256); return array; } });
+      try {
+        expect((globalThis.crypto as { randomUUID?: unknown }).randomUUID).toBeUndefined();
+        const evidence = base();
+        vi.mocked(uploadFile).mockResolvedValue({ uploadAssetId: 777, originalName: 'fnc.pdf', mimeType: 'application/pdf', sizeBytes: 3 });
+        vi.mocked(createInspectionFnc).mockResolvedValue({ resultEvidence: { ...evidence, revision: 4 } });
+        const view = renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={evidence} />);
+        vi.spyOn(view.queryClient, 'invalidateQueries').mockResolvedValue();
+        openForm();
+        fireEvent.change(screen.getByLabelText('Référence métier (facultative)'), { target: { value: ' FNC-13 ' } });
+        fireEvent.change(screen.getByLabelText('Description'), { target: { value: ' Écart en HTTP ' } });
+        fireEvent.change(screen.getByLabelText('PDF individuel (facultatif à la création)'), { target: { files: [new File(['pdf'], 'fnc.pdf', { type: 'application/pdf' })] } });
+        submit();
+        await waitFor(() => expect(createInspectionFnc).toHaveBeenCalledTimes(1));
+        expect(uploadFile).toHaveBeenCalledTimes(1);
+        const [phaseId, command] = vi.mocked(createInspectionFnc).mock.calls[0];
+        expect(phaseId).toBe(6);
+        expect(command).toEqual({
+          clientCreationId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+          businessReference: 'FNC-13', description: 'Écart en HTTP', uploadAssetId: 777, expectedRevision: 3,
+        });
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Créer la FNC' })).not.toBeInTheDocument());
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByText('Impossible d’enregistrer la preuve de résultat.')).not.toBeInTheDocument();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('two distinct submissions never reuse a clientCreationId', async () => {
+      const evidence = base();
+      vi.mocked(createInspectionFnc).mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { message: 'Conflit.' } } });
+      const view = renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={evidence} />);
+      vi.spyOn(view.queryClient, 'invalidateQueries').mockResolvedValue();
+      openForm();
+      fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Écart' } });
+      submit();
+      await waitFor(() => expect(createInspectionFnc).toHaveBeenCalledTimes(1));
+      await screen.findByRole('alert');
+      submit();
+      await waitFor(() => expect(createInspectionFnc).toHaveBeenCalledTimes(2));
+      const [first, second] = vi.mocked(createInspectionFnc).mock.calls.map(([, command]) => command.clientCreationId);
+      expect(first).not.toBe(second);
+    });
+
     it('upload failure: visible error, no FNC mutation, form kept', async () => {
       vi.mocked(uploadFile).mockRejectedValue(new Error('network'));
       const view = renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base()} />);
