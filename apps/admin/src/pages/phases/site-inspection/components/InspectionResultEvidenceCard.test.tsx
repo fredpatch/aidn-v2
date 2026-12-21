@@ -45,7 +45,7 @@ describe('InspectionResultEvidenceCard', () => {
   beforeEach(() => vi.clearAllMocks());
   it('shows that zero FNC is valid when the supervision report exists', () => {
     renderWithProviders(<InspectionResultEvidenceCard phaseId={6} requestId="10" evidence={base()} />);
-    expect(screen.getByText('Prêtes pour le CR de clôture')).toBeInTheDocument();
+    expect(screen.getByText('Résultat à finaliser')).toBeInTheDocument();
     expect(screen.getByText(/Aucune FNC déclarée/)).toBeInTheDocument();
     expect(screen.queryByText(/Néant/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Valider|Accepter|Rejeter|Clôturer|PAC/)).not.toBeInTheDocument();
@@ -367,7 +367,7 @@ describe('InspectionResultEvidenceCard PAC readiness (E3)', () => {
   it('zero FNC: no PAC required and ready for the closure workflow', () => {
     renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ ...completed, pacReadiness: { fncCount: 0, acceptedCount: 0, allRequiredPacsAccepted: true, blockers: [], readyForClosureWorkflow: true } })} />);
     expect(screen.getByText('Aucun PAC requis')).toBeInTheDocument();
-    expect(screen.getByText('Prêt pour le circuit de clôture')).toBeInTheDocument();
+    expect(screen.getByText('Prêt pour le courrier de clôture')).toBeInTheDocument();
     noClosureActions();
   });
 
@@ -377,7 +377,7 @@ describe('InspectionResultEvidenceCard PAC readiness (E3)', () => {
     expect(screen.getByText('PAC acceptés : 1 / 3')).toBeInTheDocument();
     expect(screen.getByText('PAC en attente d’examen : FNC FNC-B')).toBeInTheDocument();
     expect(screen.getByText('PDF du PAC à vérifier : FNC 3')).toBeInTheDocument();
-    expect(screen.queryByText('Prêt pour le circuit de clôture')).not.toBeInTheDocument();
+    expect(screen.queryByText('Prêt pour le courrier de clôture')).not.toBeInTheDocument();
     noClosureActions();
   });
 
@@ -385,7 +385,7 @@ describe('InspectionResultEvidenceCard PAC readiness (E3)', () => {
     renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ ...completed, fncs: [fnc(11, 'A'), fnc(12, 'B'), fnc(13, 'C')], fncCount: 3,
       pacReadiness: { fncCount: 3, acceptedCount: 3, allRequiredPacsAccepted: true, blockers: [], readyForClosureWorkflow: true } })} />);
     expect(screen.getByText('Tous les PAC sont acceptés')).toBeInTheDocument();
-    expect(screen.getByText('Prêt pour le circuit de clôture')).toBeInTheDocument();
+    expect(screen.getByText('Prêt pour le courrier de clôture')).toBeInTheDocument();
     noClosureActions();
   });
 
@@ -393,7 +393,59 @@ describe('InspectionResultEvidenceCard PAC readiness (E3)', () => {
     renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ ...completed, fncs: [fnc(11, 'A')], fncCount: 1,
       pacReadiness: { fncCount: 1, acceptedCount: 1, allRequiredPacsAccepted: true, blockers: [], readyForClosureWorkflow: false } })} />);
     expect(screen.getByText('Tous les PAC sont acceptés')).toBeInTheDocument();
-    expect(screen.queryByText('Prêt pour le circuit de clôture')).not.toBeInTheDocument();
+    expect(screen.queryByText('Prêt pour le courrier de clôture')).not.toBeInTheDocument();
+  });
+
+  describe('ANO-14 closure-readiness guidance', () => {
+    const blocked = 'Clôture M6 bloquée - PAC en attente';
+    it('incomplete result with FNCs: result-finalization wording and the PAC announcement, never closure-ready', () => {
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ fncs: [fnc(11, 'A'), fnc(12, 'B')], fncCount: 2, fncFullyDocumentedCount: 2 })} />);
+      expect(screen.getByText('Résultat à finaliser')).toBeInTheDocument();
+      expect(screen.getByText('2 PAC seront requis après publication du résultat.')).toBeInTheDocument();
+      expect(screen.getByText('La clôture de la phase restera bloquée jusqu’à l’acceptation de tous les PAC.')).toBeInTheDocument();
+      expect(screen.queryByText(/Prêtes pour le CR de clôture|Prêt pour le courrier de clôture/)).not.toBeInTheDocument();
+    });
+    it('one FNC before publication: singular announcement', () => {
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ fncs: [fnc(11, 'A')], fncCount: 1 })} />);
+      expect(screen.getByText('1 PAC sera requis après publication du résultat.')).toBeInTheDocument();
+    });
+    it('completed result, missing PAC: M6 closure blocked with the server count', () => {
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ ...completed, fncs: [fnc(11, 'A'), fnc(12, 'B')], fncCount: 2,
+        pacReadiness: { fncCount: 2, acceptedCount: 0, allRequiredPacsAccepted: false, blockers: ['pac_missing:11', 'pac_missing:12'], readyForClosureWorkflow: false } })} />);
+      expect(screen.getByText(blocked)).toBeInTheDocument();
+      expect(screen.getByText('PAC acceptés : 0 / 2')).toBeInTheDocument();
+      expect(screen.getByText('PAC non soumis : FNC A')).toBeInTheDocument();
+      expect(screen.queryByText(/PAC seront requis/)).not.toBeInTheDocument();
+      noClosureActions();
+    });
+    it('submitted PAC: blocked, waiting for review', () => {
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ ...completed, fncs: [fnc(11, 'A')], fncCount: 1,
+        pacReadiness: { fncCount: 1, acceptedCount: 0, allRequiredPacsAccepted: false, blockers: ['pac_awaiting_review:11'], readyForClosureWorkflow: false } })} />);
+      expect(screen.getByText(blocked)).toBeInTheDocument();
+      expect(screen.getByText('PAC en attente d’examen : FNC A')).toBeInTheDocument();
+    });
+    it('revision requested: blocked, revision named', () => {
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ ...completed, fncs: [fnc(11, 'A'), fnc(12, 'B')], fncCount: 2,
+        pacReadiness: { fncCount: 2, acceptedCount: 1, allRequiredPacsAccepted: false, blockers: ['pac_revision_requested:12'], readyForClosureWorkflow: false } })} />);
+      expect(screen.getByText(blocked)).toBeInTheDocument();
+      expect(screen.getByText('PAC acceptés : 1 / 2')).toBeInTheDocument();
+      expect(screen.getByText('Révision du PAC demandée : FNC B')).toBeInTheDocument();
+    });
+    it('all accepted: ready for the closure courrier, not blocked', () => {
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ ...completed, fncs: [fnc(11, 'A')], fncCount: 1,
+        pacReadiness: { fncCount: 1, acceptedCount: 1, allRequiredPacsAccepted: true, blockers: [], readyForClosureWorkflow: true } })} />);
+      expect(screen.getByText('Prêt pour le courrier de clôture')).toBeInTheDocument();
+      expect(screen.queryByText(blocked)).not.toBeInTheDocument();
+    });
+    it('zero FNC: no PAC announcement before publication, no PAC required after', () => {
+      const { unmount } = renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base()} />);
+      expect(screen.queryByText(/PAC sera requis|PAC seront requis/)).not.toBeInTheDocument();
+      unmount();
+      renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({ ...completed, pacReadiness: { fncCount: 0, acceptedCount: 0, allRequiredPacsAccepted: true, blockers: [], readyForClosureWorkflow: true } })} />);
+      expect(screen.getByText('Aucun PAC requis')).toBeInTheDocument();
+      expect(screen.getByText('Prêt pour le courrier de clôture')).toBeInTheDocument();
+      expect(screen.queryByText(blocked)).not.toBeInTheDocument();
+    });
   });
 
   it('no readiness panel before the server provides one', () => {

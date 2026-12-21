@@ -222,6 +222,36 @@ describe('PAC closure readiness and managed M6/M7 guards', { skip: !process.env.
     await assert.rejects(certificates.openDeliveryPhase(legacy.request, legacy.user), /PHASE_ALREADY_OPEN/);
   });
 
+  it('ANO-14 applicant action follows the real PAC flow: missing, submitted, revision, accepted; zero FNC and foreign applicant get none', async () => {
+    const actions = await import('../../applicant-actions/applicant-actions.service.js');
+    const pacActions = async (applicant: number) => (await actions.listApplicantActions(applicant)).filter(a => a.key === 'inspection_pac_submission');
+    const data = await managed(2);
+    const [a, b] = data.fncs;
+    const listed = async () => (await pacActions(data.applicant)).map(x => [x.requestId, x.phaseCode, x.anchor, x.count]);
+    assert.deepEqual(await listed(), [[data.request, 'M6', 'pac', 2]]);
+    const aV1 = await submit(data, a, null, `ano14-a1-${a}`);
+    assert.deepEqual(await listed(), [[data.request, 'M6', 'pac', 1]]);
+    await accept(data, b);
+    assert.deepEqual(await listed(), [], 'submitted awaiting review + accepted: no applicant action');
+    await review.reviewPacSubmission(aV1, { userId: data.user }, { decision: 'revision_requested', reason: 'Préciser' });
+    assert.deepEqual(await listed(), [[data.request, 'M6', 'pac', 1]], 'revision requested reactivates the action');
+    const aV2 = await submit(data, a, aV1, `ano14-a2-${a}`);
+    assert.deepEqual(await listed(), []);
+    await review.reviewPacSubmission(aV2, { userId: data.user }, { decision: 'accepted' });
+    assert.deepEqual(await listed(), []);
+
+    const zero = await managed(0);
+    assert.deepEqual(await pacActions(zero.applicant), []);
+    const other = await managed(1);
+    assert.deepEqual((await pacActions(other.applicant)).map(x => x.requestId), [other.request]);
+    assert.ok((await pacActions(data.applicant)).every(x => x.requestId === data.request), 'never another dossier');
+    await pool.query("UPDATE phases SET status='closed' WHERE id=$1", [other.phase]);
+    assert.deepEqual(await pacActions(other.applicant), [], 'closed M6');
+    await pool.query("UPDATE phases SET status='open' WHERE id=$1", [other.phase]);
+    await pool.query("UPDATE requests SET status='cancelled' WHERE id=$1", [other.request]);
+    assert.deepEqual(await pacActions(other.applicant), [], 'closed dossier');
+  });
+
   it('managed inspection keeps refusing the legacy verdict', async () => {
     const data = await managed(0);
     await assert.rejects(inspection.submitInspectionVerdict(data.phase, data.user, 'compliant', 'note'), /INSPECTION_LEGACY_VERDICT_NOT_ALLOWED/);

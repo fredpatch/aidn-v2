@@ -148,9 +148,15 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="text-sm font-semibold text-anac-navy">Preuves de résultat</h2><p className="mt-1 text-xs text-anac-muted">Rapport de supervision et fiches de non-conformité individuelles</p></div>
       <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${ready ? 'bg-anac-success/10 text-anac-success' : 'bg-amber-50 text-amber-800'}`}>
-        {complete || ready ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}{complete ? 'Dossier de résultat complet : phase en cours' : ready ? 'Prêtes pour le CR de clôture' : 'Dossier de résultat incomplet'}
+        {complete || ready ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}{complete ? 'Dossier de résultat complet : phase en cours' : ready ? 'Résultat à finaliser' : 'Dossier de résultat incomplet'}
       </span>
     </div>
+    {/* ANO-14 - evidence readiness is NOT M6 closure readiness: before the
+        result is published, announce the PAC requirement it will create. */}
+    {!evidence.completedAt && evidence.fncCount > 0 && <div role="note" aria-label="PAC à venir" className="rounded-lg border border-anac-blue/20 bg-anac-blue/5 px-3 py-2 text-sm text-anac-navy">
+      <p className="font-medium">{evidence.fncCount === 1 ? '1 PAC sera requis après publication du résultat.' : `${evidence.fncCount} PAC seront requis après publication du résultat.`}</p>
+      <p className="mt-1 text-xs text-anac-muted">La clôture de la phase restera bloquée jusqu’à l’acceptation de tous les PAC.</p>
+    </div>}
     {error && <p role="alert" className="rounded border border-anac-danger/20 bg-anac-danger/5 px-3 py-2 text-sm text-anac-danger">{error}</p>}
     {!complete && evidence.completeness.blockers.length > 0 && <ul className="list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-900">
       {evidence.completeness.blockers.map(blocker => <li key={blocker}>{blockerLabel(blocker, evidence.fncs)}</li>)}
@@ -223,16 +229,18 @@ const PAC_BLOCKER_LABELS: Record<string, string> = {
   pac_document_invalid: 'PDF du PAC à vérifier',
 };
 
-/** E3 - displays the server-derived aggregate only; nothing is recomputed here
- *  and no closure or delivery action is offered. */
+/** E3 / ANO-14 - displays the server-derived aggregate only; nothing is
+ *  recomputed here and no closure or delivery action is offered. */
 function PacReadinessPanel({ readiness, fncs }: { readiness: PacReadinessView; fncs: InspectionFncView[] }) {
   const label = readiness.fncCount === 0 ? 'Aucun PAC requis'
     : readiness.allRequiredPacsAccepted ? 'Tous les PAC sont acceptés'
     : `PAC acceptés : ${readiness.acceptedCount} / ${readiness.fncCount}`;
-  return <div className="rounded-lg border border-anac-border p-3" aria-label="Avancement des PAC">
+  const pacBlocked = !readiness.readyForClosureWorkflow && readiness.blockers.length > 0;
+  return <div className={`rounded-lg border p-3 ${pacBlocked ? 'border-amber-300 bg-amber-50' : 'border-anac-border'}`} aria-label="Avancement des PAC">
+    {pacBlocked && <p role="status" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-amber-900"><AlertTriangle size={15} />Clôture M6 bloquée - PAC en attente</p>}
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm font-semibold text-anac-navy">{label}</p>
-      {readiness.readyForClosureWorkflow && <span className="inline-flex items-center gap-1 rounded-full bg-anac-success/10 px-2.5 py-1 text-xs font-medium text-anac-success"><CheckCircle2 size={13} />Prêt pour le circuit de clôture</span>}
+      {readiness.readyForClosureWorkflow && <span className="inline-flex items-center gap-1 rounded-full bg-anac-success/10 px-2.5 py-1 text-xs font-medium text-anac-success"><CheckCircle2 size={13} />Prêt pour le courrier de clôture</span>}
     </div>
     {readiness.blockers.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-amber-900">
       {readiness.blockers.map(blocker => {

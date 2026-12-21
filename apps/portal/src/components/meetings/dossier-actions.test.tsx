@@ -358,6 +358,27 @@ const ANCHOR_CASES: Array<{
     bundles: bundles({ M4: m4('closed'), M5: m5('open', { payment: payment('awaiting_proof') }) }),
   },
   {
+    key: 'inspection_pac_submission',
+    phase: 'M6',
+    anchor: 'pac',
+    bundles: bundles({
+      M4: m4('closed'),
+      M5: m5('closed'),
+      M6: m6('open', {
+        closureMeetingCrToSign: null,
+        resultDossier: {
+          completedAt: DAY,
+          supervisionReport: { fileUrl: '/api/files/1', originalName: 's.pdf', mimeType: 'application/pdf', sizeBytes: 1 },
+          closureMeetingReport: { fileUrl: '/api/files/2', originalName: 'cr.pdf', mimeType: 'application/pdf', sizeBytes: 1 },
+          fncs: [{
+            id: 11, businessReference: 'FNC-A', description: 'Écart', file: { fileUrl: '/api/files/3', originalName: 'f.pdf', mimeType: 'application/pdf', sizeBytes: 1 },
+            pac: { fncId: 11, pacState: 'awaiting_submission', currentSubmission: null, submissionHistory: [], submissionCount: 0, canApplicantSubmitPac: true, integrityBlocker: null },
+          }],
+        },
+      }),
+    }),
+  },
+  {
     key: 'payment_proof',
     phase: 'M6',
     anchor: 'paiement-M6',
@@ -464,6 +485,11 @@ const EXPECTED_CONTROL: Record<Exclude<ApplicantActionKey, 'respond_inspection_a
       expect(
         within(target).getByRole('button', { name: 'Soumettre la correction' })
       ).toBeInTheDocument();
+    },
+    // ANO-14 - lands on the published result; the existing per-FNC card submits.
+    inspection_pac_submission: (target) => {
+      expect(target).toHaveTextContent('PAC à soumettre : 1');
+      expect(within(target).getByLabelText('PDF du PAC')).toBeInTheDocument();
     },
     // Physical collection: the block exists, there is nothing to submit.
     certificate_collection: (target) => {

@@ -12,6 +12,7 @@ export const APPLICANT_ACTION_KEYS = [
   'document_correction',
   'certificate_collection',
   'respond_inspection_audit_plan',
+  'inspection_pac_submission',
 ] as const;
 export type ApplicantActionKey = (typeof APPLICANT_ACTION_KEYS)[number];
 export type ApplicantActionPhase = 'M3' | 'M4' | 'M5' | 'M6' | 'M7';
@@ -25,6 +26,7 @@ export const APPLICANT_ACTION_PRIORITY: Record<ApplicantActionKey, number> = {
   formal_letter: 40, // formal meeting and closure (LETTER_NOT_TRANSMITTED)
   formal_missing_documents: 50, // DOCUMENTS_INCOMPLETE
   preliminary_declaration: 60, // M3 closure
+  inspection_pac_submission: 70, // M6 closure workflow needs every PAC accepted (ANO-14)
   signed_meeting_report: 80, // never blocks (SESSION1-MEET-2)
   certificate_collection: 90, // physical, final step
 };
@@ -128,6 +130,16 @@ export function expectsDocumentCorrection(
   evaluations: ReadonlyArray<{ verdict: string | null }>
 ): boolean {
   return m5.status === 'open' && evaluations.some(canApplicantResubmit);
+}
+
+// ── M6 PAC (ANO-14) ───────────────────────────────────────────────────────
+/** Applicant-facing PAC state of one FNC, from its latest submission. */
+export type ApplicantPacState = 'awaiting_submission' | 'submitted' | 'revision_requested' | 'accepted';
+/** Same states the PAC submit route accepts: no submission yet, or the latest
+ *  one sent back for revision. Submitted (awaiting review) and accepted never
+ *  expect anything from the applicant. */
+export function expectsPacSubmission(state: ApplicantPacState): boolean {
+  return state === 'awaiting_submission' || state === 'revision_requested';
 }
 
 // ── M7 collection (physical) ───────────────────────────────────────────────

@@ -22,6 +22,20 @@ const ACTION_COPY: Record<ApplicantActionKey, CopyBuilder> = {
     phaseDescription: 'Consultez le plan d’audit courant dans votre dossier.',
     phaseCta: 'Voir le plan',
   }),
+  inspection_pac_submission: (a) => {
+    const count = a.count ?? 1;
+    const description = count > 1
+      ? `${count} non-conformités nécessitent un plan d’actions correctives.`
+      : 'Une non-conformité nécessite un plan d’actions correctives.';
+    return {
+      title: 'PAC à soumettre',
+      description,
+      cta: count > 1 ? 'Soumettre les PAC' : 'Soumettre le PAC',
+      phaseTitle: 'Action requise - PAC à soumettre',
+      phaseDescription: description,
+      phaseCta: count > 1 ? 'Soumettre les PAC' : 'Soumettre le PAC',
+    };
+  },
   meeting_confirmation: () => ({
     title: 'Rendez-vous à confirmer',
     description: 'La DN vous propose un rendez-vous. Confirmez-le ou proposez une autre date.',

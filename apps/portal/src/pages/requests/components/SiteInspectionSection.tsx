@@ -18,6 +18,8 @@ import FileLink from '../../../components/files/FileLink';
 import { useState } from 'react';
 import { apiErrorMessage } from '../../../lib/axios';
 import type { ApplicantPacView } from '../../../lib/api/requests.types';
+import { expectsPacSubmission } from '@aidn/shared';
+import { createClientId } from '../../../lib/client-id';
 
 export function buildSiteInspectionPresentation(bundle: SiteInspectionBundle) {
   const phaseClosed = bundle.phase?.status === 'closed';
@@ -79,7 +81,7 @@ function PacSubmissionBlock({ fncId, initial, invalidate }: { fncId: number; ini
     setBusy(true); setError(null);
     try {
       const uploaded = await uploadFile(file, 'site-inspection-pac');
-      const command = { uploadAssetId: uploaded.uploadAssetId, clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: pac.currentSubmission?.id ?? null };
+      const command = { uploadAssetId: uploaded.uploadAssetId, clientSubmissionId: createClientId(), expectedCurrentSubmissionId: pac.currentSubmission?.id ?? null };
       setPending(command); await send(command);
     } catch (cause) { setError(apiErrorMessage(cause, 'Impossible de téléverser le PAC.')); setBusy(false); }
   }
@@ -100,6 +102,26 @@ function PacSubmissionBlock({ fncId, initial, invalidate }: { fncId: number; ini
     {pending && error && <button type="button" className="mt-2 text-sm text-anac-blue underline" disabled={busy} onClick={() => void send(pending)}>Réessayer la soumission</button>}
     {pac.canApplicantSubmitPac && !pending && <label className="mt-2 inline-block cursor-pointer text-sm font-medium text-anac-blue underline">{pac.pacState === 'revision_requested' ? 'Soumettre une nouvelle version' : 'Soumettre un PAC'}<input className="sr-only" type="file" accept="application/pdf" aria-label={pac.pacState === 'revision_requested' ? 'Nouvelle version du PAC' : 'PDF du PAC'} disabled={busy} onChange={event => void choose(event.target.files?.[0])} /></label>}
   </div>;
+}
+
+/** ANO-14 - aggregate PAC guidance above the FNC list, from the server PAC
+ *  states (the per-FNC cards below stay the only submission UI). */
+export function PacGuidance({ states }: { states: ReadonlyArray<ApplicantPacView['pacState']> }) {
+  if (states.length === 0) return null;
+  const toSubmit = states.filter(expectsPacSubmission).length;
+  const revision = states.includes('revision_requested');
+  const waiting = states.includes('submitted');
+  if (toSubmit > 0) {
+    return <div role="note" aria-label="Avancement des PAC" className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <p className="font-semibold">PAC à soumettre : {toSubmit}</p>
+      {revision && <p className="mt-1 font-medium">Révision du PAC requise</p>}
+      <p className="mt-1 text-xs">La clôture de la phase ne pourra commencer qu’après l’acceptation de tous les PAC requis.</p>
+    </div>;
+  }
+  if (waiting) {
+    return <p role="note" aria-label="Avancement des PAC" className="mt-2 rounded-md bg-anac-sky/10 px-3 py-2 text-sm font-medium text-anac-blue">PAC soumis - en attente d’examen par l’ANAC</p>;
+  }
+  return <p role="note" aria-label="Avancement des PAC" className="mt-2 rounded-md bg-anac-success/5 px-3 py-2 text-sm font-medium text-anac-success">Tous les PAC sont acceptés.</p>;
 }
 
 /** One line for the collapsed row of a closed phase. */
@@ -184,7 +206,7 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
       )}
 
       {bundle.resultDossier && (
-        <SectionCard icon={ClipboardCheck} title="Résultat de l’inspection" className="border-anac-success/30">
+        <SectionCard id="pac" icon={ClipboardCheck} title="Résultat de l’inspection" className="border-anac-success/30">
           <p className="mt-3 text-sm text-anac-text">
             Le dossier de résultat complet est disponible.{bundle.closureCourrier?.state === 'closed' ? ' La phase est clôturée.' : ' La phase demeure en cours.'}
           </p>
@@ -202,6 +224,7 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
           </div>
           <div className="mt-4">
             <p className="text-sm font-semibold text-anac-navy">Fiches de non-conformité</p>
+            <PacGuidance states={bundle.resultDossier.fncs.map(fnc => fnc.pac?.pacState ?? 'awaiting_submission')} />
             {bundle.resultDossier.fncs.length === 0 ? (
               <p className="mt-2 rounded-md bg-anac-success/5 px-3 py-2 text-sm text-anac-text">0 FNC : Aucune non-conformité relevée</p>
             ) : (

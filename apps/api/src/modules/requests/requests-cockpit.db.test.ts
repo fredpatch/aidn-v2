@@ -357,12 +357,13 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
       withOne.length,
       `same query count with 1 and 4 seeded dossiers (${withOne.length})`
     );
-    // Without a viewer: 53 base statements and at most three batched inspection
+    // Without a viewer: 54 base statements and at most three batched inspection
     // document reads, depending on plans left by preceding DB suites.
     //   1  requests ⋈ organisations ⋈ applicants
-    //  10  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
+    //  11  loadApplicantActionRows: phases, meetings, preliminary_evaluation_forms,
     //      formal_request_documents, dg_circuit_documents, payments, document_evaluations, certificates,
-    //      active closures and latest formal meeting authority decisions
+    //      active closures, latest formal meeting authority decisions and
+    //      completed-M6 FNC PAC states (ANO-14)
     //   1  site_inspections
     //   2  audit_logs (activity window + last activity per request, by design)
     //   1  document_versions of the returned DN circuits (conditional; seeded above, so always issued here)
@@ -372,7 +373,7 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
     //   6+ D1 execution facts: phase/payment, plans, visits, packages, M7,
     //      final-team membership and conditional batched plan evidence (no per-dossier reads)
     assert.ok(
-      withFour.length >= 53 && withFour.length <= 56,
+      withFour.length >= 54 && withFour.length <= 57,
       `fixed cockpit query count without a viewer (got ${withFour.length})`
     );
     // With a viewer: + request_views.
@@ -407,7 +408,9 @@ describe('D2 request cockpit (real PostgreSQL)', { skip }, () => {
         'inspection_result_packages',
         'dossier_teams',
       ]) {
-        const formalEvidenceBudget = table === 'dg_circuit_documents' ? 6 : table === 'phases' ? 9 : table === 'document_versions' ? 9 : table === 'meetings' ? 4 : table === 'inspection_audit_plans' ? 3 : table === 'dossier_teams' ? 2 : undefined;
+        const formalEvidenceBudget = table === 'dg_circuit_documents' ? 6 : table === 'phases' ? 9 : table === 'document_versions' ? 9 : table === 'meetings' ? 4 : table === 'inspection_audit_plans' ? 3 : table === 'dossier_teams' ? 2
+          // ANO-14: + one batched completed-M6 PAC-state read in loadApplicantActionRows.
+          : table === 'inspection_result_packages' ? 2 : undefined;
         assert.ok(
           readsOf(table) <= (formalEvidenceBudget ??
             ([

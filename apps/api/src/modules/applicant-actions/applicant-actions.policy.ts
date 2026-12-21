@@ -8,6 +8,7 @@ import {
   expectsDocumentCorrection,
   expectsFormalDocuments,
   expectsFormalLetter,
+  expectsPacSubmission,
   expectsPaymentProof,
   expectsPreliminaryDeclaration,
   missingFormalDocumentCount,
@@ -34,6 +35,7 @@ export const ACTION_ANCHORS = {
   corrections: 'corrections',
   collection: 'retrait',
   auditPlan: 'plan-audit',
+  pac: 'pac',
 } as const;
 
 type Phase = ApplicantActionRows['phases'][number];
@@ -77,6 +79,15 @@ export function buildApplicantActions(rows: ApplicantActionRows, now: Date): App
     if (payment && (payment.status !== 'awaiting_invoice' || payment.invoiceFileUrl !== null)) continue;
     if (rows.meetings.some(meeting => meeting.phaseId === phase.id && meeting.meetingType === 'site_visit' && meeting.status !== 'rescheduled')) continue;
     out.push({ ...action('respond_inspection_audit_plan', phase, plan.planId, ACTION_ANCHORS.auditPlan, now), planId: plan.planId, documentVersionId: plan.documentVersionId });
+  }
+  // ANO-14 - one aggregated action per open M6 whose completed result has FNCs
+  // awaiting a PAC (none yet, or revision requested). Submitted (awaiting DN
+  // review) and accepted PACs, zero FNC, closed M6/dossier and an existing M7
+  // never produce one (PAC_PHASE_NOT_OPEN / PAC_M7_EXISTS / DOSSIER_CLOSED).
+  for (const m6 of openPhases.filter(p => p.phaseCode === 'M6' && p.status === 'open')) {
+    if (rows.phases.some(p => p.requestId === m6.requestId && p.phaseCode === 'M7')) continue;
+    const due = (rows.pacFncs ?? []).filter(f => f.phaseId === m6.id && expectsPacSubmission(f.pacState)).length;
+    if (due) out.push(action('inspection_pac_submission', m6, m6.id, ACTION_ANCHORS.pac, now, { count: due }));
   }
   const frozenFormalIds = new Set((rows.closures ?? []).filter(c => ['submitted', 'in_signature_circuit'].includes(c.status)).map(c => c.phaseId));
   const formalAuthorityIds = new Map(openPhases.filter(p => p.phaseCode === 'M4').map(p => {
