@@ -7,7 +7,6 @@ import { uploadFile } from '../../../../lib/uploads';
 import {
   createInspectionFnc,
   recordClosureMeetingPreparedCr,
-  recordClosureMeetingSignedReturn,
   recordSupervisionReport,
   reviewPacSubmission,
 } from '../../../../lib/api/site-inspection.api';
@@ -17,7 +16,7 @@ import { queryKeys } from '../../../../lib/react-query/queryKeys';
 vi.mock('../../../../lib/uploads', () => ({ uploadFile: vi.fn() }));
 vi.mock('../../../../lib/api/site-inspection.api', () => ({
   createInspectionFnc: vi.fn(), recordSupervisionReport: vi.fn(), updateInspectionFnc: vi.fn(), recordInspectionFncDocument: vi.fn(),
-  recordClosureMeetingPreparedCr: vi.fn(), recordClosureMeetingSignedReturn: vi.fn(),
+  recordClosureMeetingPreparedCr: vi.fn(),
   reviewPacSubmission: vi.fn(),
 }));
 
@@ -36,7 +35,7 @@ const base = (overrides: Partial<InspectionResultEvidenceView> = {}): Inspection
   capabilities: {
     canUploadSupervisionReport: false, canReplaceSupervisionReport: true, canCreateFnc: true,
     canEditFnc: true, canUploadFncDocument: true, canReplaceFncDocument: true,
-    canUploadClosurePreparedCr: true, canReplaceClosurePreparedCr: false, canRecordClosureSignedReturn: false,
+    canUploadClosurePreparedCr: true, canReplaceClosurePreparedCr: false,
   },
   ...overrides,
 });
@@ -315,30 +314,45 @@ describe('InspectionResultEvidenceCard', () => {
     }));
   });
 
-  it('shows transmitted prepared CR, completion warning and records the signed return against it', async () => {
-    const document = { documentVersionId: 201, assetId: 202, fileUrl: '/api/files/202', originalName: 'prepare.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
-    const evidence = base({
-      closureMeetingReport: {
-        prepared: { present: true, documentVersionId: 201, document },
-        signed: { present: false, documentVersionId: null, document: null }, final: null,
-      },
-      completeness: { complete: false, blockers: ['closure_signed_cr_missing'], incompleteFncIds: [] },
-      capabilities: { ...base().capabilities, canUploadClosurePreparedCr: false, canReplaceClosurePreparedCr: true, canRecordClosureSignedReturn: true },
-    });
-    vi.mocked(uploadFile).mockResolvedValue({ uploadAssetId: 603, originalName: 'signe.pdf', mimeType: 'application/pdf', sizeBytes: 10 });
-    vi.mocked(recordClosureMeetingSignedReturn).mockResolvedValue({ resultEvidence: { ...evidence, revision: 4 } });
-    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={evidence} />);
-    expect(screen.getByText('CR transmis au postulant')).toBeInTheDocument();
-    expect(screen.getByText(/Cette action peut rendre le dossier de résultat complet/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('PDF du retour signé du CR de clôture'), {
-      target: { files: [new File(['pdf'], 'signe.pdf', { type: 'application/pdf' })] },
-    });
-    await waitFor(() => expect(recordClosureMeetingSignedReturn).toHaveBeenCalledWith(6, {
-      uploadAssetId: 603, expectedRevision: 3, expectedPreparedDocumentVersionId: 201,
-    }));
+  // ANO-16 - the applicant returns the signed closure CR from the Portal.
+  const preparedDoc = { documentVersionId: 201, assetId: 202, fileUrl: '/api/files/202', originalName: 'prepare.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
+  const awaitingSignature = () => base({
+    closureMeetingReport: {
+      prepared: { present: true, documentVersionId: 201, document: preparedDoc },
+      signed: { present: false, documentVersionId: null, document: null }, final: null,
+    },
+    completeness: { complete: false, blockers: ['closure_signed_cr_missing'], incompleteFncIds: [] },
+    capabilities: { ...base().capabilities, canUploadClosurePreparedCr: false, canReplaceClosurePreparedCr: true },
   });
 
-  it('renders the completed frozen package as phase in progress with no mutation or approval controls', () => {
+  it('ANO-16 prepared CR published: waiting for the applicant signature, prepared CR still replaceable', () => {
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={awaitingSignature()} />);
+    expect(screen.getByText('En attente du CR signé par le postulant')).toBeInTheDocument();
+    expect(screen.getByText('Télécharger le CR transmis')).toBeInTheDocument();
+    expect(screen.getByLabelText('PDF du CR de réunion de clôture validé')).toBeInTheDocument();
+  });
+
+  it('ANO-16 staff have no control to record the applicant signed return', () => {
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={awaitingSignature()} />);
+    expect(screen.queryByText('Enregistrer le retour signé')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('PDF du retour signé du CR de clôture')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cette action peut rendre le dossier de résultat complet/)).not.toBeInTheDocument();
+  });
+
+  it('ANO-16 signed CR received (not yet complete): received state, no upload of a signed return', () => {
+    const signed = { ...preparedDoc, documentVersionId: 301, assetId: 302, fileUrl: '/api/files/302', originalName: 'signe.pdf' };
+    renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({
+      closureMeetingReport: { prepared: { present: true, documentVersionId: 201, document: preparedDoc }, signed: { present: true, documentVersionId: 301, document: signed }, final: signed },
+      capabilities: { ...base().capabilities, canUploadClosurePreparedCr: false, canReplaceClosurePreparedCr: false },
+    })} />);
+    expect(screen.getByText('CR signé reçu')).toBeInTheDocument();
+    expect(screen.getByText('Télécharger le CR final')).toBeInTheDocument();
+    expect(screen.queryByLabelText('PDF du retour signé du CR de clôture')).not.toBeInTheDocument();
+  });
+
+  // ANO-16 Admin 4 - a historical package whose signed return was recorded by
+  // staff before ANO-16 is plain data: it renders exactly like any completed one.
+  it('renders the completed frozen package (including historical staff-recorded returns) as phase in progress with no mutation or approval controls', () => {
     const final = { documentVersionId: 301, assetId: 302, fileUrl: '/api/files/302', originalName: 'signe.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100 };
     const capabilities = Object.fromEntries(Object.keys(base().capabilities).map(key => [key, false])) as InspectionResultEvidenceView['capabilities'];
     renderWithProviders(<InspectionResultEvidenceCard phaseId={6} evidence={base({
@@ -349,7 +363,8 @@ describe('InspectionResultEvidenceCard', () => {
       }, capabilities,
     })} />);
     expect(screen.getByText('Dossier de résultat complet : phase en cours')).toBeInTheDocument();
-    expect(screen.getByText('CR signé retourné et final')).toBeInTheDocument();
+    expect(screen.getByText('CR signé reçu')).toBeInTheDocument();
+    expect(screen.getByText('Télécharger le CR final')).toBeInTheDocument();
     expect(screen.queryByText(/Valider le dossier|Publier le dossier|Approuver/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText('PDF du retour signé du CR de clôture')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ajouter une FNC' })).not.toBeInTheDocument();

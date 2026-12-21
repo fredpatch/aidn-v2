@@ -141,7 +141,7 @@ describe('FB-25 G1 Cellule Inspection oversight', { skip: !process.env.DATABASE_
       fncs.push(created.resultEvidence.fncs.at(-1)!.id);
     }
     const prepared = await evidence.recordClosureMeetingPreparedCr(base.phase, actor, { uploadAssetId: await upload({ user: member }, 'prepared'), expectedRevision: revision, expectedDocumentVersionId: null });
-    await evidence.recordClosureMeetingSignedReturn(base.phase, actor, { uploadAssetId: await upload({ user: member }, 'signed'), expectedRevision: prepared.resultEvidence.revision, expectedPreparedDocumentVersionId: prepared.resultEvidence.closureMeetingReport.prepared.documentVersionId });
+    await evidence.recordApplicantClosureMeetingSignedReturn(base.phase, base.applicant, { uploadAssetId: await upload({ applicant: base.applicant }, 'signed'), expectedPreparedDocumentVersionId: prepared.resultEvidence.closureMeetingReport.prepared.documentVersionId });
     const submissions: number[] = [];
     for (const [index, fncId] of fncs.entries()) {
       if (decisions[index] === 'none') continue;
@@ -514,7 +514,7 @@ describe('FB-25 G1 Cellule Inspection oversight', { skip: !process.env.DATABASE_
       ['PATCH', `/api/site-inspection/fncs/${fnc}`, { description: 'x', expectedRevision: 0 }],
       ['POST', `/api/site-inspection/fncs/${fnc}/document`, { uploadAssetId: asset, expectedRevision: 0, expectedDocumentVersionId: null }],
       ['POST', `/api/site-inspection/phases/${w.pacProgress.phase}/closure-meeting-cr/report`, { uploadAssetId: asset, expectedRevision: 0, expectedDocumentVersionId: null }],
-      ['POST', `/api/site-inspection/phases/${w.pacProgress.phase}/closure-meeting-cr/signed-report`, { uploadAssetId: asset, expectedRevision: 0, expectedPreparedDocumentVersionId: 1 }],
+      ['POST', `/api/site-inspection/phases/${w.pacProgress.phase}/closure-meeting-cr/signed-report`, { uploadAssetId: asset, expectedPreparedDocumentVersionId: 1 }],
       ['POST', `/api/site-inspection/pac-submissions/${submission}/review`, { decision: 'accepted' }],
       ['POST', `/api/site-inspection/fncs/${fnc}/pac-submissions`, { uploadAssetId: asset, clientSubmissionId: crypto.randomUUID(), expectedCurrentSubmissionId: submission }],
       ['POST', `/api/site-inspection/requests/${w.ready.request}/m6-closure/courrier`, { uploadAssetId: asset }],

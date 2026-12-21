@@ -32,12 +32,12 @@ describe('applicant action keys and priorities', () => {
     assert.deepEqual([...APPLICANT_ACTION_KEYS], [
       'meeting_confirmation', 'signed_meeting_report', 'preliminary_declaration', 'formal_letter',
       'formal_missing_documents', 'payment_proof', 'document_correction', 'certificate_collection',
-      'respond_inspection_audit_plan', 'inspection_pac_submission',
+      'respond_inspection_audit_plan', 'inspection_pac_submission', 'inspection_closure_cr_signature',
     ]);
     assert.deepEqual(APPLICANT_ACTION_PRIORITY, {
       meeting_confirmation: 10, payment_proof: 20, document_correction: 30, formal_letter: 40,
       formal_missing_documents: 50, preliminary_declaration: 60, signed_meeting_report: 80, certificate_collection: 90,
-      respond_inspection_audit_plan: 15, inspection_pac_submission: 70,
+      respond_inspection_audit_plan: 15, inspection_pac_submission: 70, inspection_closure_cr_signature: 65,
     });
     assert.equal(URGENCY_WINDOW_HOURS, 72);
   });

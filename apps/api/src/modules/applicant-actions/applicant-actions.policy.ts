@@ -36,6 +36,7 @@ export const ACTION_ANCHORS = {
   collection: 'retrait',
   auditPlan: 'plan-audit',
   pac: 'pac',
+  closureCrSignature: 'cr-cloture-m6',
 } as const;
 
 type Phase = ApplicantActionRows['phases'][number];
@@ -86,6 +87,11 @@ export function buildApplicantActions(rows: ApplicantActionRows, now: Date): App
   // never produce one (PAC_PHASE_NOT_OPEN / PAC_M7_EXISTS / DOSSIER_CLOSED).
   for (const m6 of openPhases.filter(p => p.phaseCode === 'M6' && p.status === 'open')) {
     if (rows.phases.some(p => p.requestId === m6.requestId && p.phaseCode === 'M7')) continue;
+    // ANO-16 - the prepared closure-meeting CR awaits the applicant's signed return.
+    const pkg = (rows.inspectionPackages ?? []).find(row => row.phaseId === m6.id);
+    if (pkg?.preparedCr && !pkg.signedCr && !pkg.completed) {
+      out.push(action('inspection_closure_cr_signature', m6, pkg.packageId, ACTION_ANCHORS.closureCrSignature, now));
+    }
     const due = (rows.pacFncs ?? []).filter(f => f.phaseId === m6.id && expectsPacSubmission(f.pacState)).length;
     if (due) out.push(action('inspection_pac_submission', m6, m6.id, ACTION_ANCHORS.pac, now, { count: due }));
   }

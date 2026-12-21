@@ -13,6 +13,7 @@ export const APPLICANT_ACTION_KEYS = [
   'certificate_collection',
   'respond_inspection_audit_plan',
   'inspection_pac_submission',
+  'inspection_closure_cr_signature',
 ] as const;
 export type ApplicantActionKey = (typeof APPLICANT_ACTION_KEYS)[number];
 export type ApplicantActionPhase = 'M3' | 'M4' | 'M5' | 'M6' | 'M7';
@@ -26,6 +27,7 @@ export const APPLICANT_ACTION_PRIORITY: Record<ApplicantActionKey, number> = {
   formal_letter: 40, // formal meeting and closure (LETTER_NOT_TRANSMITTED)
   formal_missing_documents: 50, // DOCUMENTS_INCOMPLETE
   preliminary_declaration: 60, // M3 closure
+  inspection_closure_cr_signature: 65, // M6 result completion needs it; PACs only start afterwards (ANO-16)
   inspection_pac_submission: 70, // M6 closure workflow needs every PAC accepted (ANO-14)
   signed_meeting_report: 80, // never blocks (SESSION1-MEET-2)
   certificate_collection: 90, // physical, final step

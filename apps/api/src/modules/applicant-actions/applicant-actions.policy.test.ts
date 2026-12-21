@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { APPLICANT_ACTION_PRIORITY } from '@aidn/shared';
 import { ACTION_ANCHORS, buildApplicantActions, orderApplicantActions } from './applicant-actions.policy.js';
 import type { ApplicantActionRows } from './applicant-actions.rows.js';
 
@@ -39,6 +40,44 @@ describe('buildApplicantActions', () => {
     assert.deepEqual(buildApplicantActions({ ...data, phases: [phase(6, 1, 'M6', 'open', 'DEM-A', 'completed')] }, NOW), []);
     assert.deepEqual(buildApplicantActions({ ...data, phases: [...data.phases, phase(7, 1, 'M7')] }, NOW), []);
   });
+  describe('ANO-16 inspection_closure_cr_signature', () => {
+    type Pkg = NonNullable<ApplicantActionRows['inspectionPackages']>[number];
+    const pkg = (over: Partial<Pkg> = {}): Pkg => ({ phaseId: 6, packageId: 60, preparedCr: true, signedCr: false, completed: false, ...over });
+    const crActions = (data: ApplicantActionRows) => buildApplicantActions(data, NOW).filter(a => a.key === 'inspection_closure_cr_signature');
+    const m6 = (inspectionPackages: Pkg[], extra: Partial<ApplicantActionRows> = {}) => rows({ phases: [phase(6, 1, 'M6')], inspectionPackages, ...extra });
+
+    it('prepared CR without signed return: one action, M6, stable anchor cr-cloture-m6', () => {
+      const out = crActions(m6([pkg()]));
+      assert.deepEqual(out.map(a => [a.id, a.requestId, a.phaseCode, a.anchor, a.count, a.dueAt]), [['inspection_closure_cr_signature:1:60', 1, 'M6', 'cr-cloture-m6', undefined, null]]);
+      assert.equal(ACTION_ANCHORS.closureCrSignature, 'cr-cloture-m6');
+    });
+    it('signed return present, no prepared CR, or completed package: no action', () => {
+      assert.deepEqual(crActions(m6([pkg({ signedCr: true })])), []);
+      assert.deepEqual(crActions(m6([pkg({ preparedCr: false })])), []);
+      assert.deepEqual(crActions(m6([pkg({ completed: true, signedCr: true })])), []);
+      assert.deepEqual(crActions(m6([])), []);
+    });
+    it('closed M6, closed dossier or existing M7: no action', () => {
+      assert.deepEqual(crActions(m6([pkg()], { phases: [phase(6, 1, 'M6', 'closed')] })), []);
+      assert.deepEqual(crActions(m6([pkg()], { phases: [phase(6, 1, 'M6', 'open', 'DEM-A', 'cancelled')] })), []);
+      assert.deepEqual(crActions(m6([pkg()], { phases: [phase(6, 1, 'M6'), phase(7, 1, 'M7')] })), []);
+    });
+    it("another dossier's package never yields this dossier's action", () => {
+      const out = crActions(rows({ phases: [phase(6, 1, 'M6'), phase(16, 2, 'M6', 'open', 'DEM-B')], inspectionPackages: [pkg({ phaseId: 16, packageId: 61 })] }));
+      assert.deepEqual(out.map(a => a.requestId), [2]);
+    });
+    it('orders before PAC submission (65 < 70), both blocking', () => {
+      assert.ok(APPLICANT_ACTION_PRIORITY.inspection_closure_cr_signature < APPLICANT_ACTION_PRIORITY.inspection_pac_submission);
+      assert.ok(APPLICANT_ACTION_PRIORITY.inspection_closure_cr_signature < 80);
+      const out = buildApplicantActions(rows({
+        phases: [phase(6, 1, 'M6', 'open', 'DEM-A'), phase(16, 2, 'M6', 'open', 'DEM-0')],
+        inspectionPackages: [pkg({ phaseId: 16, packageId: 61 })],
+        pacFncs: [{ phaseId: 6, fncId: 31, pacState: 'awaiting_submission' }],
+      }), NOW);
+      assert.deepEqual(out.map(a => a.key), ['inspection_closure_cr_signature', 'inspection_pac_submission']);
+    });
+  });
+
   describe('ANO-14 inspection_pac_submission', () => {
     type Pac = NonNullable<ApplicantActionRows['pacFncs']>[number];
     const pac = (fncId: number, pacState: Pac['pacState'], phaseId = 6): Pac => ({ phaseId, fncId, pacState });

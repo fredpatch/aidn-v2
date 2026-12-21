@@ -787,6 +787,7 @@ export const handleSiteInspectionError = createErrorHandler(
     RESULT_EVIDENCE_CLOSURE_CR_FROZEN: { status: 409, message: 'Le CR transmis est figé depuis l’enregistrement du retour signé.' },
     RESULT_EVIDENCE_CLOSURE_CR_FINAL: { status: 409, message: 'Le retour signé du CR de clôture est déjà final.' },
     RESULT_EVIDENCE_CLOSURE_PREPARED_REQUIRED: { status: 409, message: 'Le CR préparé transmis au postulant est requis.' },
+    RESULT_EVIDENCE_APPLICANT_INACTIVE: { status: 403, message: 'Le compte postulant ne peut pas déposer le CR signé.' },
     RESULT_EVIDENCE_CLOSURE_CR_DISTINCT_REQUIRED: { status: 409, message: 'Le retour signé doit être un PDF distinct du CR transmis.' },
     REQUEST_NOT_FOUND: { status: 404, message: 'Demande introuvable.' },
     M5_NOT_CLOSED: {

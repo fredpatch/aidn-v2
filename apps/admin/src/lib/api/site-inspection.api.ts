@@ -124,10 +124,8 @@ export async function recordClosureMeetingPreparedCr(phaseId: number, command: {
   return data;
 }
 
-export async function recordClosureMeetingSignedReturn(phaseId: number, command: { uploadAssetId: number; expectedRevision: number; expectedPreparedDocumentVersionId: number }): Promise<ResultEvidenceResult> {
-  const { data } = await api.post(`/site-inspection/phases/${phaseId}/closure-meeting-cr/signed-report`, command);
-  return data;
-}
+// ANO-16 - the signed M6 closure-meeting CR is returned by the applicant from
+// the Portal; staff have no signed-return command.
 
 export async function fetchUsersByRole(
   role: string

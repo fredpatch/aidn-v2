@@ -59,7 +59,6 @@ export interface ResultEvidenceCapabilities {
   canReplaceFncDocument: boolean;
   canUploadClosurePreparedCr: boolean;
   canReplaceClosurePreparedCr: boolean;
-  canRecordClosureSignedReturn: boolean;
 }
 
 export interface InspectionResultEvidenceView {

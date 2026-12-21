@@ -358,6 +358,20 @@ const ANCHOR_CASES: Array<{
     bundles: bundles({ M4: m4('closed'), M5: m5('open', { payment: payment('awaiting_proof') }) }),
   },
   {
+    key: 'inspection_closure_cr_signature',
+    phase: 'M6',
+    anchor: 'cr-cloture-m6',
+    bundles: bundles({
+      M4: m4('closed'),
+      M5: m5('closed'),
+      M6: m6('open', {
+        closureMeetingCrToSign: { fileUrl: '/api/files/4', originalName: 'cr.pdf', mimeType: 'application/pdf', sizeBytes: 1 },
+        closureMeetingCrSignature: { preparedDocumentVersionId: 77, signedReturned: false, canSubmitSignedReturn: true },
+        resultDossier: null,
+      }),
+    }),
+  },
+  {
     key: 'inspection_pac_submission',
     phase: 'M6',
     anchor: 'pac',
@@ -485,6 +499,11 @@ const EXPECTED_CONTROL: Record<Exclude<ApplicantActionKey, 'respond_inspection_a
       expect(
         within(target).getByRole('button', { name: 'Soumettre la correction' })
       ).toBeInTheDocument();
+    },
+    // ANO-16 - lands on the CR to sign, with its download and signed upload.
+    inspection_closure_cr_signature: (target) => {
+      expect(within(target).getByRole('button', { name: 'Télécharger le CR à signer' })).toBeInTheDocument();
+      expect(within(target).getByLabelText('PDF du CR de clôture signé')).toBeInTheDocument();
     },
     // ANO-14 - lands on the published result; the existing per-FNC card submits.
     inspection_pac_submission: (target) => {

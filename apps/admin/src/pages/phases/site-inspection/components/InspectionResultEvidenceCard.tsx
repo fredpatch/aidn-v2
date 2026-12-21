@@ -8,7 +8,6 @@ import { apiErrorMessage } from '../../../../lib/axios';
 import {
   createInspectionFnc,
   recordClosureMeetingPreparedCr,
-  recordClosureMeetingSignedReturn,
   recordInspectionFncDocument,
   recordSupervisionReport,
   reviewPacSubmission,
@@ -129,19 +128,6 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
     });
   }
 
-  async function closureSigned(file: File | undefined) {
-    const preparedVersionId = evidence.closureMeetingReport.prepared.documentVersionId;
-    if (!file || preparedVersionId === null) return;
-    await run(async () => {
-      const asset = await uploadFile(file, 'site-inspection');
-      return recordClosureMeetingSignedReturn(phaseId, {
-        uploadAssetId: asset.uploadAssetId,
-        expectedRevision: evidence.revision,
-        expectedPreparedDocumentVersionId: preparedVersionId,
-      });
-    });
-  }
-
   const ready = evidence.evidenceStage === 'result_evidence_ready_for_closure_cr';
   const complete = evidence.completeness.complete;
   return <section className="card space-y-4" aria-label="Preuves de résultat de l’inspection" data-request-id={requestId}>
@@ -195,7 +181,7 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-anac-navy">CR de réunion de clôture</h3>
-          <p className="mt-1 text-xs text-anac-muted">{evidence.closureMeetingReport.signed.present ? 'CR signé retourné et final' : evidence.closureMeetingReport.prepared.present ? 'CR transmis au postulant' : 'Aucun CR transmis'}</p>
+          <p className="mt-1 text-xs text-anac-muted">{evidence.closureMeetingReport.signed.present ? 'CR signé reçu' : evidence.closureMeetingReport.prepared.present ? 'En attente du CR signé par le postulant' : 'Aucun CR transmis'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {evidence.closureMeetingReport.final && <FileLink address={evidence.closureMeetingReport.final.fileUrl} download>Télécharger le CR final</FileLink>}
@@ -203,10 +189,6 @@ export default function InspectionResultEvidenceCard({ phaseId, requestId, evide
           {!readOnly && (evidence.capabilities.canUploadClosurePreparedCr || evidence.capabilities.canReplaceClosurePreparedCr) && <label className="cursor-pointer text-sm font-medium text-anac-blue underline">{evidence.closureMeetingReport.prepared.present ? 'Remplacer le CR transmis' : 'Transmettre le CR validé'}<input className="sr-only" aria-label="PDF du CR de réunion de clôture validé" type="file" accept="application/pdf" disabled={busy} onChange={event => void closurePrepared(event.target.files?.[0])} /></label>}
         </div>
       </div>
-      {!readOnly && evidence.capabilities.canRecordClosureSignedReturn && <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3">
-        <p className="text-xs text-amber-900">Cette action peut rendre le dossier de résultat complet, le rendre accessible au postulant et figer les pièces actuelles.</p>
-        <label className="mt-2 inline-block cursor-pointer text-sm font-medium text-anac-blue underline">Enregistrer le retour signé<input className="sr-only" aria-label="PDF du retour signé du CR de clôture" type="file" accept="application/pdf" disabled={busy} onChange={event => void closureSigned(event.target.files?.[0])} /></label>
-      </div>}
     </div>
     {evidence.pacReadiness && <PacReadinessPanel readiness={evidence.pacReadiness} fncs={evidence.fncs} />}
     {evidence.completedAt && evidence.m6Closure && <M6ClosureSection closure={evidence.m6Closure} requestId={requestId} readOnly={readOnly} busy={busy} run={run} />}

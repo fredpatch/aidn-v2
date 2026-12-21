@@ -271,11 +271,11 @@ export async function recordClosureMeetingPreparedCr(req: Request, res: Response
   }
 }
 
-export async function recordClosureMeetingSignedReturn(req: Request, res: Response): Promise<void> {
+export async function recordApplicantClosureMeetingSignedReturn(req: Request, res: Response): Promise<void> {
   try {
-    const result = await resultEvidenceService.recordClosureMeetingSignedReturn(
+    const result = await resultEvidenceService.recordApplicantClosureMeetingSignedReturn(
       positiveRouteId(req.params.phaseId),
-      { userId: req.user!.userId },
+      req.applicant!.applicantId,
       req.body
     );
     res.json(result);
