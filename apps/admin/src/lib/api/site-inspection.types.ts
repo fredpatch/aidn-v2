@@ -87,7 +87,7 @@ export interface InspectionResultEvidenceView {
   capabilities: {
     canUploadSupervisionReport: boolean; canReplaceSupervisionReport: boolean; canCreateFnc: boolean;
     canEditFnc: boolean; canUploadFncDocument: boolean; canReplaceFncDocument: boolean;
-    canUploadClosurePreparedCr: boolean; canReplaceClosurePreparedCr: boolean; canRecordClosureSignedReturn: boolean;
+    canUploadClosurePreparedCr: boolean; canReplaceClosurePreparedCr: boolean;
   };
   /** E3 - server-derived; null before the result is completed. */
   pacReadiness?: PacReadinessView | null;

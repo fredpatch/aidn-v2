@@ -3,7 +3,7 @@ import { ClipboardCheck, FileSignature, MapPinned, Stamp } from 'lucide-react';
 import { uploadFile } from '../../../lib/uploads';
 import { formatDate, formatDateTime } from '../../../lib/format';
 import type { SiteInspectionBundle } from '../../../lib/api/requests.types';
-import { fetchSiteInspectionBundle, submitInspectionFncPac, submitSiteInspectionProof } from '../../../lib/api/requests.api';
+import { fetchSiteInspectionBundle, submitClosureMeetingSignedReport, submitInspectionFncPac, submitSiteInspectionProof } from '../../../lib/api/requests.api';
 import { usePhaseBundle } from '../hooks/usePhaseBundle';
 import { PhaseLoadError } from '../../../components/request/PhaseLoadError';
 import { MEETING_STATUS_LABELS, PAYMENT_STATUS_LABELS, labelOf } from '../constants';
@@ -124,6 +124,32 @@ export function PacGuidance({ states }: { states: ReadonlyArray<ApplicantPacView
   return <p role="note" aria-label="Avancement des PAC" className="mt-2 rounded-md bg-anac-success/5 px-3 py-2 text-sm font-medium text-anac-success">Tous les PAC sont acceptés.</p>;
 }
 
+/** ANO-16 - the applicant deposits the signed closure-meeting CR, pinned to
+ *  the prepared version it downloaded. No idempotency key: the API replays an
+ *  exact retry from the asset and the pin. */
+function ClosureCrSignedUpload({ phaseId, preparedDocumentVersionId, invalidate }: { phaseId: number; preparedDocumentVersionId: number; invalidate: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setBusy(true); setError(null);
+    try {
+      const uploaded = await uploadFile(file, 'site-inspection');
+      await submitClosureMeetingSignedReport(phaseId, { uploadAssetId: uploaded.uploadAssetId, expectedPreparedDocumentVersionId: preparedDocumentVersionId });
+      await invalidate();
+    } catch (cause) {
+      setError(apiErrorMessage(cause, 'Impossible de déposer le CR signé.'));
+    } finally { setBusy(false); }
+  }
+  return <>
+    <label className={`btn-primary cursor-pointer rounded px-3 py-2 text-xs ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+      {busy ? 'Dépôt en cours...' : 'Déposer le CR signé'}
+      <input className="sr-only" type="file" accept="application/pdf" aria-label="PDF du CR de clôture signé" disabled={busy} onChange={event => void choose(event.target.files?.[0])} />
+    </label>
+    {error && <p role="alert" className="w-full text-sm text-anac-danger">{error}</p>}
+  </>;
+}
+
 /** One line for the collapsed row of a closed phase. */
 export function summarizeSiteInspection(bundle: SiteInspectionBundle): string {
   const parts: string[] = [];
@@ -192,15 +218,28 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
       )}
 
       {bundle.closureMeetingCrToSign && !bundle.resultDossier && (
-        <SectionCard icon={FileSignature} title="CR de réunion de clôture à signer" className="border-anac-blue/30">
-          <p className="mt-3 text-sm text-anac-text">
-            Veuillez signer le document transmis puis le retourner selon le circuit convenu avec l&apos;ANAC.
-          </p>
+        <SectionCard id="cr-cloture-m6" icon={FileSignature} title="CR de réunion de clôture à signer" className="border-anac-blue/30">
+          {bundle.closureMeetingCrSignature?.signedReturned ? (
+            <p className="mt-3 text-sm text-anac-text">
+              Votre CR signé a bien été transmis. L’ANAC finalise le résultat de l’inspection.
+            </p>
+          ) : (
+            <p className="mt-3 text-sm text-anac-text">
+              Téléchargez le compte rendu, signez-le puis déposez la version signée.
+            </p>
+          )}
           <p className="mt-1 text-xs text-anac-muted">{bundle.closureMeetingCrToSign.originalName}</p>
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <FileLink address={bundle.closureMeetingCrToSign.fileUrl} download className="btn-secondary rounded px-3 py-2 text-xs">
               Télécharger le CR à signer
             </FileLink>
+            {bundle.closureMeetingCrSignature?.canSubmitSignedReturn && !phaseClosed && (
+              <ClosureCrSignedUpload
+                phaseId={phaseId}
+                preparedDocumentVersionId={bundle.closureMeetingCrSignature.preparedDocumentVersionId}
+                invalidate={invalidate}
+              />
+            )}
           </div>
         </SectionCard>
       )}

@@ -27,7 +27,7 @@ describe('applicant inspection result publication', () => {
   it('shows only the prepared closure CR while the package is incomplete', () => {
     show({ ...base, closureMeetingCrToSign: file('cr-a-signer.pdf', 901) });
     expect(screen.getByText('CR de réunion de clôture à signer')).toBeInTheDocument();
-    expect(screen.getByText(/Veuillez signer le document transmis/)).toBeInTheDocument();
+    expect(screen.getByText('Téléchargez le compte rendu, signez-le puis déposez la version signée.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Télécharger le CR à signer' })).toBeInTheDocument();
     expect(screen.queryByText('Résultat de l’inspection')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Envoyer|Déposer|Retourner/ })).not.toBeInTheDocument();

@@ -94,9 +94,11 @@ const updateFncSchema = z.object({
 const fncDocumentSchema = supervisionSchema;
 
 const closurePreparedSchema = supervisionSchema;
+/** ANO-16 - the applicant's signed return, pinned to the exact prepared CR
+ *  they downloaded. No applicant id (authentication) and no package revision:
+ *  the prepared-version pin is the concurrency guard that matters. */
 const closureSignedSchema = z.object({
   uploadAssetId: positiveId,
-  expectedRevision: revision,
   expectedPreparedDocumentVersionId: positiveId,
 }).strict();
 

@@ -233,7 +233,6 @@ function capabilities(facts: InspectionResultFacts): ResultEvidenceCapabilities 
     canReplaceFncDocument: mutable,
     canUploadClosurePreparedCr: mutable && facts.closurePreparedCurrentDocumentVersionId === null && !signedRecorded,
     canReplaceClosurePreparedCr: mutable && facts.closurePreparedCurrentDocumentVersionId !== null && !signedRecorded,
-    canRecordClosureSignedReturn: mutable && facts.closurePreparedDocument !== null && !signedRecorded,
   };
 }
 

@@ -60,15 +60,40 @@ export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle
   /** The "avis R3" is DN-internal (modules-feasibility.md, doc visibility rules). */
   inspection: null;
   closureMeetingCrToSign: ApplicantInspectionResultFile | null;
+  /** ANO-16 - the applicant's signed return of that CR, until the result is
+   *  completed: the version to pin, whether it is already returned, and
+   *  whether a return can be deposited now. */
+  closureMeetingCrSignature?: ApplicantClosureCrSignatureView | null;
   resultDossier: ApplicantInspectionResultDossier | null;
   /** INSPECTION-V2F-F2 - FB-24 closure courrier, applicant-safe: no attempt,
    *  circuit, actor or version ids, and never the unsigned official courrier. */
   closureCourrier: ApplicantClosureCourrierView | null;
 }
 
+export interface ApplicantClosureCrSignatureView {
+  preparedDocumentVersionId: number;
+  signedReturned: boolean;
+  canSubmitSignedReturn: boolean;
+}
+
 export type ApplicantClosureCourrierView =
   | { state: 'in_progress' }
   | { state: 'closed'; closedAt: Date; signedCourrier: ApplicantInspectionResultFile };
+
+/** ANO-16 - same gates the signed-return command enforces that the bundle
+ *  knows: open M6, valid prepared CR, no signed return, result not completed.
+ *  The command re-checks everything (dossier, M7, package) under lock. */
+function applicantClosureCrSignature(bundle: SiteInspectionBundle): ApplicantClosureCrSignatureView | null {
+  const result = bundle.resultEvidence;
+  const prepared = result?.closureMeetingReport.prepared;
+  if (!result || result.completedAt || !prepared?.document || prepared.documentVersionId === null) return null;
+  const signedReturned = result.closureMeetingReport.signed.present;
+  return {
+    preparedDocumentVersionId: prepared.documentVersionId,
+    signedReturned,
+    canSubmitSignedReturn: !signedReturned && bundle.phase?.status === 'open',
+  };
+}
 
 function applicantFile(file: ResultEvidenceFileView | null): ApplicantInspectionResultFile | null {
   return file ? {
@@ -143,6 +168,7 @@ export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): A
       : null,
     inspection: null,
     closureMeetingCrToSign: result?.completedAt ? null : prepared,
+    closureMeetingCrSignature: applicantClosureCrSignature(bundle),
     resultDossier: completed,
     closureCourrier: applicantClosureCourrier(bundle),
   };

@@ -99,8 +99,9 @@ describe('FB-24 trusted M6 closure foundation', { skip: !process.env.DATABASE_UR
       fncs.push(created.resultEvidence.fncs.at(-1)!.id);
     }
     const prepared = await evidence.recordClosureMeetingPreparedCr(phase, actor, { uploadAssetId: await upload({ user: member }, 'prepared'), expectedRevision: revision, expectedDocumentVersionId: null });
-    const complete = await evidence.recordClosureMeetingSignedReturn(phase, actor, { uploadAssetId: await upload({ user: member }, 'signed'), expectedRevision: prepared.resultEvidence.revision, expectedPreparedDocumentVersionId: prepared.resultEvidence.closureMeetingReport.prepared.documentVersionId });
-    return { member, memberB, team, applicant, request, phase, fncs, packageId: complete.resultEvidence.packageId };
+    // ANO-16 - the applicant returns the signed closure-meeting CR.
+    await evidence.recordApplicantClosureMeetingSignedReturn(phase, applicant, { uploadAssetId: await upload({ applicant: applicant }, 'signed'), expectedPreparedDocumentVersionId: prepared.resultEvidence.closureMeetingReport.prepared.documentVersionId });
+    return { member, memberB, team, applicant, request, phase, fncs, packageId: prepared.resultEvidence.packageId };
   }
   type Dossier = Awaited<ReturnType<typeof managed>>;
   async function submitPac(data: Dossier, fncId: number, label: string) {

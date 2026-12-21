@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import {
   createInspectionFnc,
   recordClosureMeetingPreparedCr,
-  recordClosureMeetingSignedReturn,
+  recordApplicantClosureMeetingSignedReturn,
   recordInspectionFncDocument,
   recordSupervisionReport,
   updateInspectionFnc,
@@ -22,7 +22,7 @@ function response() {
 }
 
 function request(params: Record<string, string>, body: unknown): Request {
-  return { params, body, user: { userId: 1, roles: [] } } as unknown as Request;
+  return { params, body, user: { userId: 1, roles: [] }, applicant: { applicantId: 9 } } as unknown as Request;
 }
 
 describe('D2 result-evidence HTTP boundary', () => {
@@ -33,7 +33,7 @@ describe('D2 result-evidence HTTP boundary', () => {
       [updateInspectionFnc, { fncId: '-4' }],
       [recordInspectionFncDocument, { fncId: '2.5' }],
       [recordClosureMeetingPreparedCr, { phaseId: '0' }],
-      [recordClosureMeetingSignedReturn, { phaseId: '-1' }],
+      [recordApplicantClosureMeetingSignedReturn, { phaseId: '-1' }],
       [reviewPacSubmission, { submissionId: '0' }],
     ] as const) {
       const target = response();
@@ -49,7 +49,10 @@ describe('D2 result-evidence HTTP boundary', () => {
       [updateInspectionFnc, { fncId: '1' }, { description: 'x', expectedRevision: 0, completedAt: new Date().toISOString() }],
       [recordInspectionFncDocument, { fncId: '1' }, { uploadAssetId: 1, expectedRevision: 0, expectedDocumentVersionId: null, status: 'published' }],
       [recordClosureMeetingPreparedCr, { phaseId: '1' }, { uploadAssetId: 1, expectedRevision: 0, expectedDocumentVersionId: null, publishedAt: new Date().toISOString() }],
-      [recordClosureMeetingSignedReturn, { phaseId: '1' }, { uploadAssetId: 2, expectedRevision: 1, expectedPreparedDocumentVersionId: 3, signedBy: 4 }],
+      [recordApplicantClosureMeetingSignedReturn, { phaseId: '1' }, { uploadAssetId: 2, expectedPreparedDocumentVersionId: 3, signedBy: 4 }],
+      // ANO-16 - the applicant comes from authentication only.
+      [recordApplicantClosureMeetingSignedReturn, { phaseId: '1' }, { uploadAssetId: 2, expectedPreparedDocumentVersionId: 3, applicantId: 9 }],
+      [recordApplicantClosureMeetingSignedReturn, { phaseId: '1' }, { uploadAssetId: 2, expectedPreparedDocumentVersionId: 3, expectedRevision: 1 }],
     ] as const;
     for (const [handler, params, body] of cases) {
       const target = response();

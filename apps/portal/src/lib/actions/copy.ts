@@ -22,6 +22,14 @@ const ACTION_COPY: Record<ApplicantActionKey, CopyBuilder> = {
     phaseDescription: 'Consultez le plan d’audit courant dans votre dossier.',
     phaseCta: 'Voir le plan',
   }),
+  inspection_closure_cr_signature: () => ({
+    title: 'Compte rendu de clôture à signer',
+    description: 'Le compte rendu de clôture de l’inspection est disponible. Signez-le puis déposez la version signée.',
+    cta: 'Signer et déposer',
+    phaseTitle: 'Action requise - Compte rendu de clôture à signer',
+    phaseDescription: 'Le compte rendu de clôture de l’inspection est disponible. Signez-le puis déposez la version signée.',
+    phaseCta: 'Signer et déposer',
+  }),
   inspection_pac_submission: (a) => {
     const count = a.count ?? 1;
     const description = count > 1

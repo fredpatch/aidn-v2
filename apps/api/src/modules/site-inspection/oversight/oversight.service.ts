@@ -279,7 +279,7 @@ const NO_CAPABILITY = {
   canMarkInspectionPerformed: false, canSubmitLegacyVerdict: false,
   canUploadSupervisionReport: false, canReplaceSupervisionReport: false, canCreateFnc: false, canEditFnc: false,
   canUploadFncDocument: false, canReplaceFncDocument: false, canUploadClosurePreparedCr: false,
-  canReplaceClosurePreparedCr: false, canRecordClosureSignedReturn: false,
+  canReplaceClosurePreparedCr: false,
   canReviewPac: false, canSubmitPac: false,
   canDeposit: false, canCancel: false, canRecoverLegacyCircuit: false,
   canSendToDg: false, canRecordSignedReturn: false, canOpenM7: false,

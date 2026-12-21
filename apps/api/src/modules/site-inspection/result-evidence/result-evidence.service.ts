@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db, type DbTx } from '../../../shared/db/index.js';
 import {
+  applicants,
   auditLogs,
   documentVersions,
   inspectionAuditPlans,
@@ -28,6 +29,7 @@ import {
   type InspectionResultFacts,
 } from './result-evidence.facts.js';
 import {
+  decideResultEvidenceMutation,
   parseCreateFncInput,
   parseClosurePreparedInput,
   parseClosureSignedInput,
@@ -67,20 +69,22 @@ async function lockOwnerEvidence(tx: DbTx, ownerType: ResultOwner, ownerId: numb
   return rows;
 }
 
-async function lockContext(
-  tx: DbTx,
-  phaseId: number,
-  actor: Actor,
-  options: { allowCompletedReplay?: boolean } = {}
-): Promise<InspectionResultFacts> {
+/** Dossier row (share) then phase row (update), in the established lock order. */
+async function lockDossierContext(tx: DbTx, phaseId: number) {
   const [context] = await tx.select({ phase: phases, request: requests }).from(phases)
     .innerJoin(requests, eq(requests.id, phases.requestId))
     .where(eq(phases.id, phaseId)).for('share', { of: requests });
   if (!context) throw new Error('RESULT_EVIDENCE_PHASE_NOT_FOUND');
   await tx.select().from(phases).where(eq(phases.id, phaseId)).for('update');
+  return context;
+}
+
+/** Package (update), then the actor lock (staff membership), then the plan,
+ *  visit and package-level evidence rows - the same order for every actor. */
+async function lockPackageRows(tx: DbTx, phaseId: number, lockActor: () => Promise<unknown>): Promise<void> {
   const [resultPackage] = await tx.select().from(inspectionResultPackages)
     .where(eq(inspectionResultPackages.phaseId, phaseId)).for('update');
-  await lockAssignedDossierTeamMember(tx, context.request.id, actor.userId);
+  await lockActor();
   if (resultPackage) {
     await tx.select().from(inspectionAuditPlans).where(eq(inspectionAuditPlans.id, resultPackage.auditPlanId)).for('share');
     await tx.select().from(meetings).where(eq(meetings.id, resultPackage.siteVisitId)).for('share');
@@ -88,6 +92,16 @@ async function lockContext(
     await lockOwnerEvidence(tx, 'inspection_closure_meeting_cr', resultPackage.id);
     await lockOwnerEvidence(tx, 'inspection_closure_meeting_cr_signed', resultPackage.id);
   }
+}
+
+async function lockContext(
+  tx: DbTx,
+  phaseId: number,
+  actor: Actor,
+  options: { allowCompletedReplay?: boolean } = {}
+): Promise<InspectionResultFacts> {
+  const context = await lockDossierContext(tx, phaseId);
+  await lockPackageRows(tx, phaseId, () => lockAssignedDossierTeamMember(tx, context.request.id, actor.userId));
   const facts = await loadInspectionResultFacts(tx, phaseId, actor);
   if (!facts) throw new Error('RESULT_EVIDENCE_PHASE_NOT_FOUND');
   if (facts.mutationBlocker
@@ -116,8 +130,13 @@ async function resultView(tx: DbTx, phaseId: number, actor: Actor): Promise<Insp
   return view;
 }
 
-async function completePackageIfReady(tx: DbTx, phaseId: number, actor: Actor): Promise<void> {
-  const facts = await loadInspectionResultFacts(tx, phaseId, actor);
+/** ANO-16 - who caused the completion: a staff member or the applicant whose
+ *  signed return was the last missing piece. Never a fabricated user id. */
+type CompletionActor = { userId: number } | { applicantId: number };
+const STAFF_READER = { userId: 0 } as const; // membership is irrelevant to completeness
+
+async function completePackageIfReady(tx: DbTx, phaseId: number, actor: CompletionActor): Promise<void> {
+  const facts = await loadInspectionResultFacts(tx, phaseId, 'userId' in actor ? actor : STAFF_READER);
   const view = toInspectionResultEvidenceView(facts);
   if (!facts?.resultPackage || !view || facts.resultPackage.completedAt !== null || !view.completeness.complete) return;
   const [completed] = await tx.update(inspectionResultPackages)
@@ -129,7 +148,7 @@ async function completePackageIfReady(tx: DbTx, phaseId: number, actor: Actor): 
     .returning({ completedAt: inspectionResultPackages.completedAt });
   if (!completed) return;
   await logAudit({
-    userId: actor.userId,
+    ...('userId' in actor ? { userId: actor.userId } : { applicantId: actor.applicantId }),
     requestId: facts.request.id,
     module: 'M6',
     action: 'INSPECTION_RESULT_PACKAGE_COMPLETED',
@@ -142,6 +161,7 @@ async function completePackageIfReady(tx: DbTx, phaseId: number, actor: Actor): 
       closureSignedVersionId: view.closureMeetingReport.signed.documentVersionId,
       fncs: view.fncs.map(fnc => ({ id: fnc.id, documentVersionId: fnc.documentVersionId })),
       completedAt: completed.completedAt,
+      completedBy: 'userId' in actor ? 'staff' : 'applicant',
     },
   }, tx);
 }
@@ -415,68 +435,83 @@ export async function recordClosureMeetingPreparedCr(
   return { resultEvidence: command.view };
 }
 
-export async function recordClosureMeetingSignedReturn(
+/** ANO-16 - what an applicant's signed return tells the portal: never the
+ *  internal result-evidence view (team, capabilities, FNC internals). */
+export interface ApplicantClosureSignedReturnResult {
+  signedReturned: true;
+  resultCompleted: boolean;
+}
+
+const SIGNED_BY_APPLICANT_ACTION = 'INSPECTION_CLOSURE_CR_SIGNED_RETURNED_BY_APPLICANT';
+
+/** ANO-16 - the dossier owner returns the prepared closure-meeting CR signed.
+ *  Same gates as staff result evidence (open dossier, open managed M6, held
+ *  visit, coherent package, no M7, package not completed), but ownership of
+ *  the dossier replaces final-team membership. The applicant comes from
+ *  authentication only; the upload is pinned to the exact prepared version. */
+export async function recordApplicantClosureMeetingSignedReturn(
   phaseId: number,
-  actor: Actor,
+  applicantId: number,
   rawInput: unknown
-): Promise<ResultEvidenceCommandResult> {
+): Promise<ApplicantClosureSignedReturnResult> {
   const input = parseClosureSignedInput(rawInput);
-  const attachment = await prepareUploadAttachment(input.uploadAssetId, { kind: 'staff', userId: actor.userId }, PDF_ONLY);
+  const attachment = await prepareUploadAttachment(input.uploadAssetId, { kind: 'applicant', applicantId }, PDF_ONLY);
   const command = await db.transaction(async tx => {
-    const facts = await lockContext(tx, phaseId, actor, { allowCompletedReplay: true });
-    const resultPackage = facts.resultPackage!;
-    const current = await currentOwnerDocument(tx, 'inspection_closure_meeting_cr_signed', resultPackage.id);
-    const replayDetails = {
-      uploadAssetId: input.uploadAssetId,
-      expectedRevision: input.expectedRevision,
-      expectedPreparedDocumentVersionId: input.expectedPreparedDocumentVersionId,
-    };
-    if (current?.asset?.id === attachment.assetId
+    const context = await lockDossierContext(tx, phaseId);
+    // A foreign dossier is indistinguishable from a missing one.
+    if (context.request.applicantId !== applicantId) throw new Error('RESULT_EVIDENCE_PHASE_NOT_FOUND');
+    await lockPackageRows(tx, phaseId, async () => {
+      const [account] = await tx.select().from(applicants).where(eq(applicants.id, applicantId)).for('share');
+      if (!account?.active || account.mustChangePassword) throw new Error('RESULT_EVIDENCE_APPLICANT_INACTIVE');
+    });
+    const facts = await loadInspectionResultFacts(tx, phaseId, STAFF_READER);
+    if (!facts) throw new Error('RESULT_EVIDENCE_PHASE_NOT_FOUND');
+    const resultPackage = facts.resultPackage;
+    const current = resultPackage ? await currentOwnerDocument(tx, 'inspection_closure_meeting_cr_signed', resultPackage.id) : null;
+    const replayDetails = { applicantId, uploadAssetId: input.uploadAssetId, expectedPreparedDocumentVersionId: input.expectedPreparedDocumentVersionId };
+    if (resultPackage && current?.asset?.id === attachment.assetId
       && resultPackage.closureSignedDocumentVersionId === current.document.id) {
-      const events = await auditDetails(tx, 'INSPECTION_CLOSURE_CR_SIGNED_RETURN_RECORDED', resultPackage.id);
+      const events = await auditDetails(tx, SIGNED_BY_APPLICANT_ACTION, resultPackage.id);
       if (events.some(details => exactCommand(details, replayDetails))) {
-        return { view: await resultView(tx, phaseId, actor), changed: false };
+        return { changed: false, packageId: resultPackage.id, completed: resultPackage.completedAt !== null };
       }
       throw new Error('RESULT_EVIDENCE_CLOSURE_CR_FINAL');
     }
-    if (facts.mutationBlocker) throw new Error(facts.mutationBlocker);
-    if (resultPackage.closureSignedDocumentVersionId !== null) throw new Error('RESULT_EVIDENCE_CLOSURE_CR_FINAL');
-    assertRevision(facts, input.expectedRevision);
-    if (resultPackage.closurePreparedDocumentVersionId === null) throw new Error('RESULT_EVIDENCE_CLOSURE_PREPARED_REQUIRED');
-    if (resultPackage.closurePreparedDocumentVersionId !== input.expectedPreparedDocumentVersionId) {
-      throw new Error('RESULT_EVIDENCE_DOCUMENT_STALE');
-    }
+    const blocker = decideResultEvidenceMutation({
+      dossierStatus: facts.request.status,
+      phaseCode: facts.phase.phaseCode,
+      phaseStatus: facts.phase.status,
+      hasM7: facts.hasM7,
+      managedInspection: !!resultPackage || !!facts.plan,
+      packageExists: !!resultPackage,
+      packageCoherent: facts.packageCoherent,
+      visitStatus: facts.visit?.status,
+      member: true, // dossier ownership, checked above, is the applicant's authority
+      completedAt: resultPackage?.completedAt ?? null,
+    });
+    if (blocker) throw new Error(blocker);
+    const pkg = resultPackage!;
+    if (pkg.closureSignedDocumentVersionId !== null) throw new Error('RESULT_EVIDENCE_CLOSURE_CR_FINAL');
+    if (pkg.closurePreparedDocumentVersionId === null) throw new Error('RESULT_EVIDENCE_CLOSURE_PREPARED_REQUIRED');
+    if (pkg.closurePreparedDocumentVersionId !== input.expectedPreparedDocumentVersionId) throw new Error('RESULT_EVIDENCE_DOCUMENT_STALE');
     if (!facts.closurePreparedDocument) throw new Error('RESULT_EVIDENCE_DOCUMENT_INVALID');
-    if (facts.closurePreparedDocument.assetId === attachment.assetId) {
-      throw new Error('RESULT_EVIDENCE_CLOSURE_CR_DISTINCT_REQUIRED');
-    }
-    const document = await attachDocument(tx, 'inspection_closure_meeting_cr_signed', resultPackage.id, attachment);
+    if (facts.closurePreparedDocument.assetId === attachment.assetId) throw new Error('RESULT_EVIDENCE_CLOSURE_CR_DISTINCT_REQUIRED');
+    const document = await attachDocument(tx, 'inspection_closure_meeting_cr_signed', pkg.id, attachment);
     await tx.update(inspectionResultPackages)
       .set({ closureSignedDocumentVersionId: document.id })
-      .where(eq(inspectionResultPackages.id, resultPackage.id));
-    const nextRevision = await incrementRevision(tx, resultPackage.id, input.expectedRevision);
-    const details = {
-      ...replayDetails,
-      packageId: resultPackage.id,
-      signedDocumentVersionId: document.id,
-      revision: nextRevision,
-    };
-    await logAudit({
-      userId: actor.userId, requestId: facts.request.id, module: 'M6',
-      action: 'INSPECTION_CLOSURE_CR_SIGNED_RETURN_RECORDED', entityId: resultPackage.id, details,
-    }, tx);
-    await logAudit({
-      userId: actor.userId, requestId: facts.request.id, module: 'M6',
-      action: 'INSPECTION_CLOSURE_CR_FINALIZED', entityId: resultPackage.id, details,
-    }, tx);
-    await completePackageIfReady(tx, phaseId, actor);
-    const view = await resultView(tx, phaseId, actor);
+      .where(eq(inspectionResultPackages.id, pkg.id));
+    const nextRevision = await incrementRevision(tx, pkg.id, pkg.revision);
+    const details = { ...replayDetails, packageId: pkg.id, preparedDocumentVersionId: input.expectedPreparedDocumentVersionId, signedDocumentVersionId: document.id, revision: nextRevision };
+    await logAudit({ applicantId, requestId: facts.request.id, module: 'M6', action: SIGNED_BY_APPLICANT_ACTION, entityId: pkg.id, details }, tx);
+    await logAudit({ applicantId, requestId: facts.request.id, module: 'M6', action: 'INSPECTION_CLOSURE_CR_FINALIZED', entityId: pkg.id, details }, tx);
+    await completePackageIfReady(tx, phaseId, { applicantId });
+    const view = await resultView(tx, phaseId, STAFF_READER);
     if (view.closureMeetingReport.signed.documentVersionId !== document.id
       || !view.closureMeetingReport.signed.present) throw new Error('RESULT_EVIDENCE_DOCUMENT_INVALID');
-    return { view, changed: true };
+    return { changed: true, packageId: pkg.id, completed: view.completedAt !== null };
   });
   if (command.changed) await relocateDossierAssetAfterCommit(attachment.assetId, {
-    ownerType: 'inspection_closure_meeting_cr_signed', ownerId: command.view.packageId,
+    ownerType: 'inspection_closure_meeting_cr_signed', ownerId: command.packageId,
   });
-  return { resultEvidence: command.view };
+  return { signedReturned: true, resultCompleted: command.completed };
 }

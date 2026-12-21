@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import pg from 'pg';
-import { createInspectionFnc, recordClosureMeetingPreparedCr, recordClosureMeetingSignedReturn, recordSupervisionReport } from '../result-evidence/result-evidence.service.js';
+import { createInspectionFnc, recordApplicantClosureMeetingSignedReturn, recordClosureMeetingPreparedCr, recordSupervisionReport } from '../result-evidence/result-evidence.service.js';
 import { submitInspectionFncPac } from './pac.service.js';
 import { reviewPacSubmission } from './pac.review.service.js';
 import { authorizeFile, authorizeProtectedEvidenceGrant } from '../../files/files.service.js';
@@ -71,11 +71,11 @@ describe('applicant PAC submission transaction', { skip: !process.env.DATABASE_U
     }
     const prepared = await upload({ user }, 'prepared');
     const preparedResult = await recordClosureMeetingPreparedCr(phase, { userId: user }, { uploadAssetId: prepared, expectedRevision: revision, expectedDocumentVersionId: null });
-    revision = preparedResult.resultEvidence.revision;
-    const signed = await upload({ user }, 'signed');
-    const complete = await recordClosureMeetingSignedReturn(phase, { userId: user }, { uploadAssetId: signed, expectedRevision: revision, expectedPreparedDocumentVersionId: preparedResult.resultEvidence.closureMeetingReport.prepared.documentVersionId });
-    assert.ok(complete.resultEvidence.completedAt);
-    return { user, applicant, foreign, request, phase, fncs, packageId: complete.resultEvidence.packageId, packageRevision: complete.resultEvidence.revision, completedAt: complete.resultEvidence.completedAt };
+    const signed = await upload({ applicant }, 'signed');
+    const complete = await recordApplicantClosureMeetingSignedReturn(phase, applicant, { uploadAssetId: signed, expectedPreparedDocumentVersionId: preparedResult.resultEvidence.closureMeetingReport.prepared.documentVersionId });
+    assert.ok(complete.resultCompleted);
+    const pkg = await one('SELECT id, revision, completed_at FROM inspection_result_packages WHERE phase_id=$1', [phase]);
+    return { user, applicant, foreign, request, phase, fncs, packageId: pkg.id as number, packageRevision: pkg.revision as number, completedAt: pkg.completed_at as Date };
   }
 
   async function raceBehindPhaseLock<T>(phaseId: number, actions: Array<() => Promise<T>>) {

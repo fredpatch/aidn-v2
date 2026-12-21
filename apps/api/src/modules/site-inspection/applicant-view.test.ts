@@ -51,7 +51,7 @@ describe('toApplicantSiteInspectionBundle', () => {
       capabilities: {
         canUploadSupervisionReport: false, canReplaceSupervisionReport: true, canCreateFnc: true,
         canEditFnc: true, canUploadFncDocument: true, canReplaceFncDocument: true,
-        canUploadClosurePreparedCr: true, canReplaceClosurePreparedCr: false, canRecordClosureSignedReturn: false,
+        canUploadClosurePreparedCr: true, canReplaceClosurePreparedCr: false,
       },
     };
     const out = toApplicantSiteInspectionBundle(source);
@@ -86,7 +86,7 @@ describe('toApplicantSiteInspectionBundle', () => {
       capabilities: {
         canUploadSupervisionReport: false, canReplaceSupervisionReport: false, canCreateFnc: false,
         canEditFnc: false, canUploadFncDocument: false, canReplaceFncDocument: false,
-        canUploadClosurePreparedCr: false, canReplaceClosurePreparedCr: false, canRecordClosureSignedReturn: false,
+        canUploadClosurePreparedCr: false, canReplaceClosurePreparedCr: false,
       },
     };
     const out = toApplicantSiteInspectionBundle(source);
@@ -140,7 +140,7 @@ describe('toApplicantSiteInspectionBundle', () => {
       }),
       {
         phase: null, payment: null, siteVisit: null, inspection: null,
-        closureMeetingCrToSign: null, resultDossier: null, closureCourrier: null,
+        closureMeetingCrToSign: null, closureMeetingCrSignature: null, resultDossier: null, closureCourrier: null,
       }
     );
   });

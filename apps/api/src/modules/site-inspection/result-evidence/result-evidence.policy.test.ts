@@ -139,17 +139,19 @@ describe('strict D3 closure CR inputs', () => {
     assert.deepEqual(parseClosurePreparedInput({ uploadAssetId: 8, expectedRevision: 4, expectedDocumentVersionId: null }), {
       uploadAssetId: 8, expectedRevision: 4, expectedDocumentVersionId: null,
     });
-    assert.deepEqual(parseClosureSignedInput({ uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22 }), {
-      uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22,
+    // ANO-16 - the applicant pins the prepared CR only; no revision, no actor.
+    assert.deepEqual(parseClosureSignedInput({ uploadAssetId: 9, expectedPreparedDocumentVersionId: 22 }), {
+      uploadAssetId: 9, expectedPreparedDocumentVersionId: 22,
     });
+    assert.throws(() => parseClosureSignedInput({ uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22 }), /RESULT_EVIDENCE_INPUT_INVALID/);
   });
 
   it('rejects client-controlled authorship and completion fields', () => {
     assert.throws(() => parseClosureSignedInput({
-      uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22, completedAt: new Date().toISOString(),
+      uploadAssetId: 9, expectedPreparedDocumentVersionId: 22, completedAt: new Date().toISOString(),
     }), /RESULT_EVIDENCE_INPUT_INVALID/);
     assert.throws(() => parseClosureSignedInput({
-      uploadAssetId: 9, expectedRevision: 5, expectedPreparedDocumentVersionId: 22, applicantId: 3,
+      uploadAssetId: 9, expectedPreparedDocumentVersionId: 22, applicantId: 3,
     }), /RESULT_EVIDENCE_INPUT_INVALID/);
   });
 });

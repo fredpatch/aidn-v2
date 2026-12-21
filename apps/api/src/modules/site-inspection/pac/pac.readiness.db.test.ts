@@ -88,9 +88,9 @@ describe('PAC closure readiness and managed M6/M7 guards', { skip: !process.env.
       fncs.push(created.resultEvidence.fncs.at(-1)!.id);
     }
     const prepared = await evidence.recordClosureMeetingPreparedCr(phase, actor, { uploadAssetId: await upload({ user }, 'prepared'), expectedRevision: revision, expectedDocumentVersionId: null });
-    const complete = await evidence.recordClosureMeetingSignedReturn(phase, actor, { uploadAssetId: await upload({ user }, 'signed'), expectedRevision: prepared.resultEvidence.revision, expectedPreparedDocumentVersionId: prepared.resultEvidence.closureMeetingReport.prepared.documentVersionId });
-    assert.ok(complete.resultEvidence.completedAt);
-    return { user, applicant, request, phase, fncs, packageId: complete.resultEvidence.packageId };
+    const complete = await evidence.recordApplicantClosureMeetingSignedReturn(phase, applicant, { uploadAssetId: await upload({ applicant: applicant }, 'signed'), expectedPreparedDocumentVersionId: prepared.resultEvidence.closureMeetingReport.prepared.documentVersionId });
+    assert.ok(complete.resultCompleted);
+    return { user, applicant, request, phase, fncs, packageId: prepared.resultEvidence.packageId };
   }
 
   async function submit(data: { applicant: number }, fncId: number, expected: number | null, label: string) {

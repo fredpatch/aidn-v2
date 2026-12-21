@@ -71,6 +71,13 @@ export async function submitSiteInspectionProof(phaseId: number, requestId: numb
   await api.post(`/site-inspection/phases/${phaseId}/requests/${requestId}/proof`, { uploadAssetId });
 }
 
+/** ANO-16 - the applicant returns the prepared M6 closure-meeting CR signed,
+ *  pinned to the exact prepared version it downloaded. */
+export async function submitClosureMeetingSignedReport(phaseId: number, input: { uploadAssetId: number; expectedPreparedDocumentVersionId: number }): Promise<{ signedReturned: true; resultCompleted: boolean }> {
+  const { data } = await api.post<{ signedReturned: true; resultCompleted: boolean }>(`/site-inspection/phases/${phaseId}/closure-meeting-cr/signed-report`, input);
+  return data;
+}
+
 export async function submitInspectionFncPac(fncId: number, input: { uploadAssetId: number; clientSubmissionId: string; expectedCurrentSubmissionId: number | null }): Promise<ApplicantPacView> {
   const { data } = await api.post<{ pac: ApplicantPacView }>(`/site-inspection/fncs/${fncId}/pac-submissions`, input);
   return data.pac;

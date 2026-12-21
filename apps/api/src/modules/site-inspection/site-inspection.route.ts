@@ -102,7 +102,9 @@ router.post('/fncs/:fncId/document', authenticate, inspectionController.recordIn
 router.post('/fncs/:fncId/pac-submissions', authenticateApplicant, inspectionController.submitInspectionFncPac);
 router.post('/pac-submissions/:submissionId/review', authenticate, inspectionController.reviewPacSubmission);
 router.post('/phases/:phaseId/closure-meeting-cr/report', authenticate, inspectionController.recordClosureMeetingPreparedCr);
-router.post('/phases/:phaseId/closure-meeting-cr/signed-report', authenticate, inspectionController.recordClosureMeetingSignedReturn);
+// ANO-16 - the applicant (dossier owner) returns the signed closure-meeting CR;
+// staff no longer record it.
+router.post('/phases/:phaseId/closure-meeting-cr/signed-report', authenticateApplicant, inspectionController.recordApplicantClosureMeetingSignedReturn);
 // INSPECTION-V2F-F1 - FB-24 managed M6 closure courrier. Authority is live
 // final-team membership checked by the service, never a global role.
 router.post('/requests/:requestId/m6-closure/courrier', authenticate, inspectionController.depositM6ClosureCourrier);

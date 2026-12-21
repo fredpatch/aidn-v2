@@ -121,6 +121,13 @@ export interface SiteInspectionBundle {
     status: string;
   } | null;
   closureMeetingCrToSign: ApplicantInspectionResultFile | null;
+  /** ANO-16 - the applicant's signed return of that CR, until the result is
+   *  completed. Optional for older payloads. */
+  closureMeetingCrSignature?: {
+    preparedDocumentVersionId: number;
+    signedReturned: boolean;
+    canSubmitSignedReturn: boolean;
+  } | null;
   resultDossier: ApplicantInspectionResultDossier | null;
   /** INSPECTION-V2F-F2 - FB-24: in progress (no document), then the DG-signed
    *  closure courrier once the phase is closed. Optional for older payloads. */

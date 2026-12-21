@@ -71,6 +71,8 @@ function awaitedFromApplicant(action: ApplicantAction): string {
       return 'Réponse au plan d’audit attendue du postulant.';
     case 'meeting_confirmation':
       return 'Confirmation du rendez-vous attendue du postulant.';
+    case 'inspection_closure_cr_signature':
+      return 'CR de clôture signé attendu du postulant.';
     case 'inspection_pac_submission':
       return (action.count ?? 0) > 1 ? `${action.count} PAC attendus du postulant.` : 'PAC attendu du postulant.';
     case 'preliminary_declaration':
