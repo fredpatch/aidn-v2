@@ -15,6 +15,7 @@ import {
   primaryKey,
   check,
   foreignKey,
+  date,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 import { FORMAL_DOCUMENT_SLOTS } from '../statuses.js';
@@ -546,8 +547,25 @@ export const phases = pgTable(
     index('phases_status_idx').on(t.status),
     // Target of phase_closure_circuits' (phase_id, request_id) foreign key.
     uniqueIndex('phases_id_request_idx').on(t.id, t.requestId),
+    uniqueIndex('phases_id_code_idx').on(t.id, t.phaseCode),
   ]
 );
+
+export const inspectionExternalTracking = pgTable('inspection_external_tracking', {
+  phaseId: integer('phase_id').primaryKey(),
+  phaseCode: phaseCodeEnum('phase_code').notNull().default('M6'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  externalReference: text('external_reference'),
+  externalCompletedOn: date('external_completed_on'),
+  confirmedAt: timestamp('confirmed_at'),
+  confirmedByUserId: integer('confirmed_by_user_id').references(() => users.id, { onDelete: 'restrict' }),
+  confirmationNote: text('confirmation_note'),
+}, t => [
+  foreignKey({ name: 'inspection_external_tracking_phase_fk', columns: [t.phaseId, t.phaseCode], foreignColumns: [phases.id, phases.phaseCode] }).onDelete('restrict'),
+  check('inspection_external_tracking_m6_chk', sql`${t.phaseCode} = 'M6'`),
+  check('inspection_external_tracking_confirmation_pair_chk', sql`(${t.confirmedAt} IS NULL) = (${t.confirmedByUserId} IS NULL)`),
+  check('inspection_external_tracking_unconfirmed_chk', sql`${t.confirmedAt} IS NOT NULL OR (${t.externalReference} IS NULL AND ${t.externalCompletedOn} IS NULL AND ${t.confirmationNote} IS NULL)`),
+]);
 
 /** WORKFLOW-FOUNDATION-1A - the mandatory closure courrier of a phase: a
  *  phase stays open until its courrier has gone through the DG signature

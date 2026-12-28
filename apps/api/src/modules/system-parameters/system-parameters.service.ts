@@ -1,5 +1,5 @@
-import { eq, inArray } from "drizzle-orm";
-import { db } from "../../shared/db/index.js";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { db, type DbExecutor } from "../../shared/db/index.js";
 import { systemParameters } from "../../shared/db/schema.js";
 import {
   normalizeParameterValue,
@@ -9,6 +9,8 @@ import {
   type PublicHolidays,
 } from "@aidn/shared";
 import { logAudit } from "../auth/auth.service.js";
+
+export const INSPECTION_EXTERNALIZATION_KEY = 'inspection_externalization_enabled';
 
 export interface ParameterView {
   id: number;
@@ -32,8 +34,8 @@ function toParameterView(row: typeof systemParameters.$inferSelect): ParameterVi
 
 export async function listParameters(module?: string): Promise<ParameterView[]> {
   const rows = module
-    ? await db.select().from(systemParameters).where(eq(systemParameters.module, module))
-    : await db.select().from(systemParameters);
+    ? await db.select().from(systemParameters).where(and(eq(systemParameters.module, module), ne(systemParameters.key, INSPECTION_EXTERNALIZATION_KEY)))
+    : await db.select().from(systemParameters).where(ne(systemParameters.key, INSPECTION_EXTERNALIZATION_KEY));
   return rows.map(toParameterView);
 }
 
@@ -48,8 +50,8 @@ export async function getIntegerValue(key: string, fallback: number): Promise<nu
   return isNaN(n) ? fallback : n;
 }
 
-export async function getBooleanValue(key: string, fallback: boolean): Promise<boolean> {
-  const [param] = await db.select().from(systemParameters).where(eq(systemParameters.key, key));
+export async function getBooleanValue(key: string, fallback: boolean, executor: DbExecutor = db): Promise<boolean> {
+  const [param] = await executor.select().from(systemParameters).where(eq(systemParameters.key, key));
   if (!param) return fallback;
   return param.value === "true";
 }
@@ -71,6 +73,8 @@ export async function updateParameter(
   rawValue: string,
   updatedByUserId: number
 ): Promise<ParameterView> {
+  // Reserved until the external lifecycle is complete; hidden from configuration.
+  if (key === INSPECTION_EXTERNALIZATION_KEY) throw new Error('PARAMETER_NOT_FOUND');
   const [existing] = await db
     .select()
     .from(systemParameters)

@@ -42,14 +42,16 @@ function createMemoryStore(initial: Record<string, string> = {}) {
 }
 
 describe('system parameter seed definitions', () => {
-  it('keeps the 17 current parameters with unique keys', () => {
+  it('keeps the 18 current parameters with unique keys', () => {
     const keys = SYSTEM_PARAMETER_SEEDS.map((definition) => definition.key);
-    assert.equal(keys.length, 17);
-    assert.equal(new Set(keys).size, 17);
+    assert.equal(keys.length, 18);
+    assert.equal(new Set(keys).size, 18);
   });
 
   it('preserves the current default values', () => {
     const byKey = new Map(SYSTEM_PARAMETER_SEEDS.map((d) => [d.key, d]));
+    assert.equal(byKey.get('inspection_externalization_enabled')?.defaultValue, 'false');
+    assert.equal(byKey.get('inspection_externalization_enabled')?.type, 'boolean');
     assert.equal(byKey.get('lockout_max_attempts')?.defaultValue, '5');
     assert.equal(byKey.get('dg_circuit_alert_days')?.defaultValue, '3');
     assert.equal(byKey.get('dashboard_sla_phase_m5_days')?.defaultValue, '30');
@@ -68,9 +70,9 @@ describe('seedSystemParameters', () => {
     const result = await seedSystemParameters(store);
 
     assert.equal(result.name, 'system-parameters');
-    assert.equal(result.created, 17);
+    assert.equal(result.created, 18);
     assert.equal(result.skipped, 0);
-    assert.equal(rows.size, 17);
+    assert.equal(rows.size, 18);
     assert.ok(result.items.every((item) => item.status === 'created'));
   });
 
@@ -81,8 +83,8 @@ describe('seedSystemParameters', () => {
     const second = await seedSystemParameters(store);
 
     assert.equal(second.created, 0);
-    assert.equal(second.skipped, 17);
-    assert.equal(rows.size, 17);
+    assert.equal(second.skipped, 18);
+    assert.equal(rows.size, 18);
   });
 
   it('never overwrites an administrator-configured value', async () => {
@@ -107,7 +109,7 @@ describe('seedSystemParameters', () => {
 
     const result = await seedSystemParameters(store);
 
-    assert.equal(result.created, 14);
+    assert.equal(result.created, 15);
     assert.equal(result.skipped, 3);
     const skipped = result.items.filter((item) => item.status === 'skipped').map((item) => item.key);
     assert.deepEqual(skipped.sort(), ['certificate_dg_full_name', 'lockout_max_attempts', 'otp_expiration_minutes']);
@@ -131,7 +133,7 @@ describe('seedSystemParameters', () => {
     const result = await seedSystemParameters(store, nextVersion);
 
     assert.equal(result.created, 1);
-    assert.equal(result.skipped, 17);
+    assert.equal(result.skipped, 18);
     assert.deepEqual(
       result.items.find((item) => item.status === 'created'),
       { key: 'new_feature_timeout_days', status: 'created' }
@@ -151,7 +153,7 @@ describe('seedSystemParameters', () => {
 
     const result = await seedSystemParameters(racingStore);
 
-    assert.equal(result.created, 16);
+    assert.equal(result.created, 17);
     assert.equal(result.skipped, 1);
   });
 

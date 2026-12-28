@@ -9,7 +9,9 @@ import {
   meetings,
   siteInspections,
   users,
+  inspectionExternalTracking,
 } from '../../shared/db/schema.js';
+import { getBooleanValue, INSPECTION_EXTERNALIZATION_KEY } from '../system-parameters/system-parameters.service.js';
 import { logAudit } from '../auth/auth.service.js';
 import type { PreparedAttachment } from '../uploads/upload-attachment.js';
 import { attachPaymentInvoice, attachPaymentProof } from '../payments/payment-documents.js';
@@ -23,7 +25,7 @@ import type {
   InspectionQueueResponse,
 } from './site-inspection.types.js';
 import { rejectPhasePayment, validatePhasePayment } from '../payments/payment-decisions.js';
-import { assertDossierOpen, assertMeetingDossierOpen, assertPhaseDossierOpen, dossierFlags, isDossierClosed } from '../requests/dossier-open.js';
+import { assertMeetingDossierOpen, assertPhaseDossierOpen, dossierFlags, isDossierClosed } from '../requests/dossier-open.js';
 import { isAssignedDossierTeamMember, loadAssignedDossierTeamRequestIds } from '../dossier-teams/dossier-team-membership.js';
 import { isManagedInspection, recordInspectionPerformed, loadInspectionExecutionDecision, loadInspectionExecutionDecisions } from './execution/execution.service.js';
 import { loadAuditPlanReadModel } from './audit-plan/audit-plan.service.js';
@@ -74,36 +76,41 @@ export async function openSiteInspectionPhase(
   requestId: number,
   actorUserId: number
 ): Promise<{ id: number }> {
-  // K7 - closed dossier: read-only (requests/dossier-open.ts).
-  await assertDossierOpen(db, requestId);
-  const [request] = await db.select().from(requests).where(eq(requests.id, requestId));
-  if (!request) throw new Error('REQUEST_NOT_FOUND');
+  return db.transaction(async tx => {
+    const [request] = await tx.select().from(requests).where(eq(requests.id, requestId)).for('update');
+    if (!request) throw new Error('REQUEST_NOT_FOUND');
+    if (isDossierClosed(request.status)) throw new Error('DOSSIER_CLOSED');
 
-  const [m5] = await db
-    .select()
-    .from(phases)
-    .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M5')));
-  if (!m5 || m5.status !== 'closed') throw new Error('M5_NOT_CLOSED');
+    const [m5] = await tx.select().from(phases)
+      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M5')));
+    if (!m5 || m5.status !== 'closed') throw new Error('M5_NOT_CLOSED');
 
-  const [existing] = await db
-    .select()
-    .from(phases)
-    .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
-  if (existing) throw new Error('PHASE_ALREADY_OPEN');
+    const [existing] = await tx.select().from(phases)
+      .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
+    if (existing) throw new Error('PHASE_ALREADY_OPEN');
 
-  const [phase] = await db.insert(phases).values({ requestId, phaseCode: 'M6' }).returning();
+    const external = await getBooleanValue(INSPECTION_EXTERNALIZATION_KEY, false, tx);
+    const [phase] = await tx.insert(phases).values({ requestId, phaseCode: 'M6' }).returning();
+    if (external) await tx.insert(inspectionExternalTracking).values({ phaseId: phase.id });
+    else await tx.insert(payments).values({ phaseId: phase.id });
 
-  await db.insert(payments).values({ phaseId: phase.id });
-
-  await logAudit({
-    userId: actorUserId,
-    action: 'PHASE_OPENED',
-    module: 'M6',
-    entityId: phase.id,
-    details: { requestId, phaseCode: 'M6' },
+    await logAudit({
+      userId: actorUserId,
+      action: 'PHASE_OPENED',
+      module: 'M6',
+      entityId: phase.id,
+      details: { requestId, phaseCode: 'M6' },
+    }, tx);
+    if (external) await logAudit({
+      userId: actorUserId,
+      action: 'M6_EXTERNAL_TRACKING_CREATED',
+      module: 'M6',
+      entityId: phase.id,
+      requestId,
+      details: { requestId, phaseId: phase.id, managementMode: 'external' },
+    }, tx);
+    return { id: phase.id };
   });
-
-  return { id: phase.id };
 }
 
 // ── Bundle ────────────────────────────────────────────────────────────────

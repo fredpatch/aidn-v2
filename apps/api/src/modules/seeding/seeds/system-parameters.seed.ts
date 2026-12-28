@@ -20,6 +20,13 @@ export interface SystemParameterSeedDefinition {
 
 export const SYSTEM_PARAMETER_SEEDS: readonly SystemParameterSeedDefinition[] = [
   {
+    key: 'inspection_externalization_enabled',
+    defaultValue: 'false',
+    type: 'boolean',
+    module: 'M6',
+    description: 'Activation reservee du nouveau workflow inspection externe.',
+  },
+  {
     key: 'otp_expiration_minutes',
     defaultValue: '15',
     type: 'integer',
