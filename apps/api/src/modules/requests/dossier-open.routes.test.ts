@@ -57,6 +57,8 @@ const KNOWN_WRITE_ROUTES: Record<string, string> = {
   'deep-evaluation POST /evaluations/:evaluationId/submit': 'request/M4/M5 locks; closed dossier DB matrix',
   'deep-evaluation POST /phases/:phaseId/close': 'WORKFLOW-FOUNDATION-1B retired: always 409, reads and writes nothing',
   'site-inspection POST /requests/:requestId/start-site-inspection': 'guarded',
+  'site-inspection POST /phases/:phaseId/external-completion/confirm': 'transactional external completion dossier lock and closed-state check',
+  'site-inspection POST /phases/:phaseId/external-completion/revoke': 'transactional external completion dossier lock and closed-state check',
   'site-inspection POST /phases/:phaseId/invoice': 'guarded',
   'site-inspection POST /phases/:phaseId/requests/:requestId/proof': 'guarded',
   'site-inspection POST /phases/:phaseId/payment/validate': 'guarded',

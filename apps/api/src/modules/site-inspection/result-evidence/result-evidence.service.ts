@@ -1,4 +1,5 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
+import { assertInternalInspection } from '../external-tracking.js';
 import { db, type DbTx } from '../../../shared/db/index.js';
 import {
   applicants,
@@ -101,6 +102,7 @@ async function lockContext(
   options: { allowCompletedReplay?: boolean } = {}
 ): Promise<InspectionResultFacts> {
   const context = await lockDossierContext(tx, phaseId);
+  if (context.phase.phaseCode === 'M6') await assertInternalInspection(tx, phaseId);
   await lockPackageRows(tx, phaseId, () => lockAssignedDossierTeamMember(tx, context.request.id, actor.userId));
   const facts = await loadInspectionResultFacts(tx, phaseId, actor);
   if (!facts) throw new Error('RESULT_EVIDENCE_PHASE_NOT_FOUND');
@@ -460,6 +462,7 @@ export async function recordApplicantClosureMeetingSignedReturn(
     const context = await lockDossierContext(tx, phaseId);
     // A foreign dossier is indistinguishable from a missing one.
     if (context.request.applicantId !== applicantId) throw new Error('RESULT_EVIDENCE_PHASE_NOT_FOUND');
+    if (context.phase.phaseCode === 'M6') await assertInternalInspection(tx, phaseId);
     await lockPackageRows(tx, phaseId, async () => {
       const [account] = await tx.select().from(applicants).where(eq(applicants.id, applicantId)).for('share');
       if (!account?.active || account.mustChangePassword) throw new Error('RESULT_EVIDENCE_APPLICANT_INACTIVE');

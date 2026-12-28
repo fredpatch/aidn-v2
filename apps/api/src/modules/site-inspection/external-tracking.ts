@@ -4,6 +4,11 @@ import { inspectionExternalTracking, phases } from '../../shared/db/schema.js';
 
 export type InspectionManagementMode = 'internal' | 'external';
 
+/** Mode is immutable after opening; shared callers scope this to M6. */
+export async function assertInternalInspection(executor: DbExecutor, phaseId: number): Promise<void> {
+  if (await resolveInspectionManagementMode(phaseId, executor) === 'external') throw new Error('EXTERNAL_INSPECTION_MUTATION_FORBIDDEN');
+}
+
 export async function resolveInspectionManagementMode(phaseId: number, executor: DbExecutor = db): Promise<InspectionManagementMode> {
   const [row] = await executor.select({ code: phases.phaseCode, trackingId: inspectionExternalTracking.phaseId })
     .from(phases)

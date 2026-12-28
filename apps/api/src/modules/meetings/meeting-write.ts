@@ -8,6 +8,7 @@
  *  slot conflict rolls the whole transaction back and the original meeting
  *  keeps its slot. */
 import { and, eq, gte, lt, ne } from 'drizzle-orm';
+import { assertInternalInspection } from '../site-inspection/external-tracking.js';
 import type { DbTx } from '../../shared/db/index.js';
 import { meetings, phases, requests } from '../../shared/db/schema.js';
 import { assertMeetingDossierOpen } from '../requests/dossier-open.js';
@@ -39,6 +40,7 @@ export async function lockMeeting(tx: DbTx, meetingId: number): Promise<MeetingR
   else await assertMeetingDossierOpen(tx, meetingId);
   const [meeting] = await tx.select().from(meetings).where(eq(meetings.id, meetingId)).for('update');
   if (!meeting) throw new Error('MEETING_NOT_FOUND');
+  if (context.phaseCode === 'M6') await assertInternalInspection(tx, meeting.phaseId);
   if (context.phaseCode === 'M4' && meeting.meetingType === 'formal') await assertAuthoritativeFormalMeeting(tx, meetingId);
   return meeting;
 }

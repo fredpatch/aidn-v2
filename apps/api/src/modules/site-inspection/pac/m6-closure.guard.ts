@@ -1,4 +1,5 @@
 import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { assertInternalInspection } from '../external-tracking.js';
 import type { DbTx } from '../../../shared/db/index.js';
 import { inspectionFncPacSubmissions, inspectionFncs, inspectionResultPackages, phases, requests } from '../../../shared/db/schema.js';
 import { isManagedInspection } from '../execution/execution.service.js';
@@ -46,6 +47,7 @@ export async function lockManagedM6Phase(tx: DbTx, phaseId: number): Promise<{ p
 
 /** Guard for every generic closure-courrier mutation of an M6 phase. */
 export async function assertGenericM6ClosureAllowed(tx: DbTx, phaseId: number): Promise<void> {
+  await assertInternalInspection(tx, phaseId);
   const code = decideGenericM6Closure(await lockManagedM6Phase(tx, phaseId));
   if (code) throw new Error(code);
 }
@@ -55,6 +57,7 @@ export async function assertGenericM6ClosureAllowed(tx: DbTx, phaseId: number): 
  *  submissions (the E1/E2 order) and re-evaluates the authoritative aggregate.
  *  Read paths use the unlocked bundle/queue projection instead. */
 export async function lockM6ClosureWorkflowReadiness(tx: DbTx, phaseId: number): Promise<{ phase: typeof phases.$inferSelect; managed: boolean; readiness: PacReadinessView | null }> {
+  await assertInternalInspection(tx, phaseId);
   const { phase, managed } = await lockManagedM6Phase(tx, phaseId);
   if (!managed) return { phase, managed, readiness: null };
   const packages = await tx.select({ id: inspectionResultPackages.id }).from(inspectionResultPackages)

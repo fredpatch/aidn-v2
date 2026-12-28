@@ -13,6 +13,7 @@ import { relocateDossierAssetAfterCommit } from '../../files/relocate-asset.js';
 import { isDossierClosed } from '../../requests/dossier-open.js';
 import { claimUploadAsset, linkLockedAsset, prepareUploadAttachment, versionValues } from '../../uploads/upload-attachment.js';
 import { lockM6ClosureWorkflowReadiness, lockManagedM6Phase } from '../pac/m6-closure.guard.js';
+import { assertInternalInspection } from '../external-tracking.js';
 import type { PacReadinessView } from '../pac/pac.readiness.policy.js';
 import type { ResultEvidenceCommandResult } from '../result-evidence/result-evidence.types.js';
 import { loadAuthoritativeResultEvidence, m6ClosureFactsOf, type M6ClosureRecords } from './m6-closure.facts.js';
@@ -141,6 +142,7 @@ export async function cancelM6ClosureAttempt(closureId: number, actor: Actor, ra
   if (!located) throw new Error('INSPECTION_M6_CLOSURE_NOT_FOUND');
 
   await db.transaction(async tx => {
+    await assertInternalInspection(tx, located.phaseId);
     const { phase, managed } = await lockManagedM6Phase(tx, located.phaseId);
     const state = await lockClosureRows(tx, phase, actor);
     const facts = factsOf(state, managed, null);
@@ -178,6 +180,7 @@ export async function recoverLegacyM6ClosureCircuit(circuitId: number, actor: Ac
   if (!located || located.phaseCode !== 'M6') throw new Error('INSPECTION_M6_LEGACY_CIRCUIT_NOT_FOUND');
 
   await db.transaction(async tx => {
+    await assertInternalInspection(tx, located.phaseId);
     const { phase, managed } = await lockManagedM6Phase(tx, located.phaseId);
     const state = await lockClosureRows(tx, phase, actor);
     const facts = factsOf(state, managed, null);
@@ -331,6 +334,7 @@ export async function recordManagedM6SignedReturn(circuitId: number, actor: Acto
   const input = parseM6SignedReturnInput(rawInput);
   const located = await findM6ClosureOfCircuit(circuitId);
   if (!located) throw new Error('INSPECTION_M6_CLOSURE_NOT_FOUND');
+  await assertInternalInspection(db, located.phaseId);
   const attachment = await prepareUploadAttachment(input.uploadAssetId, { kind: 'staff', userId: actor.userId }, PDF_ONLY);
   await assertValidPdfUpload(attachment.assetId);
   const target = { ownerType: M6_SIGNED_OWNER, ownerId: located.closureId };

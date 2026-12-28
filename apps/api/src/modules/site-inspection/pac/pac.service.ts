@@ -1,4 +1,5 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { assertInternalInspection } from '../external-tracking.js';
 import { db, type DbTx } from '../../../shared/db/index.js';
 import { applicants, documentVersions, inspectionFncPacSubmissions, inspectionFncs, inspectionResultPackages, phases, requests, uploadAssets } from '../../../shared/db/schema.js';
 import { logAudit } from '../../auth/auth.service.js';
@@ -28,6 +29,7 @@ export async function submitInspectionFncPac(fncId: number, applicantId: number,
     if (!located) throw new Error('INSPECTION_FNC_NOT_FOUND');
     const [request] = await tx.select().from(requests).where(eq(requests.id, located.requestId)).for('share');
     if (!request || request.applicantId !== applicantId) throw new Error('INSPECTION_FNC_NOT_FOUND');
+    await assertInternalInspection(tx, located.phaseId);
     if (isDossierClosed(request.status)) throw new Error('DOSSIER_CLOSED');
     const [account] = await tx.select().from(applicants).where(eq(applicants.id, applicantId)).for('share');
     if (!account?.active || account.mustChangePassword) throw new Error('PAC_APPLICANT_INACTIVE');

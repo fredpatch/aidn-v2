@@ -1,5 +1,6 @@
 ﻿import { and, eq, inArray } from 'drizzle-orm';
 import { db, type DbExecutor } from '../../../shared/db/index.js';
+import { assertInternalInspection } from '../external-tracking.js';
 import { auditLogs, inspectionAuditPlans, inspectionResultPackages, meetings, payments, phases, requests } from '../../../shared/db/schema.js';
 import { logAudit } from '../../auth/auth.service.js';
 import { loadAssignedDossierTeamRequestIds, lockAssignedDossierTeamMember } from '../../dossier-teams/dossier-team-membership.js';
@@ -60,6 +61,7 @@ export async function recordInspectionPerformed(meetingId: number, actor: { user
     const [context] = await tx.select({phase:phases,request:requests}).from(phases).innerJoin(requests,eq(requests.id,phases.requestId))
       .where(eq(phases.id,initial.phaseId)).for('share',{of:requests});
     if(!context) throw new Error('PHASE_NOT_FOUND');
+    if (context.phase.phaseCode === 'M6') await assertInternalInspection(tx, initial.phaseId);
     await tx.select().from(phases).where(eq(phases.id,initial.phaseId)).for('update');
     await lockAssignedDossierTeamMember(tx,context.request.id,actor.userId);
     const plans = await tx.select().from(inspectionAuditPlans).where(eq(inspectionAuditPlans.phaseId,initial.phaseId)).orderBy(inspectionAuditPlans.id).for('update');

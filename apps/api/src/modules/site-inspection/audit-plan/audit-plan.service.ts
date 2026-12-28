@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { assertInternalInspection } from '../external-tracking.js';
 import { db, type DbExecutor } from '../../../shared/db/index.js';
 import { documentVersions, inspectionAuditPlans, meetings, payments, phases, requests, uploadAssets, userRoles, users } from '../../../shared/db/schema.js';
 import { UPLOADS_ROOT } from '../../../shared/uploads-root.js';
@@ -94,6 +95,7 @@ export async function uploadAuditPlan(input: UploadAuditPlanCommand, actorUserId
   const created = await db.transaction(async tx => {
     const [initialPhase] = await tx.select().from(phases).where(eq(phases.id, command.phaseId));
     if (!initialPhase || initialPhase.phaseCode !== 'M6') throw new Error('PHASE_NOT_FOUND');
+    await assertInternalInspection(tx, command.phaseId);
     const [payment] = await tx.select().from(payments).where(eq(payments.phaseId, command.phaseId)).for('update');
     if (!payment) throw new Error('PAYMENT_NOT_FOUND');
     await tx.select({ id: requests.id }).from(requests).where(eq(requests.id, initialPhase.requestId)).for('share');

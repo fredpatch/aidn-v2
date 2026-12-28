@@ -12,6 +12,7 @@ import {
   inspectionExternalTracking,
 } from '../../shared/db/schema.js';
 import { getBooleanValue, INSPECTION_EXTERNALIZATION_KEY } from '../system-parameters/system-parameters.service.js';
+import { assertInternalInspection } from './external-tracking.js';
 import { logAudit } from '../auth/auth.service.js';
 import type { PreparedAttachment } from '../uploads/upload-attachment.js';
 import { attachPaymentInvoice, attachPaymentProof } from '../payments/payment-documents.js';
@@ -313,6 +314,7 @@ export async function markAssignedSiteVisitHeld(
   actorRoles?: readonly string[]
 ) {
   const [initialVisit] = await db.select().from(meetings).where(eq(meetings.id, meetingId));
+  if (initialVisit?.meetingType === 'site_visit') await assertInternalInspection(db, initialVisit.phaseId);
   if (initialVisit && await isManagedInspection(db, initialVisit.phaseId)) return recordInspectionPerformed(meetingId, { userId: r3AgentId }, input);
   if (actorRoles && !actorRoles.some(role => role === 'r3_agent' || role === 'SU')) throw new Error('SITE_VISIT_NOT_ASSIGNED');
   await assertMeetingDossierOpen(db, meetingId);
@@ -368,6 +370,7 @@ export async function submitInspectionVerdict(
     await assertPhaseDossierOpen(tx, phaseId);
     const [phase] = await tx.select().from(phases).where(eq(phases.id, phaseId)).for('update');
     if (!phase) throw new Error('PHASE_NOT_FOUND');
+    if (phase.phaseCode === 'M6') await assertInternalInspection(tx, phaseId);
     if (await isManagedInspection(tx, phaseId)) throw new Error('INSPECTION_LEGACY_VERDICT_NOT_ALLOWED');
 
     const [existing] = await tx

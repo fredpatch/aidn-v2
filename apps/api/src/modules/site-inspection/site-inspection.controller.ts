@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
 import { requests } from '../../shared/db/schema.js';
 import * as inspectionService from './site-inspection.service.js';
+import * as externalCompletion from './external-completion.service.js';
 import { handleSiteInspectionError } from '../../shared/utils/error.js';
 import {
   actorFromRequest,
@@ -54,6 +55,18 @@ export async function openPhase(req: Request, res: Response): Promise<void> {
   } catch (error) {
     handleSiteInspectionError(res, error);
   }
+}
+
+export async function confirmExternalCompletion(req: Request, res: Response): Promise<void> {
+  try {
+    res.json(await externalCompletion.confirmExternalCompletion(positiveRouteId(req.params.phaseId), req.user!.userId, req.body));
+  } catch (error) { handleSiteInspectionError(res, error); }
+}
+
+export async function revokeExternalCompletion(req: Request, res: Response): Promise<void> {
+  try {
+    res.json(await externalCompletion.revokeExternalCompletion(positiveRouteId(req.params.phaseId), req.user!.userId, req.body));
+  } catch (error) { handleSiteInspectionError(res, error); }
 }
 
 export async function getBundle(req: Request, res: Response): Promise<void> {
