@@ -38,6 +38,10 @@ export interface DashboardPhaseStat {
   slaTargetLabel?: string;
   emptyLabel?: string;
   durationLabel?: string;
+  /** M6-EXT-07A - M6 only: open phases handled on the dedicated inspection
+   *  application, included in `count` (« dont 2 en traitement externe »). */
+  externalOpenCount?: number;
+  managementModeLabel?: string;
 }
 
 export interface DashboardStatusStat {

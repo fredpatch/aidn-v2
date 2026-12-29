@@ -1,7 +1,7 @@
 /** DASH-DN-UX-1 - the dashboard reads durations like /analytique (no decimal
  *  days) and names the dossier of each recent event, linked when allowed. */
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { DashboardActivityItem, DashboardPhaseStat } from '../../../lib/api/dashboard.types';
 import { WorkflowPhaseSummary } from './WorkflowPhaseSummary';
@@ -36,6 +36,26 @@ describe('WorkflowPhaseSummary', () => {
     expect(screen.getByText('Dans les temps')).toBeInTheDocument();
     expect(screen.getAllByText('Cible SLA : 15 jours calendaires')).toHaveLength(3);
     expect(container.textContent).not.toMatch(/\d\.\d j|j moyen/);
+  });
+
+  it('M6-EXT-07A - shows the external share of open M6 as a breakdown, not as a separate counter', () => {
+    render(
+      <WorkflowPhaseSummary
+        phases={[
+          phase('M5', { count: 1, percentage: 25 }),
+          phase('M6', { count: 3, percentage: 75, externalOpenCount: 2, managementModeLabel: 'dont 2 en traitement externe' }),
+          phase('M7', { count: 0, emptyLabel: 'Aucun dossier actif' }),
+        ]}
+      />
+    );
+    const m6 = screen.getByText('Phase M6').parentElement!;
+    expect(within(m6).getByText('dont 2 en traitement externe')).toBeInTheDocument();
+    // One counter for M6, the open total; the external share is a line under it.
+    expect(within(m6).getByText('3')).toBeInTheDocument();
+    expect(within(m6).queryByText('2', { exact: true })).toBeNull();
+    expect(within(m6).getByText('75% des phases ouvertes')).toBeInTheDocument();
+    expect(screen.getAllByText(/traitement externe/)).toHaveLength(1);
+    expect(screen.queryByText(/visite|inspecteur|FNC|PAC|plan d’audit/i)).toBeNull();
   });
 });
 

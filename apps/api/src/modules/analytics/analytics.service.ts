@@ -1,6 +1,7 @@
 import { db } from '../../shared/db/index.js';
 import { RECEPTION_CIRCUIT_ENTITY_TYPES } from '../dn-annotation/dn-annotation.stage.js';
-import { inArray } from 'drizzle-orm';
+import { eq, getTableColumns, inArray } from 'drizzle-orm';
+import { isOperationalPhase } from '../site-inspection/external-tracking.js';
 import { countLabel, formatCalendarDuration, omaRequestTypeLabel } from '@aidn/shared';
 import {
   dgCircuitDocuments,
@@ -170,8 +171,10 @@ export async function getAnalyticsOverview(filters: AnalyticsFilters): Promise<A
     .select()
     .from(dgCircuitDocuments)
     .where(inArray(dgCircuitDocuments.entityType, [...RECEPTION_CIRCUIT_ENTITY_TYPES]));
-  const paymentRows = await db.select().from(payments);
-  const meetingRows = await db.select().from(meetings);
+  const paymentRows = await db.select({ ...getTableColumns(payments), operational: isOperationalPhase(db).mapWith(Boolean) })
+    .from(payments).innerJoin(phases, eq(phases.id, payments.phaseId));
+  const meetingRows = await db.select({ ...getTableColumns(meetings), operational: isOperationalPhase(db).mapWith(Boolean) })
+    .from(meetings).innerJoin(phases, eq(phases.id, meetings.phaseId));
   const organisationRows = await db.select().from(organisations);
   const inspectionRows = await db.select({ phaseId: siteInspections.phaseId }).from(siteInspections);
   const agentRows = await db.select({ id: users.id, fullName: users.fullName }).from(users);
@@ -311,7 +314,7 @@ export async function getAnalyticsOverview(filters: AnalyticsFilters): Promise<A
     relevantPhases.filter((phase) => openDossierIds.has(phase.requestId)).map((phase) => phase.id)
   );
   const blockingPayments = paymentRows.filter(
-    (payment) => currentPhaseIds.has(payment.phaseId) && payment.status !== 'validated'
+    (payment) => payment.operational && currentPhaseIds.has(payment.phaseId) && payment.status !== 'validated'
   );
 
   // K6 - same rule as the Réunions cockpit (meeting-follow-up.ts): site
@@ -338,7 +341,7 @@ export async function getAnalyticsOverview(filters: AnalyticsFilters): Promise<A
     };
   };
   const meetingsInView = meetingRows
-    .filter((meeting) => phaseIdsByFilteredRequest.has(meeting.phaseId))
+    .filter((meeting) => meeting.operational && phaseIdsByFilteredRequest.has(meeting.phaseId))
     .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
   const requestStatusOf = (meeting: (typeof meetingRows)[number]) =>
     requestsById.get(phasesById.get(meeting.phaseId)?.requestId ?? -1)?.status ?? 'cancelled';

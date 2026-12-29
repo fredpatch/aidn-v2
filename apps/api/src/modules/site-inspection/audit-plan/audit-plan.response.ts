@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { assertInternalInspection } from '../external-tracking.js';
 import { db } from '../../../shared/db/index.js';
 import { inspectionAuditPlans, meetings, payments, phases, requests } from '../../../shared/db/schema.js';
 import { assertDossierOpen } from '../../requests/dossier-open.js';
@@ -28,6 +29,7 @@ export async function respondToAuditPlan(planId: number, input: unknown, action:
   if (action === 'request_revision' && !comment) throw new Error('AUDIT_PLAN_REVISION_REASON_REQUIRED');
   if (comment && comment.length > 2000) throw new Error('AUDIT_PLAN_REVISION_REASON_TOO_LONG');
   const result = await db.transaction(async tx => {
+    await assertInternalInspection(tx, owned.phaseId);
     const [payment] = await tx.select().from(payments).where(eq(payments.phaseId, owned.phaseId)).for('update');
     if (!payment) throw new Error('PAYMENT_NOT_FOUND');
     const [context] = await tx.select({ phase: phases, request: requests }).from(phases).innerJoin(requests, eq(requests.id, phases.requestId))

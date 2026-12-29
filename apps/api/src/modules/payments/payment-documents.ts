@@ -17,6 +17,7 @@ import {
 import { relocateDossierAssetAfterCommit, type RelocationTarget } from '../files/relocate-asset.js';
 import { assertDossierOpen } from '../requests/dossier-open.js';
 import { assertInspectionFirstInvoice } from '../site-inspection/audit-plan/audit-plan.invoice.js';
+import { assertInternalInspection } from '../site-inspection/external-tracking.js';
 
 export type PaymentPhaseCode = 'M5' | 'M6' | 'M7';
 type PaymentRow = typeof payments.$inferSelect;
@@ -30,6 +31,7 @@ export async function lockPhasePayment(
 ): Promise<{ payment: PaymentRow; requestId: number }> {
   const [phase] = await tx.select().from(phases).where(eq(phases.id, phaseId));
   if (!phase || phase.phaseCode !== phaseCode) throw new Error('PAYMENT_NOT_FOUND');
+  if (phaseCode === 'M6') await assertInternalInspection(tx, phaseId);
   const [payment] = await tx.select().from(payments).where(eq(payments.phaseId, phaseId)).for('update');
   if (!payment) throw new Error('PAYMENT_NOT_FOUND');
   return { payment, requestId: phase.requestId };
@@ -120,6 +122,11 @@ export async function attachPaymentProof(
 ): Promise<PaymentRow> {
   let target: RelocationTarget | undefined;
   const result = await db.transaction(async (tx) => {
+    if (phaseCode === 'M6') {
+      const [owned] = await tx.select({ requestId: phases.requestId, applicantId: requests.applicantId })
+        .from(phases).innerJoin(requests, eq(requests.id, phases.requestId)).where(eq(phases.id, phaseId));
+      if (!owned || owned.requestId !== requestId || owned.applicantId !== applicantId) throw new Error('PAYMENT_NOT_FOUND');
+    }
     const { payment, requestId: phaseRequestId } = await lockPhasePayment(tx, phaseId, phaseCode);
     const [request] = await tx.select().from(requests).where(eq(requests.id, phaseRequestId));
     if (phaseRequestId !== requestId || !request || request.applicantId !== applicantId) {

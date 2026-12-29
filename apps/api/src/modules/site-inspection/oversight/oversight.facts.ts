@@ -32,6 +32,7 @@ import type { ResultEvidenceFileView } from '../result-evidence/result-evidence.
 import type { M6ClosureRecords } from '../m6-closure/m6-closure.facts.js';
 import { M6_OFFICIAL_OWNER, M6_SIGNED_OWNER, pinnedPdfRecord } from '../m6-closure/m6-closure.trust.js';
 import { derivePacState, type PacState } from '../pac/pac.policy.js';
+import { isOperationalPhase } from '../external-tracking.js';
 
 type PhaseRow = typeof phases.$inferSelect;
 
@@ -77,7 +78,7 @@ export async function loadOversightFacts(executor: DbExecutor, filter: { request
     .innerJoin(requests, eq(requests.id, phases.requestId))
     .innerJoin(organisations, eq(organisations.id, requests.organisationId))
     .innerJoin(applicants, eq(applicants.id, requests.applicantId))
-    .where(and(eq(phases.phaseCode, 'M6'), filter.requestIds ? within(requests.id, filter.requestIds) : undefined));
+    .where(and(eq(phases.phaseCode, 'M6'), isOperationalPhase(executor), filter.requestIds ? within(requests.id, filter.requestIds) : undefined));
   const phaseIds = base.map(row => row.phase.id);
   const requestIds = base.map(row => row.requestId);
 

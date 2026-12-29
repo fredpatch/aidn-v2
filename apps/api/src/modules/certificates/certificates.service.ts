@@ -1,3 +1,5 @@
+import { resolveInspectionManagementMode } from '../site-inspection/external-tracking.js';
+import { EXTERNAL_DELIVERY_ROLES, assertExternalActor, hasTrustedExternalClosure } from '../site-inspection/external-closure.policy.js';
 import { eq, and } from 'drizzle-orm';
 import { readFile, mkdir, writeFile } from 'fs/promises';
 import path from 'path';
@@ -140,7 +142,13 @@ export async function openDeliveryPhase(
       .from(phases)
       .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
     const m6 = m6Row ? await lockManagedM6Phase(tx, m6Row.id) : null;
-    const blocker = decideDeliveryOpening({
+    const external = m6 && await resolveInspectionManagementMode(m6.phase.id, tx) === 'external';
+    if (external && m6) {
+      await assertExternalActor(tx, actorUserId, EXTERNAL_DELIVERY_ROLES);
+      if (m6.phase.status !== 'closed') throw new Error('M6_NOT_CLOSED');
+      if (!(await hasTrustedExternalClosure(tx, m6.phase))) throw new Error('EXTERNAL_CLOSURE_PROVENANCE_INVALID');
+    }
+    const blocker = external ? null : decideDeliveryOpening({
       m6Status: m6?.phase.status ?? null,
       managed: m6?.managed ?? false,
       // F2 - re-read under the M6 lock that FB-24 completion holds: a racing

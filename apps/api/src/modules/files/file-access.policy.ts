@@ -20,6 +20,9 @@ export type FileContext =
       closureCourrier?: boolean;
       /** Verified current signed closure asset of a closed M3 phase only. */
       applicantSignedClosure?: boolean;
+      /** Exact trusted signed external M6 closure courrier. */
+      applicantSignedExternalM6Closure?: boolean;
+      externalM6Closure?: boolean;
       /** Exact current Form010 slot asset explicitly referenced by its DG circuit. */
       formalGateCircuitSource?: boolean;
       /** Exact pinned audit-plan document and asset; false for superseded plans. */
@@ -171,7 +174,10 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
       if (actor.kind === 'applicant') {
         if (context.ownerType === 'phase_closure_document') {
           // INSPECTION-V2H-H2B - also the DG-signed M7 closure courrier, never its draft.
-          return context.applicantId === actor.applicantId && (context.stage === 'M3' || context.stage === 'M7') && context.applicantSignedClosure === true;
+          return context.applicantId === actor.applicantId && (
+            ((context.stage === 'M3' || context.stage === 'M7') && context.applicantSignedClosure === true)
+            || (context.stage === 'M6' && context.applicantSignedExternalM6Closure === true)
+          );
         }
         return (
           context.applicantId === actor.applicantId &&
@@ -179,6 +185,7 @@ export function canAccessFile(actor: FileActor, context: FileContext): boolean {
           !STAFF_ONLY_STAGES.has(context.stage)
         );
       }
+      if (context.ownerType === 'phase_closure_document' && context.externalM6Closure) return hasRole(actor, [...DN, ...CLOSURE_COURRIER_ROLES]);
       if (
         context.ownerType === 'phase_closure_document' &&
         context.closureCourrier === true &&

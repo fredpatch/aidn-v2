@@ -19,6 +19,8 @@ import { canViewInspectionOversight } from '@aidn/shared';
 import { isInspectionOversightBundle } from '../../../lib/api/site-inspection.types';
 import OversightInspectionView from './oversight/OversightInspectionView';
 import { PHASE_FOCUSED_VIEW } from '../components/phaseLayout';
+import ExternalInspectionWorkspace from './external/ExternalInspectionWorkspace';
+import { isExternalBundle } from './external/externalM6';
 
 const DN_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
 const S5_ROLES = ['s5_agent', 'SU'];
@@ -44,6 +46,19 @@ export default function SiteInspectionPhasePage() {
 
   if (loading) return <p className="p-6 text-anac-muted">Chargement...</p>;
   if (error) return <p className="p-6 text-anac-danger">{error}</p>;
+
+  // M6-EXT-05 - management mode decided by the server (04D). External M6:
+  // administrative monitoring only, for every reader, before any operational
+  // or role-based branch below. Internal M6 (or no mode) keeps its view.
+  if (isExternalBundle(bundle) && bundle.phase) {
+    return (
+      <ExternalInspectionWorkspace
+        bundle={{ ...bundle, phase: bundle.phase }}
+        requestId={requestId}
+        dossierClosed={dossierClosed}
+      />
+    );
+  }
 
   // INSPECTION-V2G-G2 - FB-25: the server chose the read-only oversight
   // audience. Decided by the bundle, before any role-based branch below.

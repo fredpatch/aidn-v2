@@ -42,6 +42,10 @@ export function WorkflowPhaseSummary({ phases }: { phases: DashboardPhaseStat[] 
                 <p className="mt-1 text-[11px] text-anac-muted">
                   {phase.count > 0 ? `${phase.percentage}% des phases ouvertes` : phase.emptyLabel}
                 </p>
+                {/* M6-EXT-07A - subset of the open count, never an extra counter. */}
+                {phase.managementModeLabel ? (
+                  <p className="text-[11px] text-anac-muted">{phase.managementModeLabel}</p>
+                ) : null}
                 <p className="text-[11px] text-anac-blue">
                   {phase.averageDurationDays === null
                     ? phase.durationLabel ?? 'Durée non disponible'

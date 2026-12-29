@@ -108,11 +108,25 @@ export interface DeepEvaluationBundle {
   completionRate: { total: number; validated: number };
 }
 
+/** M6-EXT-06 - applicant-safe tracking of an externalized M6 (04D projection):
+ *  no reference, note, actor, audit or circuit id, nor any capability. */
+export interface ApplicantExternalTracking {
+  confirmedAt: string | null;
+  closureState: 'not_started' | 'submitted' | 'in_signature_circuit' | 'cancelled' | 'closed' | 'anomaly';
+  officialClosureTrusted: boolean;
+  /** M6-EXT-07A - applicant address of the inspection application
+   *  (inspection_portal_url); absent or null while not configured. */
+  applicationUrl?: string | null;
+}
+
 export interface SiteInspectionBundle {
+  /** M6-EXT-06 - absent on internal and historical payloads. */
+  managementMode?: 'internal' | 'external';
+  externalTracking?: ApplicantExternalTracking;
   currentAuditPlan?: ApplicantAuditPlan | null;
   planningStage?: 'plan_required' | 'awaiting_applicant_response' | 'revision_requested' | 'invoice_available' | 'awaiting_payment' | 'proof_pending_validation' | 'payment_validated' | 'historical_continuation' | 'read_only';
   capabilities?: { canConfirmPlan: boolean; canRequestRevision: boolean };
-  phase: { id: number; status: string } | null;
+  phase: { id: number; status: string; openedAt?: string | null; closedAt?: string | null } | null;
   payment: PaymentInfo | null;
   siteVisit: {
     id: number;

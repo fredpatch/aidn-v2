@@ -26,7 +26,7 @@ export function formatUnit(unit: UnitLabel, value: string): string {
   return trimmed !== '' && Number.isFinite(n) && Math.abs(n) < 2 ? unit.one : unit.other;
 }
 
-export type ParameterSectionId = 'security' | 'workflow' | 'monitoring' | 'documents' | 'certificates';
+export type ParameterSectionId = 'security' | 'workflow' | 'monitoring' | 'inspection' | 'documents' | 'certificates';
 export type ParameterSubgroupId = 'phase-targets' | 'operational-targets';
 
 interface SectionDefinition {
@@ -64,6 +64,12 @@ const SECTIONS: SectionDefinition[] = [
         description: 'Durée au-delà de laquelle une étape en attente est signalée.',
       },
     ],
+  },
+  {
+    id: 'inspection',
+    title: 'Application d’inspection externe',
+    description:
+      'Adresses de l’application dédiée aux activités d’inspection. Sans adresse valide, aucun lien n’est affiché et un message informatif le remplace.',
   },
   {
     id: 'documents',
@@ -189,6 +195,22 @@ export const PARAMETER_UI_META: Record<string, ParameterUiMeta> = {
     subgroup: 'operational-targets',
     label: 'Évaluation d’une pièce documentaire par DN',
     unit: UNITS.calendarDays,
+  },
+
+  // ── Application d’inspection externe (M6-EXT-07A) ─────────────────────────
+  inspection_admin_url: {
+    section: 'inspection',
+    label: 'Adresse de l’application pour les agents ANAC',
+    description: 'Lien affiché dans l’espace d’administration, pour une phase traitée sur l’application dédiée. Adresse complète en https://.',
+    placeholder: 'Laisser vide tant que l’adresse n’est pas communiquée',
+    optional: true,
+  },
+  inspection_portal_url: {
+    section: 'inspection',
+    label: 'Adresse de l’application pour les postulants',
+    description: 'Lien affiché dans le portail postulant, pour son propre dossier. Adresse complète en https://.',
+    placeholder: 'Laisser vide tant que l’adresse n’est pas communiquée',
+    optional: true,
   },
 
   // ── Documents et stockage ─────────────────────────────────────────────────

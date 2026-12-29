@@ -34,6 +34,8 @@ const SEEDED: Array<Pick<ParameterView, 'key' | 'type' | 'module'>> = [
   { key: 'dashboard_sla_payment_validation_days', type: 'integer', module: 'M12' },
   { key: 'dashboard_sla_document_evaluation_days', type: 'integer', module: 'M12' },
   { key: 'certificate_dg_full_name', type: 'text', module: 'M7' },
+  { key: 'inspection_admin_url', type: 'text', module: 'M6' },
+  { key: 'inspection_portal_url', type: 'text', module: 'M6' },
 ];
 
 function toParameters(rows: typeof SEEDED): ParameterView[] {
@@ -50,15 +52,15 @@ export function runSystemParameterUiTests(): void {
   // Every seeded parameter renders exactly once, none in the fallback section.
   const seeded = toParameters(SEEDED);
   const keys = renderedKeys(seeded);
-  assert(keys.length === 17, `Expected 17 rendered parameters, got ${keys.length}.`);
-  assert(new Set(keys).size === 17, 'A parameter was rendered more than once.');
+  assert(keys.length === 19, `Expected 19 rendered parameters, got ${keys.length}.`);
+  assert(new Set(keys).size === 19, 'A parameter was rendered more than once.');
   const sections = groupParameters(seeded);
   assert(
     !sections.some((section) => section.id === OTHER_SECTION_ID),
     'Seeded parameters should all have metadata.'
   );
   assert(
-    sections.map((s) => s.id).join(',') === 'security,workflow,monitoring,documents,certificates',
+    sections.map((s) => s.id).join(',') === 'security,workflow,monitoring,inspection,documents,certificates',
     `Unexpected section order: ${sections.map((s) => s.id).join(',')}.`
   );
 
@@ -89,7 +91,7 @@ export function runSystemParameterUiTests(): void {
     fallback?.groups[0]?.parameters[0]?.key === 'future_flag',
     'Unknown parameter should be listed under Autres paramètres.'
   );
-  assert(renderedKeys(withUnknown).length === 18, 'Unknown parameter should render once.');
+  assert(renderedKeys(withUnknown).length === 20, 'Unknown parameter should render once.');
 
   // Metadata without a matching parameter leaves no empty section behind.
   const partial = groupParameters(toParameters(SEEDED.filter((p) => p.module === 'AUTH')));
@@ -125,4 +127,23 @@ export function runSystemParameterUiTests(): void {
 // assertions above ever ran. Vitest now executes it on every test run.
 it('system parameter UI rules (grouping, units, validation)', () => {
   runSystemParameterUiTests();
+});
+
+it('M6-EXT-07A - two distinct optional inspection addresses, validated like the API', () => {
+  const inspection = groupParameters(toParameters(SEEDED)).find((s) => s.id === 'inspection');
+  assert(
+    inspection?.groups[0]?.parameters.map((p) => p.key).join(',') === 'inspection_admin_url,inspection_portal_url',
+    'Both inspection addresses belong to the inspection section, staff first.'
+  );
+  for (const key of ['inspection_admin_url', 'inspection_portal_url']) {
+    assert(PARAMETER_UI_META[key].optional === true, `${key} may stay empty.`);
+    assert(!/https?:\/\//.test(PARAMETER_UI_META[key].placeholder ?? ''), `${key} placeholder is not an address.`);
+    assert(validateParameterValue('text', '', key) === null, `${key} accepts the empty value.`);
+    assert(validateParameterValue('text', 'https://inspection.example.test/app', key) === null, `${key} accepts https.`);
+    for (const invalid of ['http://inspection.example.test', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'inspection.example.test', '/relatif', 'https://user:pw@inspection.example.test', 'https://inspection-url-not-configured.invalid', 'https://a b.test']) {
+      assert(validateParameterValue('text', invalid, key) !== null, `${key} rejects ${invalid}.`);
+    }
+  }
+  // Unrelated text parameters keep their rule: blank is still refused.
+  assert(validateParameterValue('text', '', 'certificate_dg_full_name') !== null, 'Other text parameters stay required.');
 });

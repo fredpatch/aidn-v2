@@ -12,7 +12,7 @@ function pathId(value: unknown, notFound: string): number {
 
 export async function getForPhase(req: Request, res: Response): Promise<void> {
   try {
-    res.json(await phaseClosureService.getPhaseClosureState(pathId(req.params.phaseId, 'PHASE_NOT_FOUND')));
+    res.json(await phaseClosureService.getPhaseClosureState(pathId(req.params.phaseId, 'PHASE_NOT_FOUND'), req.user!.userId));
   } catch (error) {
     handlePhaseClosureError(res, error);
   }

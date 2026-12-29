@@ -1,13 +1,29 @@
 import fs from 'fs';
 import { and, count, eq, inArray, isNull, like, lt, sql } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
-import { uploadAssets } from '../../shared/db/schema.js';
+import { uploadAssets, payments, meetings, phases } from '../../shared/db/schema.js';
+import { assertInternalInspection } from '../site-inspection/external-tracking.js';
 import { getIntegerValue } from '../system-parameters/system-parameters.service.js';
 import { logAudit } from '../auth/auth.service.js';
 import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, isM7DeliverableOwnerType, type UploadOwnerType } from './uploads.types.js';
 import { UPLOADS_ROOT } from '../../shared/uploads-root.js';
 import { resolveStoragePath } from '../files/file-delivery.js';
 import { RELOCATABLE_OWNER_TYPES_LIST } from './storage-context.js';
+
+async function assertMutableInspectionOwner(ownerType: string | null, ownerId: number | null): Promise<void> {
+  if (ownerId === null) return;
+  let phaseId: number | undefined;
+  if (ownerType === 'payment_invoice' || ownerType === 'payment_proof') {
+    const [payment] = await db.select({ phaseId: payments.phaseId }).from(payments).where(eq(payments.id, ownerId));
+    phaseId = payment?.phaseId;
+  } else if (ownerType === 'meeting_report' || ownerType === 'meeting_report_signed' || ownerType === 'orientation_report_final') {
+    const [meeting] = await db.select({ phaseId: meetings.phaseId }).from(meetings).where(eq(meetings.id, ownerId));
+    phaseId = meeting?.phaseId;
+  } else if (ownerType === 'phase_closure_document') phaseId = ownerId;
+  if (phaseId === undefined) return;
+  const [phase] = await db.select({ code: phases.phaseCode }).from(phases).where(eq(phases.id, phaseId));
+  if (phase?.code === 'M6') await assertInternalInspection(db, phaseId);
+}
 
 /** SU-only maintenance (POST /api/uploads/link): links, or with allowRelink
  *  relinks, an asset - audited. Ordinary workflow code never calls this;
@@ -36,6 +52,8 @@ export async function linkOrRelinkUploadAsset(params: {
   if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_RESULT_EVIDENCE_BUSINESS_OWNED');
   if (isInspectionM6ClosureOwnerType(asset.linkedOwnerType)) throw new Error('INSPECTION_M6_CLOSURE_BUSINESS_OWNED');
   if (isM7DeliverableOwnerType(asset.linkedOwnerType)) throw new Error('M7_DELIVERABLE_BUSINESS_OWNED');
+  await assertMutableInspectionOwner(params.ownerType, params.ownerId);
+  await assertMutableInspectionOwner(asset.linkedOwnerType, asset.linkedOwnerId);
 
   if (params.expectedFileUrl && asset.fileUrl !== params.expectedFileUrl) {
     throw new Error('UPLOAD_ASSET_FILE_MISMATCH');
@@ -60,6 +78,8 @@ export async function linkOrRelinkUploadAsset(params: {
     // Re-evaluated after an overlapping workflow lock is released: a stale
     // SU preflight can never overwrite a newly transmitted plan binding.
     .where(and(eq(uploadAssets.id, params.uploadAssetId),
+      sql`${uploadAssets.linkedOwnerType} IS NOT DISTINCT FROM ${asset.linkedOwnerType}`,
+      sql`${uploadAssets.linkedOwnerId} IS NOT DISTINCT FROM ${asset.linkedOwnerId}`,
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_audit_plan'`,
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_supervision_report'`,
       sql`${uploadAssets.linkedOwnerType} IS DISTINCT FROM 'inspection_fnc'`,

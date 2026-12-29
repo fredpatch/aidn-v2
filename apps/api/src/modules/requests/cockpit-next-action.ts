@@ -52,6 +52,7 @@ export interface CockpitFacts {
   inspectionPlan?: { applicantStatus: string; applicantComment: string | null; evidenceValid: boolean } | null;
   inspectionInvoiceAllowed?: boolean;
   inspectionExecution?: { managedInspection: boolean; executionStage: string; allowed: boolean };
+  externalM6?: boolean;
 }
 
 export interface CockpitNextAction {
@@ -201,6 +202,9 @@ export function resolveCockpitNextAction(facts: CockpitFacts): CockpitNextAction
 
   const lastClosed = [...phases].reverse().find((phase) => phase.status === 'closed');
   if (lastClosed) {
+    if (lastClosed.phaseCode === 'M6' && facts.externalM6) return result(
+      'Consulter la clôture M6', 'La DN vérifie la clôture officielle avant la délivrance.', lastClosed.href, 'info', 'information', OWNERS.dn
+    );
     return result(
       'Ouvrir la phase suivante',
       'La dernière phase est clôturée. La DN peut poursuivre le circuit.',
@@ -252,6 +256,10 @@ function resolveOpenPhase(open: RequestCockpitPhase, facts: CockpitFacts): Cockp
       OWNERS.assistantDg
     );
   }
+
+  if (open.phaseCode === 'M6' && facts.externalM6) return result(
+    'Suivi administratif M6', 'Le traitement de l’inspection est assuré par l’application externe.', href, 'info', 'information', OWNERS.dn
+  );
 
   if (open.phaseCode === 'M4' && facts.formalRecoveryRequired) {
     return result('Réunion formelle à réconcilier', 'La DN doit sélectionner explicitement la tentative faisant autorité dans l’historique.', href, 'warning', 'action_required', OWNERS.dn);

@@ -67,7 +67,7 @@ function action(
 
 export function buildApplicantActions(rows: ApplicantActionRows, now: Date): ApplicantAction[] {
   // The cockpit loads closed dossiers too (includeClosedDossiers): they never carry an action.
-  const openPhases = rows.phases.filter((p) => !isDossierClosed(p.requestStatus));
+  const openPhases = rows.phases.filter((p) => !isDossierClosed(p.requestStatus) && !p.externalM6);
   const phaseById = new Map(openPhases.map((p) => [p.id, p]));
   const phaseOf = (requestId: number, code: string) =>
     openPhases.find((p) => p.requestId === requestId && p.phaseCode === code);

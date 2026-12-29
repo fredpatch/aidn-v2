@@ -12,6 +12,9 @@ import * as auditPlanController from './audit-plan/audit-plan.controller.js';
 
 const router = Router();
 
+router.post('/phases/:phaseId/external-completion/confirm', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), inspectionController.confirmExternalCompletion);
+router.post('/phases/:phaseId/external-completion/revoke', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), inspectionController.revokeExternalCompletion);
+
 router.get('/requests/:requestId/primary-reference-candidates', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), auditPlanController.primaryReferenceCandidates);
 router.post('/phases/:phaseId/audit-plans', authenticate, requireRole('dn_agent', 'dn_supervisor', 'SU'), auditPlanController.upload);
 router.post('/audit-plans/:planId/confirm', authenticateApplicant, auditPlanController.confirm);

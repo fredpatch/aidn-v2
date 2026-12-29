@@ -1,4 +1,5 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
+import { assertInternalInspection } from '../external-tracking.js';
 import { db } from '../../../shared/db/index.js';
 import {
   inspectionFncPacSubmissions,
@@ -34,6 +35,7 @@ export async function reviewPacSubmission(submissionId: number, actor: Actor, ra
   if (!located) throw new Error('PAC_REVIEW_SUBMISSION_NOT_FOUND');
 
   return db.transaction(async tx => {
+    await assertInternalInspection(tx, located.phaseId);
     const [request] = await tx.select().from(requests).where(eq(requests.id, located.requestId)).for('share');
     const [phase] = await tx.select().from(phases).where(eq(phases.id, located.phaseId)).for('update');
     const [resultPackage] = await tx.select().from(inspectionResultPackages).where(eq(inspectionResultPackages.id, located.packageId)).for('update');

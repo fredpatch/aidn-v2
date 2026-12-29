@@ -3,7 +3,7 @@
  *  the three per-phase payment queues. Invoice aging starts at phase opening
  *  for M5/M7 and current-plan confirmation for M6. A rejected payment is done; a new
  *  proof requested is flagged. */
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import {
   FINANCE_AWAITING_APPLICANT_BUCKET,
   FINANCE_BUCKETS,
@@ -19,6 +19,7 @@ import { calendarDaysSince } from '../operational/aging.js';
 import { loadThresholds } from '../operational/thresholds.js';
 import type { FinanceQueueItem, FinanceQueueResponse } from './finance-queue.types.js';
 import { loadInspectionInvoiceDecisions, type InspectionInvoiceDecision } from '../site-inspection/audit-plan/audit-plan.invoice.js';
+import { isOperationalPhase } from '../site-inspection/external-tracking.js';
 
 export interface FinanceRow {
   phaseId: number;
@@ -108,7 +109,7 @@ export async function getFinanceQueue(now: Date = new Date()): Promise<FinanceQu
       .innerJoin(requests, eq(phases.requestId, requests.id))
       .innerJoin(organisations, eq(requests.organisationId, organisations.id))
       .innerJoin(payments, eq(payments.phaseId, phases.id))
-      .where(inArray(phases.phaseCode, ['M5', 'M6', 'M7']))
+      .where(and(inArray(phases.phaseCode, ['M5', 'M6', 'M7']), isOperationalPhase(db)))
       .orderBy(desc(phases.openedAt)),
     loadThresholds(['invoiceUploadDays', 'paymentValidationDays']),
   ]);
