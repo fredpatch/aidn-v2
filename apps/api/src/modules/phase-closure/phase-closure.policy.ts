@@ -1,5 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { type PhaseClosureReadiness } from '@aidn/shared';
+import { externalClosureBlocker } from '../site-inspection/external-closure.policy.js';
+import { resolveInspectionManagementMode } from '../site-inspection/external-tracking.js';
 import type { DbExecutor } from '../../shared/db/index.js';
 import { hasFormalGateDocument, hasVerifiedFormalGateReturn } from '../formal-request/formal-gate-evidence.js';
 import { hasVerifiedFormalMeetingReports } from '../meetings/formal-meeting-report.evidence.js';
@@ -146,6 +148,8 @@ export const READINESS_BLOCKER_MESSAGES: Record<string, string> = {
   DOCUMENTS_NOT_ALL_VALIDATED: 'Tous les documents doivent être validés avant de clôturer la phase.',
   PHASE_CLOSURE_NOT_SUPPORTED: "La clôture par courrier n'est pas encore disponible pour cette phase.",
   // INSPECTION-V2H-H2B - M7 closure courrier readiness (H2A facts).
+  EXTERNAL_COMPLETION_NOT_CONFIRMED: 'Une confirmation administrative active est requise.',
+  EXTERNAL_COMPLETION_M7_EXISTS: 'La phase M7 existe déjà.',
   ...M7_READINESS_MESSAGES,
 };
 
@@ -227,7 +231,9 @@ export async function assertPhaseReadyForClosure(executor: DbExecutor, phase: Cl
     if (!readiness.ready) throw new Error(readiness.blockers[0].code);
     return;
   }
-  const code = closureBlocker(phase.phaseCode, await loadClosureFacts(executor, phase));
+  const code = phase.phaseCode === 'M6' && await resolveInspectionManagementMode(phase.id, executor) === 'external'
+    ? await externalClosureBlocker(executor, phase)
+    : closureBlocker(phase.phaseCode, await loadClosureFacts(executor, phase));
   if (code) throw new Error(code);
 }
 
@@ -237,6 +243,10 @@ export async function phaseClosureReadiness(executor: DbExecutor, phase: Closure
     const readiness = await getM7ClosureReadiness(executor, phase.requestId);
     const code = readiness.ready ? null : readiness.blockers[0].code;
     return { ready: readiness.ready, blockerCode: code, blockerMessage: code ? READINESS_BLOCKER_MESSAGES[code] : null };
+  }
+  if (phase.phaseCode === 'M6' && await resolveInspectionManagementMode(phase.id, executor) === 'external') {
+    const code = await externalClosureBlocker(executor, phase);
+    return { ready: !code, blockerCode: code, blockerMessage: code === 'DOSSIER_CLOSED' ? 'Le dossier est clôturé.' : code ? READINESS_BLOCKER_MESSAGES[code] : null };
   }
   return readinessOf(phase.phaseCode, await loadClosureFacts(executor, phase));
 }

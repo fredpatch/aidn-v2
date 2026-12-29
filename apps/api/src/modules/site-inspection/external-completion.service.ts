@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { db, type DbTx } from '../../shared/db/index.js';
+import { db, type DbTx, type DbExecutor } from '../../shared/db/index.js';
 import { auditLogs, documentVersions, inspectionExternalTracking, inspectionM6Closures, phaseClosureCircuits, phases, requests, userRoles, users } from '../../shared/db/schema.js';
 import { logAudit } from '../auth/auth.service.js';
 import { lockAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
@@ -49,9 +49,19 @@ async function assertNoDeposit(tx: DbTx, phase: typeof phases.$inferSelect): Pro
   if (circuit || attempt || document || depositAudit || phase.closureDocumentUrl) throw new Error('EXTERNAL_COMPLETION_COURRIER_DEPOSITED');
 }
 
-async function latestEvent(tx: DbTx, phaseId: number) {
+async function latestEvent(tx: DbExecutor, phaseId: number) {
   const [event] = await tx.select().from(auditLogs).where(and(eq(auditLogs.module, 'M6'), eq(auditLogs.entityId, phaseId), inArray(auditLogs.action, [CONFIRMED, REVOKED]))).orderBy(desc(auditLogs.id)).limit(1);
   return event;
+}
+
+export async function activeExternalConfirmation(executor: DbExecutor, phaseId: number, requestId: number) {
+  const [tracking] = await executor.select().from(inspectionExternalTracking).where(eq(inspectionExternalTracking.phaseId, phaseId));
+  const event = await latestEvent(executor, phaseId);
+  const details = event?.details as Record<string, unknown> | null;
+  if (!tracking?.confirmedAt || !tracking.confirmedByUserId || event?.action !== CONFIRMED || event.requestId !== requestId || event.userId !== tracking.confirmedByUserId ||
+    details?.phaseId !== phaseId || details.managementMode !== 'external' || details.confirmedAt !== tracking.confirmedAt.toISOString() ||
+    details.externalReference !== tracking.externalReference || details.externalCompletedOn !== tracking.externalCompletedOn || details.confirmationNote !== tracking.confirmationNote) return null;
+  return event.id;
 }
 
 export async function confirmExternalCompletion(phaseId: number, userId: number, rawInput: unknown) {

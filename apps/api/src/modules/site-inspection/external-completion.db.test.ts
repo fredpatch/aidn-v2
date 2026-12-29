@@ -53,7 +53,9 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
     await pool.query(`DELETE FROM inspection_fncs WHERE result_package_id IN (SELECT id FROM inspection_result_packages WHERE phase_id IN (${phaseIds}))`, [requests]);
     await pool.query(`DELETE FROM inspection_result_packages WHERE phase_id IN (${phaseIds})`, [requests]);
     await pool.query(`DELETE FROM inspection_audit_plans WHERE phase_id IN (${phaseIds})`, [requests]);
+    await pool.query(`DELETE FROM document_versions WHERE owner_type='phase_closure_document' AND owner_id IN (${phaseIds})`, [requests]);
     await pool.query('DELETE FROM document_versions WHERE id=ANY($1)', [documents]);
+    await pool.query('DELETE FROM m7_document_deliverables WHERE request_id=ANY($1)', [requests]);
     await pool.query('DELETE FROM upload_assets WHERE id=ANY($1)', [assets]);
     for (const file of files) await fs.unlink(file).catch(() => undefined);
     await pool.query('DELETE FROM inspection_external_tracking WHERE phase_id IN (SELECT id FROM phases WHERE request_id=ANY($1))', [requests]);
@@ -73,6 +75,291 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
   const events = async (request: number) => (await pool.query('SELECT * FROM audit_logs WHERE request_id=$1 ORDER BY id',[request])).rows;
   const tracking = (phase: number) => one('SELECT * FROM inspection_external_tracking WHERE phase_id=$1',[phase]);
 
+  async function pdf(user: number, bytes = '%PDF-1.4\n%%EOF\n') {
+    const { UPLOADS_ROOT } = await import('../../shared/uploads-root.js');
+    const { prepareUploadAttachment } = await import('../uploads/upload-attachment.js');
+    const filename = `${tag}-${assets.length}.pdf`;
+    const file = path.join(UPLOADS_ROOT,filename);
+    await fs.mkdir(UPLOADS_ROOT,{recursive:true}); await fs.writeFile(file,bytes); files.push(file);
+    const id = (await one("INSERT INTO upload_assets(file_url,storage_key,original_name,mime_type,size_bytes,uploaded_by_user_id,uploaded_from_app) VALUES($1,$1,$1,'application/pdf',$2,$3,'admin') RETURNING id",[filename,Buffer.byteLength(bytes),user])).id;
+    assets.push(id);
+    await pool.query('UPDATE upload_assets SET file_url=$1 WHERE id=$2',[`/api/files/${id}`,id]);
+    return prepareUploadAttachment(id,{kind:'staff',userId:user});
+  }
+
+  async function raceBehindPhaseLock(phase: number, actions: Array<() => Promise<unknown>>) {
+    const blocker = await pool.connect();
+    await blocker.query('BEGIN');
+    await blocker.query('SELECT id FROM phases WHERE id=$1 FOR UPDATE',[phase]);
+    const pending: Promise<PromiseSettledResult<unknown>>[] = [];
+    try {
+      for (const action of actions) {
+        pending.push(action().then(value => ({status:'fulfilled',value}), reason => ({status:'rejected',reason})));
+        const deadline = Date.now() + 5000;
+        for (;;) {
+          const { n } = await one("SELECT count(*)::int n FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock' AND query ILIKE '%from \"phases\"%' AND query ILIKE '%for update%'");
+          if (n >= pending.length) break;
+          assert.ok(Date.now() < deadline, 'commands reached the M6 phase lock barrier');
+          await new Promise(resolve => setTimeout(resolve,10));
+        }
+      }
+    } finally {
+      await blocker.query('COMMIT'); blocker.release();
+    }
+    return Promise.all(pending);
+  }
+
+  async function failWrite(table: string, operation: string, condition: string, action: () => Promise<unknown>) {
+    const name = 'extc_failure';
+    await pool.query(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'extc forced failure'; END $$`);
+    try {
+      await pool.query(`CREATE TRIGGER ${name} BEFORE ${operation} ON ${table} FOR EACH ROW WHEN (${condition}) EXECUTE FUNCTION ${name}()`);
+      await assert.rejects(action(), (error: Error) => /extc forced failure/.test(String(error.cause ?? error)));
+    } finally {
+      await pool.query(`DROP TRIGGER IF EXISTS ${name} ON ${table}`);
+      await pool.query(`DROP FUNCTION ${name}()`);
+    }
+  }
+
+  it('closes external M6 only through an authorized confirmed official circuit and opens M7 separately', async () => {
+    const d = await dossier();
+    const generic = await import('../phase-closure/phase-closure.service.js');
+    const cert = await import('../certificates/certificates.service.js');
+    const courrier = await import('../courrier-tasks/courrier-tasks.service.js');
+    const dn = await actor('dn_supervisor'), reception = await actor('reception'), agent = await actor('dn_agent');
+    const draft = await pdf(dn), signed = await pdf(reception);
+    await assert.rejects(cert.openDeliveryPhase(d.request,dn),/M6_NOT_CLOSED/);
+    await assert.rejects(generic.startPhaseClosure(d.phase,dn,draft),/EXTERNAL_COMPLETION_NOT_CONFIRMED/);
+    const confirmation = await confirm(d.phase);
+    await assert.rejects(generic.startPhaseClosure(d.phase,agent,draft),/EXTERNAL_CLOSURE_FORBIDDEN/);
+    await assert.rejects(cert.openDeliveryPhase(d.request,dn),/M6_NOT_CLOSED/);
+    const circuit = await generic.startPhaseClosure(d.phase,dn,draft);
+    await assert.rejects(cert.openDeliveryPhase(d.request,dn),/M6_NOT_CLOSED/);
+    assert.equal((await one('SELECT status FROM phases WHERE id=$1',[d.phase])).status,'open');
+    assert.equal((await one('SELECT linked_owner_id FROM upload_assets WHERE id=$1',[draft.assetId])).linked_owner_id,d.phase);
+    assert.equal((await generic.startPhaseClosure(d.phase,dn,draft)).id,circuit.id);
+    await assert.rejects(revoke(d.phase,confirmation.confirmationId),/EXTERNAL_COMPLETION_COURRIER_DEPOSITED/);
+    await assert.rejects(generic.recordPhaseClosureReturn(circuit.id,reception,signed),/INVALID_PHASE_CLOSURE_TRANSITION/);
+    await assert.rejects(generic.markPhaseClosureInCircuit(circuit.id,dn),/EXTERNAL_CLOSURE_FORBIDDEN/);
+    await courrier.confirmPrintedForSignature(`phase_closure:${circuit.id}`,reception);
+    await assert.rejects(generic.recordPhaseClosureReturn(circuit.id,dn,signed),/EXTERNAL_CLOSURE_FORBIDDEN/);
+    await assert.rejects(cert.openDeliveryPhase(d.request,dn),/M6_NOT_CLOSED/);
+    await courrier.returnSigned(`phase_closure:${circuit.id}`,signed,reception);
+    await generic.recordPhaseClosureReturn(circuit.id,reception,signed);
+    const closed = await one('SELECT * FROM phases WHERE id=$1',[d.phase]);
+    assert.equal(closed.status,'closed');
+    assert.equal(closed.closure_document_url,signed.fileUrl);
+    const persisted = await one('SELECT * FROM phase_closure_circuits WHERE id=$1',[circuit.id]);
+    assert.equal(persisted.status,'signed_returned');
+    assert.equal(closed.closed_at.toISOString(),persisted.signed_at.toISOString());
+    assert.equal((await tracking(d.phase)).confirmed_by_user_id,su);
+    assert.equal((await one('SELECT count(*)::int n FROM inspection_m6_closures WHERE phase_id=$1',[d.phase])).n,0);
+    assert.equal((await one('SELECT count(*)::int n FROM inspection_result_packages WHERE phase_id=$1',[d.phase])).n,0);
+    assert.equal((await one('SELECT count(*)::int n FROM inspection_audit_plans WHERE phase_id=$1',[d.phase])).n,0);
+    assert.equal((await one('SELECT count(*)::int n FROM meetings WHERE phase_id=$1',[d.phase])).n,0);
+    assert.equal((await one("SELECT count(*)::int n FROM phases WHERE request_id=$1 AND phase_code='M7'",[d.request])).n,0);
+    assert.equal((await one('SELECT count(*)::int n FROM payments WHERE phase_id=$1',[d.phase])).n,0);
+    await pool.query("UPDATE phases SET closure_document_url='bogus' WHERE id=$1",[d.phase]);
+    await assert.rejects(cert.openDeliveryPhase(d.request,dn),/EXTERNAL_CLOSURE_PROVENANCE_INVALID/);
+    await pool.query('UPDATE phases SET closure_document_url=$1 WHERE id=$2',[signed.fileUrl,d.phase]);
+    await assert.rejects(cert.openDeliveryPhase(d.request,reception),/EXTERNAL_CLOSURE_FORBIDDEN/);
+    const m7 = await cert.openDeliveryPhase(d.request,dn);
+    assert.equal((await one('SELECT count(*)::int n FROM payments WHERE phase_id=$1',[m7.id])).n,1);
+    await assert.rejects(cert.openDeliveryPhase(d.request,dn),/PHASE_ALREADY_OPEN/);
+    await generic.recordPhaseClosureReturn(circuit.id,reception,signed);
+    for (const action of ['PHASE_CLOSURE_CREATED','PHASE_CLOSURE_SENT_TO_DG','PHASE_CLOSURE_RETURNED','PHASE_CLOSED']) {
+      const entries = (await events(d.request)).filter(e=>e.action===action);
+      assert.equal(entries.length,1);
+      assert.equal(entries[0].details.confirmationId,confirmation.confirmationId);
+    }
+  });
+
+  it('rejects incompatible eligibility, untrusted confirmation and wrong document custody without consuming uploads', async () => {
+    const generic = await import('../phase-closure/phase-closure.service.js');
+    const cert = await import('../certificates/certificates.service.js');
+    const { externalClosureBlocker } = await import('./external-closure.policy.js');
+    const { db } = await import('../../shared/db/index.js');
+    const d = await dossier(), internal = await dossier(false), other = await dossier();
+    const draft = await pdf(su), bad = await pdf(su,'plain text');
+    const identity = await confirm(d.phase);
+    await assert.rejects(generic.startPhaseClosure(d.phase,su,bad),/EXTERNAL_CLOSURE_FILE_INVALID/);
+    assert.equal((await one('SELECT linked_owner_id FROM upload_assets WHERE id=$1',[bad.assetId])).linked_owner_id,null);
+    await revoke(d.phase,identity.confirmationId);
+    const active = await confirm(d.phase);
+    await assert.rejects(generic.startPhaseClosure(internal.phase,su,draft),/PHASE_CLOSURE_NOT_SUPPORTED/);
+    assert.equal(await externalClosureBlocker(db,{id:internal.phase,requestId:internal.request}),'EXTERNAL_COMPLETION_MODE_REQUIRED');
+    await pool.query("UPDATE inspection_external_tracking SET confirmation_note='tampered' WHERE phase_id=$1",[d.phase]);
+    await assert.rejects(generic.startPhaseClosure(d.phase,su,draft),/EXTERNAL_COMPLETION_NOT_CONFIRMED/);
+    await pool.query('UPDATE inspection_external_tracking SET confirmation_note=NULL WHERE phase_id=$1',[d.phase]);
+    await pool.query("UPDATE requests SET status='cancelled' WHERE id=$1",[d.request]);
+    await assert.rejects(generic.startPhaseClosure(d.phase,su,draft),/DOSSIER_CLOSED/);
+    await pool.query("UPDATE requests SET status='in_progress' WHERE id=$1",[d.request]);
+    await pool.query("UPDATE phases SET status='closed',closed_at=now() WHERE id=$1",[d.phase]);
+    await assert.rejects(generic.startPhaseClosure(d.phase,su,draft),/PHASE_ALREADY_CLOSED/);
+    await assert.rejects(cert.openDeliveryPhase(d.request,su),/EXTERNAL_CLOSURE_PROVENANCE_INVALID/);
+    await pool.query("UPDATE phases SET status='open',closed_at=NULL WHERE id=$1",[d.phase]);
+    const fakeM7 = await one("INSERT INTO phases(request_id,phase_code) VALUES($1,'M7') RETURNING id",[d.request]);
+    await assert.rejects(generic.startPhaseClosure(d.phase,su,draft),/EXTERNAL_COMPLETION_M7_EXISTS/);
+    await pool.query('DELETE FROM phases WHERE id=$1',[fakeM7.id]);
+    await confirm(other.phase);
+    await generic.startPhaseClosure(other.phase,su,draft);
+    await assert.rejects(generic.startPhaseClosure(d.phase,su,draft),/UPLOAD_ASSET_ALREADY_LINKED/);
+    const stranger = await actor('SU');
+    const foreignUpload = await pdf(stranger);
+    await assert.rejects(generic.startPhaseClosure(d.phase,su,foreignUpload),/UPLOAD_ASSET_NOT_OWNED/);
+    await revoke(d.phase,active.confirmationId);
+  });
+
+  it('cancels unsigned external attempts permanently retaining the deposit barrier and rejects stale returns', async () => {
+    const generic = await import('../phase-closure/phase-closure.service.js');
+    const cert = await import('../certificates/certificates.service.js');
+    const d = await dossier();
+    const c = await confirm(d.phase);
+    const firstFile = await pdf(su), secondFile = await pdf(su), signed = await pdf(su);
+    const first = await generic.startPhaseClosure(d.phase,su,firstFile);
+    await generic.markPhaseClosureInCircuit(first.id,su);
+    const reception = await actor('reception');
+    await assert.rejects(generic.cancelPhaseClosure(first.id,reception,'Correction'),/EXTERNAL_CLOSURE_FORBIDDEN/);
+    await generic.cancelPhaseClosure(first.id,su,'Correction');
+    await generic.cancelPhaseClosure(first.id,su,'Correction');
+    assert.equal((await tracking(d.phase)).confirmed_by_user_id,su);
+    assert.equal((await one('SELECT status FROM phases WHERE id=$1',[d.phase])).status,'open');
+    await assert.rejects(revoke(d.phase,c.confirmationId),/EXTERNAL_COMPLETION_COURRIER_DEPOSITED/);
+    await assert.rejects(generic.markPhaseClosureInCircuit(first.id,su),/PHASE_CLOSURE_CANCELLED/);
+    await assert.rejects(generic.recordPhaseClosureReturn(first.id,su,signed),/PHASE_CLOSURE_CANCELLED/);
+    await assert.rejects(cert.openDeliveryPhase(d.request,su),/M6_NOT_CLOSED/);
+    await pool.query("UPDATE phases SET status='closed',closed_at=now() WHERE id=$1",[d.phase]);
+    await assert.rejects(cert.openDeliveryPhase(d.request,su),/EXTERNAL_CLOSURE_PROVENANCE_INVALID/);
+    await pool.query("UPDATE phases SET status='open',closed_at=NULL WHERE id=$1",[d.phase]);
+    const second = await generic.startPhaseClosure(d.phase,su,secondFile);
+    assert.notEqual(first.id,second.id);
+    await assert.rejects(generic.recordPhaseClosureReturn(first.id,su,signed),/PHASE_CLOSURE_CANCELLED/);
+    const view = await generic.getPhaseClosureState(d.phase);
+    assert.equal(view.history?.[0].id,first.id);
+    assert.equal(view.closure?.id,second.id);
+    await generic.markPhaseClosureInCircuit(second.id,su);
+    await generic.recordPhaseClosureReturn(second.id,su,signed);
+    await cert.openDeliveryPhase(d.request,su);
+    assert.equal((await one('SELECT count(*)::int n FROM document_versions WHERE owner_type=\'phase_closure_document\' AND owner_id=$1',[d.phase])).n,3);
+  });
+
+  it('requires a valid active confirmation, transmission audit and signed document even in inconsistent persisted states', async () => {
+    const generic = await import('../phase-closure/phase-closure.service.js');
+    const cert = await import('../certificates/certificates.service.js');
+    const d = await dossier(), other = await dossier();
+    const confirmation = await confirm(d.phase);
+    const draft = await pdf(su), signed = await pdf(su), foreign = await pdf(su);
+    await confirm(other.phase);
+    await generic.startPhaseClosure(other.phase,su,foreign);
+    const circuit = await generic.startPhaseClosure(d.phase,su,draft);
+    await pool.query("UPDATE audit_logs SET details=details||'{\"confirmationId\":0}'::jsonb WHERE request_id=$1 AND action='PHASE_CLOSURE_CREATED'",[d.request]);
+    await assert.rejects(generic.markPhaseClosureInCircuit(circuit.id,su),/EXTERNAL_CLOSURE_PROVENANCE_INVALID/);
+    await pool.query("UPDATE audit_logs SET details=jsonb_set(details,'{confirmationId}',to_jsonb($2::int)) WHERE request_id=$1 AND action='PHASE_CLOSURE_CREATED'",[d.request,confirmation.confirmationId]);
+    await generic.markPhaseClosureInCircuit(circuit.id,su);
+    await assert.rejects(generic.recordPhaseClosureReturn(circuit.id,su,foreign),/UPLOAD_ASSET_ALREADY_LINKED/);
+    await assert.rejects(generic.recordPhaseClosureReturn(circuit.id,su,draft),/UPLOAD_ASSET_ALREADY_LINKED/);
+    await pool.query("UPDATE audit_logs SET details=details||'{\"confirmationId\":0}'::jsonb WHERE request_id=$1 AND action='PHASE_CLOSURE_SENT_TO_DG'",[d.request]);
+    await assert.rejects(generic.recordPhaseClosureReturn(circuit.id,su,signed),/EXTERNAL_CLOSURE_PROVENANCE_INVALID/);
+    await pool.query("UPDATE audit_logs SET details=jsonb_set(details,'{confirmationId}',to_jsonb($2::int)) WHERE request_id=$1 AND action='PHASE_CLOSURE_SENT_TO_DG'",[d.request,confirmation.confirmationId]);
+    await pool.query("UPDATE inspection_external_tracking SET confirmed_at=NULL, confirmed_by_user_id=NULL WHERE phase_id=$1",[d.phase]);
+    await assert.rejects(generic.recordPhaseClosureReturn(circuit.id,su,signed),/EXTERNAL_COMPLETION_NOT_CONFIRMED/);
+    await pool.query("UPDATE inspection_external_tracking SET confirmed_at=(SELECT (details->>'confirmedAt')::timestamp FROM audit_logs WHERE id=$2),confirmed_by_user_id=$3 WHERE phase_id=$1",[d.phase,confirmation.confirmationId,su]);
+    await generic.recordPhaseClosureReturn(circuit.id,su,signed);
+    await pool.query("UPDATE inspection_external_tracking SET confirmed_at=NULL, confirmed_by_user_id=NULL WHERE phase_id=$1",[d.phase]);
+    await assert.rejects(cert.openDeliveryPhase(d.request,su),/EXTERNAL_CLOSURE_PROVENANCE_INVALID/);
+    await pool.query("UPDATE inspection_external_tracking SET confirmed_at=(SELECT (details->>'confirmedAt')::timestamp FROM audit_logs WHERE id=$2),confirmed_by_user_id=$3 WHERE phase_id=$1",[d.phase,confirmation.confirmationId,su]);
+    await pool.query('UPDATE upload_assets SET linked_owner_id=$2 WHERE id=$1',[signed.assetId,other.phase]);
+    await assert.rejects(cert.openDeliveryPhase(d.request,su),/EXTERNAL_CLOSURE_PROVENANCE_INVALID/);
+    await pool.query('UPDATE upload_assets SET linked_owner_id=$2 WHERE id=$1',[signed.assetId,d.phase]);
+    const signedPath = files[assets.indexOf(signed.assetId)];
+    const signedBytes = await fs.readFile(signedPath);
+    await fs.writeFile(signedPath,'damaged');
+    await assert.rejects(cert.openDeliveryPhase(d.request,su),/EXTERNAL_CLOSURE_PROVENANCE_INVALID/);
+    await fs.writeFile(signedPath,signedBytes);
+    await cert.openDeliveryPhase(d.request,su);
+  });
+
+  it('rolls back every external deposit and final return write on database-level failure', async () => {
+    const generic = await import('../phase-closure/phase-closure.service.js');
+    const d = await dossier();
+    const confirmation = await confirm(d.phase);
+    const draft = await pdf(su), signed = await pdf(su);
+    const depositFailures = [
+      ['document_versions','INSERT',`NEW.owner_id=${d.phase} AND NEW.owner_type='phase_closure_document'`],
+      ['upload_assets','UPDATE',`NEW.id=${draft.assetId} AND NEW.linked_owner_id=${d.phase}`],
+      ['phase_closure_circuits','INSERT',`NEW.phase_id=${d.phase}`],
+      ['audit_logs','INSERT',`NEW.request_id=${d.request} AND NEW.action='PHASE_CLOSURE_CREATED'`],
+    ];
+    for (const [table, operation, condition] of depositFailures) {
+      await failWrite(table,operation,condition,()=>generic.startPhaseClosure(d.phase,su,draft));
+      assert.equal((await one('SELECT linked_owner_id FROM upload_assets WHERE id=$1',[draft.assetId])).linked_owner_id,null);
+      assert.equal((await one('SELECT count(*)::int n FROM phase_closure_circuits WHERE phase_id=$1',[d.phase])).n,0);
+      assert.equal((await one('SELECT count(*)::int n FROM document_versions WHERE owner_type=\'phase_closure_document\' AND owner_id=$1',[d.phase])).n,0);
+      assert.equal((await events(d.request)).length,1);
+    }
+    await revoke(d.phase,confirmation.confirmationId);
+    await confirm(d.phase);
+    const circuit = await generic.startPhaseClosure(d.phase,su,draft);
+    await generic.markPhaseClosureInCircuit(circuit.id,su);
+    const returnFailures = [
+      ['document_versions','INSERT',`NEW.owner_id=${d.phase} AND NEW.owner_type='phase_closure_document'`],
+      ['upload_assets','UPDATE',`NEW.id=${signed.assetId} AND NEW.linked_owner_id=${d.phase}`],
+      ['phase_closure_circuits','UPDATE',`NEW.id=${circuit.id} AND NEW.status='signed_returned'`],
+      ['phases','UPDATE',`NEW.id=${d.phase} AND NEW.status='closed'`],
+      ['audit_logs','INSERT',`NEW.request_id=${d.request} AND NEW.action='PHASE_CLOSURE_RETURNED'`],
+      ['audit_logs','INSERT',`NEW.request_id=${d.request} AND NEW.action='PHASE_CLOSED'`],
+    ];
+    for (const [table, operation, condition] of returnFailures) {
+      await failWrite(table,operation,condition,()=>generic.recordPhaseClosureReturn(circuit.id,su,signed));
+      assert.equal((await one('SELECT linked_owner_id FROM upload_assets WHERE id=$1',[signed.assetId])).linked_owner_id,null);
+      assert.equal((await one('SELECT status FROM phase_closure_circuits WHERE id=$1',[circuit.id])).status,'in_signature_circuit');
+      assert.equal((await one('SELECT status FROM phases WHERE id=$1',[d.phase])).status,'open');
+      assert.equal((await one("SELECT file_url FROM document_versions WHERE owner_type='phase_closure_document' AND owner_id=$1 AND is_current",[d.phase])).file_url,draft.fileUrl);
+      assert.equal((await events(d.request)).filter(e=>['PHASE_CLOSURE_RETURNED','PHASE_CLOSED'].includes(e.action)).length,0);
+    }
+    await generic.recordPhaseClosureReturn(circuit.id,su,signed);
+  });
+
+  it('serializes revocation/deposit, competing deposits and returns, cancellation and M7 behind the authoritative phase lock', async () => {
+    const generic = await import('../phase-closure/phase-closure.service.js');
+    const cert = await import('../certificates/certificates.service.js');
+    for (const revokeFirst of [true,false]) {
+      const d = await dossier(), confirmation = await confirm(d.phase), draft = await pdf(su);
+      const actions = [()=>revoke(d.phase,confirmation.confirmationId),()=>generic.startPhaseClosure(d.phase,su,draft)];
+      const result = await raceBehindPhaseLock(d.phase,revokeFirst?actions:actions.reverse());
+      assert.equal(result[0].status,'fulfilled'); assert.equal(result[1].status,'rejected');
+      assert.equal((await one('SELECT count(*)::int n FROM phase_closure_circuits WHERE phase_id=$1',[d.phase])).n,revokeFirst?0:1);
+      assert.equal(Boolean((await tracking(d.phase)).confirmed_at),!revokeFirst);
+    }
+    const d = await dossier(); await confirm(d.phase);
+    const a = await pdf(su), b = await pdf(su), signed = await pdf(su), conflicting = await pdf(su);
+    const deposits = await raceBehindPhaseLock(d.phase,[()=>generic.startPhaseClosure(d.phase,su,a),()=>generic.startPhaseClosure(d.phase,su,b)]);
+    assert.equal(deposits[0].status,'fulfilled'); assert.equal(deposits[1].status,'rejected');
+    const circuit = await one('SELECT * FROM phase_closure_circuits WHERE phase_id=$1',[d.phase]);
+    await generic.markPhaseClosureInCircuit(circuit.id,su);
+    const results = await raceBehindPhaseLock(d.phase,[()=>generic.recordPhaseClosureReturn(circuit.id,su,signed),()=>generic.recordPhaseClosureReturn(circuit.id,su,signed),()=>generic.recordPhaseClosureReturn(circuit.id,su,conflicting)]);
+    assert.deepEqual(results.map(r=>r.status),['fulfilled','fulfilled','rejected']);
+    assert.equal((await events(d.request)).filter(e=>e.action==='PHASE_CLOSED').length,1);
+    for (const cancelFirst of [true,false]) {
+      const x=await dossier(); await confirm(x.phase);
+      const draft=await pdf(su), scan=await pdf(su);
+      const c=await generic.startPhaseClosure(x.phase,su,draft); await generic.markPhaseClosureInCircuit(c.id,su);
+      const ops=[()=>generic.cancelPhaseClosure(c.id,su,'Correction'),()=>generic.recordPhaseClosureReturn(c.id,su,scan)];
+      const race=await raceBehindPhaseLock(x.phase,cancelFirst?ops:ops.reverse());
+      assert.deepEqual(race.map(r=>r.status),['fulfilled','rejected']);
+      assert.equal((await one('SELECT status FROM phases WHERE id=$1',[x.phase])).status,cancelFirst?'open':'closed');
+    }
+    for (const deliveryFirst of [true,false]) {
+      const x=await dossier(); await confirm(x.phase);
+      const draft=await pdf(su), scan=await pdf(su);
+      const c=await generic.startPhaseClosure(x.phase,su,draft); await generic.markPhaseClosureInCircuit(c.id,su);
+      const ops=[()=>cert.openDeliveryPhase(x.request,su),()=>generic.recordPhaseClosureReturn(c.id,su,scan)];
+      const race=await raceBehindPhaseLock(x.phase,deliveryFirst?ops:ops.reverse());
+      assert.deepEqual(race.map(r=>r.status),deliveryFirst?['rejected','fulfilled']:['fulfilled','fulfilled']);
+      assert.equal((await one("SELECT count(*)::int n FROM phases WHERE request_id=$1 AND phase_code='M7'",[x.request])).n,deliveryFirst?0:1);
+    }
+  });
+
   it('requires live DN assignment or supervisor/SU authority for confirmation and revocation', async () => {
     const d = await dossier();
     const agent = await actor('dn_agent');
@@ -81,6 +368,8 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
     await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)', [team,agent]);
     await assert.rejects(confirm(other.phase,agent), /EXTERNAL_COMPLETION_FORBIDDEN/);
     const first = await confirm(d.phase,agent);
+    const closureService = await import('../phase-closure/phase-closure.service.js');
+    await assert.rejects(closureService.startPhaseClosure(d.phase,agent,await pdf(agent)),/EXTERNAL_CLOSURE_FORBIDDEN/);
     const roles = ['r3_agent','s5_agent','reception','assistant_dn','assistant_dg','dn_agent'];
     for (const role of roles) {
       const unrelated = await actor(role);
@@ -217,9 +506,10 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
       () => inspection.markAssignedSiteVisitHeld(visit,su,undefined,['SU']),
       () => inspection.scheduleSiteVisit({phaseId:d.phase,r3AgentId:su,actorUserId:su,scheduledAt:new Date().toISOString()}),
       () => meetingService.markMeetingStatus(visit,su,'held'),
-      () => closure.startPhaseClosure(d.phase,su,{} as never),
+
     ];
     for (const operation of operations) await assert.rejects(operation(),/EXTERNAL_INSPECTION_MUTATION_FORBIDDEN/);
+    await assert.rejects(closure.startPhaseClosure(d.phase,su,{} as never), /EXTERNAL_COMPLETION_NOT_CONFIRMED/);
     assert.equal((await one('SELECT status FROM payments WHERE phase_id=$1',[d.phase])).status,'pending_validation');
     assert.equal((await one('SELECT status FROM meetings WHERE id=$1',[visit])).status,'scheduled');
     assert.equal((await events(d.request)).length,0);
@@ -227,6 +517,7 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
 
   it('guards inconsistent operational artifacts and attachment targets through direct and indirect identifiers', async () => {
     const d = await dossier();
+    await confirm(d.phase);
     const payment = (await one("INSERT INTO payments(phase_id,status) VALUES($1,'pending_validation') RETURNING id",[d.phase])).id;
     const visit = (await one("INSERT INTO meetings(phase_id,meeting_type,dn_agent_id,scheduled_at,status,confirmation_status) VALUES($1,'site_visit',$2,now(),'held','not_required') RETURNING id",[d.phase,su])).id;
     async function version(owner: string, ownerId: number) {
@@ -291,9 +582,12 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
       ['generic cancel',() => generic.cancelPhaseClosure(circuit,su,'x')],
       ['generic asset link',() => uploads.linkOrRelinkUploadAsset({uploadAssetId:staffAsset,ownerType:'payment_invoice',ownerId:payment,actorUserId:su})],
     ];
-    for (const [label,operation] of operations) await assert.rejects(operation(),/EXTERNAL_INSPECTION_MUTATION_FORBIDDEN/,label);
-    assert.equal((await events(d.request)).length,0);
-    assert.equal((await one('SELECT count(*)::int n FROM upload_assets WHERE id=ANY($1) AND linked_owner_type IS NOT NULL',[assets])).n,0);
+    for (const [label,operation] of operations) {
+      const expected = label === 'generic return' ? /INVALID_PHASE_CLOSURE_TRANSITION/ : label === 'generic send' || label === 'generic cancel' ? /EXTERNAL_CLOSURE_PROVENANCE_INVALID/ : /EXTERNAL_INSPECTION_MUTATION_FORBIDDEN/;
+      await assert.rejects(operation(),expected,label);
+    }
+    assert.equal((await events(d.request)).length,1);
+    assert.equal((await one('SELECT count(*)::int n FROM upload_assets WHERE id=ANY($1) AND linked_owner_type IS NOT NULL',[[staffAsset,applicantAsset]])).n,0);
     assert.equal((await one('SELECT revision FROM inspection_result_packages WHERE id=$1',[pkg])).revision,0);
     assert.equal((await one('SELECT status FROM phase_closure_circuits WHERE id=$1',[circuit])).status,'submitted');
   });
