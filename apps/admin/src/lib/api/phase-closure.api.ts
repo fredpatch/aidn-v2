@@ -14,3 +14,10 @@ export async function startPhaseClosure(phaseId: number, uploadAssetId: number):
   const { data } = await api.post(`/phase-closures/phases/${phaseId}`, { uploadAssetId });
   return data;
 }
+
+/** Cancels a closure courrier attempt (generic command; the server decides
+ *  which phases allow it). The reason is mandatory. */
+export async function cancelPhaseClosure(closureId: number, reason: string): Promise<PhaseClosureView> {
+  const { data } = await api.post(`/phase-closures/${closureId}/cancel`, { reason });
+  return data;
+}

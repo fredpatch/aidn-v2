@@ -152,3 +152,22 @@ export async function fetchInspectionOversight(): Promise<import('@aidn/shared')
   const { data } = await api.get('/site-inspection/oversight');
   return data;
 }
+
+/** M6-EXT-04B - administrative confirmation that the external inspection
+ *  treatment is finished. Every field is optional; empty ones are omitted. */
+export interface ExternalCompletionCommand {
+  externalReference?: string;
+  externalCompletedOn?: string;
+  confirmationNote?: string;
+}
+
+export async function confirmExternalCompletion(phaseId: number, command: ExternalCompletionCommand): Promise<{ phaseId: number; confirmationId: number }> {
+  const { data } = await api.post(`/site-inspection/phases/${phaseId}/external-completion/confirm`, command);
+  return data;
+}
+
+/** Revokes the active confirmation, pinned to the server's confirmationId. */
+export async function revokeExternalCompletion(phaseId: number, command: { reason: string; expectedConfirmationId: number }): Promise<{ phaseId: number; confirmationId: null }> {
+  const { data } = await api.post(`/site-inspection/phases/${phaseId}/external-completion/revoke`, command);
+  return data;
+}

@@ -1,4 +1,4 @@
-import type { InspectionActionKey, InspectionBucket, OperationalQueue, OperationalQueueItem } from '@aidn/shared';
+import type { InspectionActionKey, InspectionBucket, OperationalQueue, OperationalQueueItem, PhaseClosureView } from '@aidn/shared';
 
 export interface PaymentView {
   id: number;
@@ -126,13 +126,51 @@ export interface InspectionExecutionResult extends InspectionExecutionView {
   siteVisit: SiteVisitView;
   capabilities?: { canMarkInspectionPerformed: boolean };
 }
+export type InspectionManagementMode = 'internal' | 'external';
+
+/** M6-EXT-04D - administrative capabilities of an external M6 (staff only). */
+export interface ExternalAdministrativeCapabilities {
+  canConfirmExternalCompletion: boolean;
+  canRevokeExternalCompletion: boolean;
+  canDeposit: boolean;
+  canSendToDg: boolean;
+  canRecordSignedReturn: boolean;
+  canCancel: boolean;
+  canOpenM7: boolean;
+}
+
+export type ExternalClosureState = 'not_started' | 'submitted' | 'in_signature_circuit' | 'cancelled' | 'closed' | 'anomaly';
+
+/** M6-EXT-04D - externalTracking of GET /site-inspection/by-request/:requestId.
+ *  The optional fields are restricted: they are absent (not null) for readers
+ *  the server does not grant them to. Dates are ISO strings over JSON;
+ *  externalCompletedOn is a calendar day (AAAA-MM-JJ). */
+export interface ExternalTrackingView {
+  confirmedAt: string | null;
+  closureState: ExternalClosureState;
+  officialClosureTrusted: boolean;
+  signedCourrier: { fileUrl: string; originalName: string | null; mimeType: string | null; sizeBytes: number | null } | null;
+  confirmationId?: number | null;
+  externalReference?: string | null;
+  externalCompletedOn?: string | null;
+  confirmedByUserId?: number | null;
+  confirmationNote?: string | null;
+  hasHistoricalDeposit?: boolean;
+  closure?: PhaseClosureView | null;
+  history?: Array<Omit<PhaseClosureView, 'draftDocumentUrl' | 'signedDocumentUrl'>>;
+}
+
 export interface SiteInspectionBundle extends InspectionExecutionView {
   resultEvidence?: InspectionResultEvidenceView | null;
   currentAuditPlan?: AuditPlanView | null;
   auditPlanHistory?: AuditPlanView[];
   planningStage?: 'plan_required' | 'awaiting_applicant_response' | 'revision_requested' | 'invoice_available' | 'awaiting_payment' | 'proof_pending_validation' | 'payment_validated' | 'historical_continuation' | 'read_only';
   planningBlocker?: string | null;
-  capabilities?: { canUploadPlan: boolean; canConfirmPlan: boolean; canRequestRevision: boolean; canSendInvoice: boolean; canMarkInspectionPerformed?: boolean; canSubmitLegacyVerdict?: boolean };
+  capabilities?: { canUploadPlan: boolean; canConfirmPlan: boolean; canRequestRevision: boolean; canSendInvoice: boolean; canMarkInspectionPerformed?: boolean; canSubmitLegacyVerdict?: boolean } & Partial<ExternalAdministrativeCapabilities>;
+  /** M6-EXT-04D - decided by the server from the persisted external tracking.
+   *  Absent on older payloads and on the empty bundle: treated as internal. */
+  managementMode?: InspectionManagementMode;
+  externalTracking?: ExternalTrackingView;
   phase: {
     id: number;
     status: string;
