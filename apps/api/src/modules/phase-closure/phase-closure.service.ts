@@ -21,7 +21,7 @@ import { assertPhaseReadyForClosure, phaseClosureReadiness } from './phase-closu
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
 import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
 import { resolveInspectionManagementMode } from '../site-inspection/external-tracking.js';
-import { lockExternalClosure, assertExternalAttempt, assertExternalDraft, assertExternalClosurePdf, hasTrustedExternalClosure } from '../site-inspection/external-closure.policy.js';
+import { EXTERNAL_DEPOSIT_ROLES, EXTERNAL_DELIVERY_ROLES, EXTERNAL_SIGNATURE_ROLES, hasExternalRole, loadExternalReader, lockExternalClosure, assertExternalAttempt, assertExternalDraft, assertExternalClosurePdf, hasTrustedExternalClosure } from '../site-inspection/external-closure.policy.js';
 import { assertGenericM6ClosureAllowed } from '../site-inspection/pac/m6-closure.guard.js';
 
 /** WORKFLOW-FOUNDATION-1A - the one workflow that closes a phase: the
@@ -40,7 +40,7 @@ import { assertGenericM6ClosureAllowed } from '../site-inspection/pac/m6-closure
 type ClosureRow = typeof phaseClosureCircuits.$inferSelect;
 type PhaseRow = typeof phases.$inferSelect;
 
-function toPhaseClosureView(row: ClosureRow): PhaseClosureView {
+export function toPhaseClosureView(row: ClosureRow): PhaseClosureView {
   return {
     id: row.id,
     phaseId: row.phaseId,
@@ -122,9 +122,13 @@ export async function getPhaseClosure(phaseId: number): Promise<PhaseClosureView
 /** WORKFLOW-FOUNDATION-1B - the phase pages' read: the courrier, and while
  *  none exists on an open phase, the readiness policy's answer (the pages
  *  never re-implement it). */
-export async function getPhaseClosureState(phaseId: number): Promise<PhaseClosureState> {
+export async function getPhaseClosureState(phaseId: number, viewerId?: number): Promise<PhaseClosureState> {
   const [phase] = await db.select().from(phases).where(eq(phases.id, phaseId));
   if (!phase) throw new Error('PHASE_NOT_FOUND');
+  if (viewerId !== undefined && phase.phaseCode === 'M6' && await resolveInspectionManagementMode(phase.id, db) === 'external') {
+    const reader = await loadExternalReader(db, viewerId);
+    if (!hasExternalRole(reader.active, reader.roles, [...EXTERNAL_DELIVERY_ROLES, ...EXTERNAL_SIGNATURE_ROLES])) throw new Error('EXTERNAL_CLOSURE_FORBIDDEN');
+  }
   const circuits = await db.select().from(phaseClosureCircuits).where(eq(phaseClosureCircuits.phaseId, phaseId)).orderBy(desc(phaseClosureCircuits.id));
   const closure = circuits.find((row) => row.status !== 'cancelled');
   const open = phase.status === 'open';
@@ -169,7 +173,7 @@ export async function startPhaseClosure(
     let confirmationId: number | null = null;
     if (phase.phaseCode === 'M6') {
       if (await resolveInspectionManagementMode(phaseId, tx) === 'external') {
-        confirmationId = await lockExternalClosure(tx, phase, actorUserId, ['dn_supervisor', 'SU']);
+        confirmationId = await lockExternalClosure(tx, phase, actorUserId, EXTERNAL_DEPOSIT_ROLES);
       } else await assertGenericM6ClosureAllowed(tx, phaseId);
     }
     if (phase.status !== 'open') throw new Error('PHASE_ALREADY_CLOSED');
@@ -226,7 +230,7 @@ export async function startPhaseClosure(
  *  in_signature_circuit. The phase stays open. */
 export async function markPhaseClosureInCircuit(closureId: number, actorUserId: number): Promise<PhaseClosureView> {
   const updated = await db.transaction(async (tx) => {
-    const { closure, confirmationId } = await lockClosureForMutation(tx, closureId, actorUserId, ['reception', 'assistant_dg', 'SU']);
+    const { closure, confirmationId } = await lockClosureForMutation(tx, closureId, actorUserId, EXTERNAL_SIGNATURE_ROLES);
     if (closure.status === 'cancelled') throw new Error('PHASE_CLOSURE_CANCELLED');
     await assertPhaseDossierOpen(tx, closure.phaseId);
     const [phase] = await tx.select().from(phases).where(eq(phases.id, closure.phaseId));
@@ -279,7 +283,7 @@ export async function recordPhaseClosureReturn(
   attachment: PreparedAttachment
 ): Promise<PhaseClosureView> {
   const { closure, attached } = await db.transaction(async (tx) => {
-    const { closure: locked, confirmationId } = await lockClosureForMutation(tx, closureId, actorUserId, ['reception', 'assistant_dg', 'SU'], true, 'update');
+    const { closure: locked, confirmationId } = await lockClosureForMutation(tx, closureId, actorUserId, EXTERNAL_SIGNATURE_ROLES, true, 'update');
     if (locked.status === 'cancelled') throw new Error('PHASE_CLOSURE_CANCELLED');
     const exactReplay = locked.status === 'signed_returned' && locked.signedDocumentUrl === attachment.fileUrl;
     // ANO-09 - the M7 return completes the dossier: its replay is answered
@@ -382,7 +386,7 @@ export async function cancelPhaseClosure(closureId: number, actorUserId: number,
   const trimmed = typeof reason === 'string' ? reason.trim() : '';
   if (!trimmed) throw new Error('PHASE_CLOSURE_CANCEL_REASON_REQUIRED');
   return db.transaction(async (tx) => {
-    const { closure, confirmationId } = await lockClosureForMutation(tx, closureId, actorUserId, ['dn_supervisor', 'SU'], true);
+    const { closure, confirmationId } = await lockClosureForMutation(tx, closureId, actorUserId, EXTERNAL_DEPOSIT_ROLES, true);
     const phase = await lockPhase(tx, closure.phaseId);
     // INSPECTION-V2H-H2B - M7 unsigned attempts may be cancelled too (M7 stays
     // open; finalized letters stay frozen). A signed return is irreversible.

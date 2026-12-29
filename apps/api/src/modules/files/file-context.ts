@@ -9,6 +9,8 @@ import type { FileContext } from './file-access.policy.js';
 import { isFormalGateCircuitSourceAsset } from '../formal-request/formal-gate-evidence.js';
 import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType } from '../uploads/uploads.types.js';
 import { hasTrustedManagedM6Closure } from '../site-inspection/m6-closure/m6-closure.trust.js';
+import { trustedExternalClosureDocument } from '../site-inspection/external-closure.policy.js';
+import { isExternalM6, isOperationalPhase } from '../site-inspection/external-tracking.js';
 
 export interface AssetForContext {
   id: number;
@@ -57,12 +59,13 @@ export interface FileContextStore {
   isFormalGateCircuitSource(ownerId: number, assetId: number): Promise<boolean>;
   findRequestApplicant(requestId: number): Promise<number | null>;
   findDgCircuit(dgCircuitDocumentId: number): Promise<{ requestId: number; entityType: string } | null>;
-  findPhase(phaseId: number): Promise<{ requestId: number; phaseCode: string } | null>;
+  findPhase(phaseId: number): Promise<{ requestId: number; phaseCode: string; externalM6?: boolean } | null>;
   /** WORKFLOW-FOUNDATION-1B - the phase has a closure courrier (any status). */
   hasPhaseClosureCircuit(phaseId: number): Promise<boolean>;
   findSignedPreliminaryClosure(phaseId: number): Promise<{ fileUrl: string } | null>;
   /** INSPECTION-V2H-H2B - the DG-signed return of an M7 closure courrier (M7 stays open). */
   findSignedM7Closure(phaseId: number): Promise<{ fileUrl: string } | null>;
+  findSignedExternalM6Closure?(phaseId: number): Promise<{ fileUrl: string } | null>;
   findOwnerPhaseId(ownerType: PhaseOwnedType, ownerId: number): Promise<number | null>;
   findCertificateRequest(certificateId: number): Promise<number | null>;
   /** INSPECTION-V2H-H2A - the M7 letter row, and whether this asset is its current version. */
@@ -99,7 +102,10 @@ async function dossier(
 async function phaseDossier(store: FileContextStore, ownerType: string, phaseId: number | null): Promise<FileContext> {
   if (phaseId === null) return UNRESOLVABLE;
   const phase = await store.findPhase(phaseId);
-  return phase ? dossier(store, ownerType, phase.requestId, phase.phaseCode) : UNRESOLVABLE;
+  if (phase?.externalM6 && ownerType !== 'phase_closure_document') return UNRESOLVABLE;
+  if (!phase) return UNRESOLVABLE;
+  const context = await dossier(store, ownerType, phase.requestId, phase.phaseCode);
+  return context.kind === 'dossier' && phase.externalM6 ? { ...context, externalM6Closure: true } : context;
 }
 
 export async function resolveAssetContext(asset: AssetForContext, store: FileContextStore): Promise<FileContext> {
@@ -168,10 +174,12 @@ export async function resolveAssetContext(asset: AssetForContext, store: FileCon
     const closureCourrier = await store.hasPhaseClosureCircuit(ownerId);
     const signed = context.stage === 'M3' ? await store.findSignedPreliminaryClosure(ownerId)
       : context.stage === 'M7' ? await store.findSignedM7Closure(ownerId) : null;
+    const externalSigned = context.externalM6Closure ? await store.findSignedExternalM6Closure?.(ownerId) : null;
     return {
       ...context,
       ...(closureCourrier ? { closureCourrier: true } : {}),
       ...(signed?.fileUrl === fileAddress(asset.id) ? { applicantSignedClosure: true } : {}),
+      ...(externalSigned?.fileUrl === fileAddress(asset.id) ? { applicantSignedExternalM6Closure: true } : {}),
     };
   }
   if (ownerType === 'certificate_document') {
@@ -276,7 +284,7 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
           .innerJoin(phaseTable, eq(phaseTable.id, packages.phaseId))
           .innerJoin(versions, and(eq(versions.ownerType, ownerType), eq(versions.ownerId, packages.id), eq(versions.isCurrent, true), isNull(versions.trashedAt), eq(versions.mimeType, 'application/pdf')))
           .innerJoin(assets, and(eq(assets.id, assetId), eq(assets.fileUrl, versions.fileUrl), eq(assets.fileUrl, fileAddress(assetId)), eq(assets.linkedOwnerType, ownerType), eq(assets.linkedOwnerId, packages.id), isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')))
-          .where(eq(packages.id, ownerId));
+          .where(and(eq(packages.id, ownerId), isOperationalPhase(executor)));
         return rows.length === 1 ? { requestId: rows[0].requestId, phaseId: rows[0].phaseId, completed: rows[0].completedAt !== null } : null;
       }
       if (ownerType === 'inspection_closure_meeting_cr' || ownerType === 'inspection_closure_meeting_cr_signed') {
@@ -294,7 +302,7 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
             eq(assets.linkedOwnerType, ownerType), eq(assets.linkedOwnerId, packages.id),
             isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')
           ))
-          .where(eq(packages.id, ownerId));
+          .where(and(eq(packages.id, ownerId), isOperationalPhase(executor)));
         return rows.length === 1 ? {
           requestId: rows[0].requestId,
           phaseId: rows[0].phaseId,
@@ -307,7 +315,7 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         .innerJoin(phaseTable, eq(phaseTable.id, packages.phaseId))
         .innerJoin(versions, and(eq(versions.id, fncs.documentVersionId), eq(versions.ownerType, ownerType), eq(versions.ownerId, fncs.id), eq(versions.isCurrent, true), isNull(versions.trashedAt), eq(versions.mimeType, 'application/pdf')))
         .innerJoin(assets, and(eq(assets.id, assetId), eq(assets.fileUrl, versions.fileUrl), eq(assets.fileUrl, fileAddress(assetId)), eq(assets.linkedOwnerType, ownerType), eq(assets.linkedOwnerId, fncs.id), isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')))
-        .where(eq(fncs.id, ownerId));
+        .where(and(eq(fncs.id, ownerId), isOperationalPhase(executor)));
       return rows.length === 1 ? { requestId: rows[0].requestId, phaseId: rows[0].phaseId, completed: rows[0].completedAt !== null } : null;
     },
     async findInspectionPacSubmission(ownerId, assetId) {
@@ -316,7 +324,7 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         .innerJoin(fncs, eq(fncs.id, pac.fncId)).innerJoin(packages, eq(packages.id, fncs.resultPackageId)).innerJoin(phaseTable, eq(phaseTable.id, packages.phaseId))
         .innerJoin(versions, and(eq(versions.id, pac.documentVersionId), eq(versions.ownerType, 'inspection_fnc_pac'), eq(versions.ownerId, pac.id), eq(versions.isCurrent, true), isNull(versions.trashedAt), eq(versions.mimeType, 'application/pdf')))
         .innerJoin(assets, and(eq(assets.id, assetId), eq(assets.fileUrl, versions.fileUrl), eq(assets.fileUrl, fileAddress(assetId)), eq(assets.linkedOwnerType, 'inspection_fnc_pac'), eq(assets.linkedOwnerId, pac.id), isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')))
-        .where(eq(pac.id, ownerId));
+        .where(and(eq(pac.id, ownerId), isOperationalPhase(executor)));
       return rows.length === 1 ? rows[0] : null;
     },
     async findInspectionM6ClosureCourrier(ownerType, ownerId, assetId) {
@@ -326,10 +334,11 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
         requestId: closures.requestId, phaseId: closures.phaseId,
         cancelledAt: closures.cancelledAt, completedAt: closures.completedAt, circuitStatus: circuits.status,
       }).from(closures)
+        .innerJoin(schema.phases, eq(schema.phases.id, closures.phaseId))
         .innerJoin(circuits, and(eq(circuits.id, closures.closureCircuitId), eq(circuits.phaseId, closures.phaseId)))
         .innerJoin(versions, and(eq(versions.id, pinned), eq(versions.ownerType, ownerType), eq(versions.ownerId, closures.id), eq(versions.isCurrent, true), isNull(versions.trashedAt), eq(versions.mimeType, 'application/pdf')))
         .innerJoin(assets, and(eq(assets.id, assetId), eq(assets.fileUrl, versions.fileUrl), eq(assets.fileUrl, fileAddress(assetId)), eq(assets.linkedOwnerType, ownerType), eq(assets.linkedOwnerId, closures.id), isNull(assets.orphanedAt), eq(assets.mimeType, 'application/pdf')))
-        .where(eq(closures.id, ownerId));
+        .where(and(eq(closures.id, ownerId), isOperationalPhase(executor)));
       if (rows.length !== 1) return null;
       const [row] = rows;
       return {
@@ -344,6 +353,10 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
     isFormalGateCircuitSource: (ownerId, assetId) => isFormalGateCircuitSourceAsset(executor, ownerId, assetId),
     findSignedPreliminaryClosure: (phaseId) => findSignedPreliminaryClosureDocument(executor, phaseId),
     findSignedM7Closure: (phaseId) => findSignedM7ClosureDocument(executor, phaseId),
+    async findSignedExternalM6Closure(phaseId) {
+      const [phase] = await executor.select().from(schema.phases).where(eq(schema.phases.id, phaseId));
+      return phase ? trustedExternalClosureDocument(executor, phase) : null;
+    },
     async findRequestApplicant(requestId) {
       const row = await one(
         executor.select({ applicantId: schema.requests.applicantId }).from(schema.requests).where(eq(schema.requests.id, requestId))
@@ -365,7 +378,7 @@ export function createDbFileContextStore(executor: Executor): FileContextStore {
     async findPhase(id) {
       return one(
         executor
-          .select({ requestId: schema.phases.requestId, phaseCode: schema.phases.phaseCode })
+          .select({ requestId: schema.phases.requestId, phaseCode: schema.phases.phaseCode, externalM6: isExternalM6(executor).mapWith(Boolean) })
           .from(schema.phases)
           .where(eq(schema.phases.id, id))
       );

@@ -1,5 +1,5 @@
 import { resolveInspectionManagementMode } from '../site-inspection/external-tracking.js';
-import { assertExternalActor, hasTrustedExternalClosure } from '../site-inspection/external-closure.policy.js';
+import { EXTERNAL_DELIVERY_ROLES, assertExternalActor, hasTrustedExternalClosure } from '../site-inspection/external-closure.policy.js';
 import { eq, and } from 'drizzle-orm';
 import { readFile, mkdir, writeFile } from 'fs/promises';
 import path from 'path';
@@ -144,7 +144,7 @@ export async function openDeliveryPhase(
     const m6 = m6Row ? await lockManagedM6Phase(tx, m6Row.id) : null;
     const external = m6 && await resolveInspectionManagementMode(m6.phase.id, tx) === 'external';
     if (external && m6) {
-      await assertExternalActor(tx, actorUserId, ['dn_agent', 'dn_supervisor', 'SU']);
+      await assertExternalActor(tx, actorUserId, EXTERNAL_DELIVERY_ROLES);
       if (m6.phase.status !== 'closed') throw new Error('M6_NOT_CLOSED');
       if (!(await hasTrustedExternalClosure(tx, m6.phase))) throw new Error('EXTERNAL_CLOSURE_PROVENANCE_INVALID');
     }

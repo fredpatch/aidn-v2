@@ -13,6 +13,21 @@ type Phase = typeof phases.$inferSelect;
 type Circuit = typeof phaseClosureCircuits.$inferSelect;
 type ClosurePhase = Pick<Phase, 'id' | 'requestId'>;
 
+export const EXTERNAL_DEPOSIT_ROLES = ['dn_supervisor', 'SU'];
+export const EXTERNAL_SIGNATURE_ROLES = ['reception', 'assistant_dg', 'SU'];
+export const EXTERNAL_DELIVERY_ROLES = ['dn_agent', 'dn_supervisor', 'SU'];
+
+export function hasExternalRole(active: boolean, roles: readonly string[], allowed: readonly string[]): boolean {
+  return active && roles.some(role => allowed.includes(role));
+}
+
+export async function loadExternalReader(executor: DbExecutor, userId: number | undefined) {
+  if (!userId) return { active: false, roles: [] as string[] };
+  const [account] = await executor.select({ active: users.active }).from(users).where(eq(users.id, userId));
+  const roles = account?.active ? await executor.select({ role: userRoles.role }).from(userRoles).where(eq(userRoles.userId, userId)) : [];
+  return { active: account?.active === true, roles: roles.map(row => row.role as string) };
+}
+
 export async function externalClosureBlocker(executor: DbExecutor, phase: ClosurePhase): Promise<string | null> {
   if (await resolveInspectionManagementMode(phase.id, executor) !== 'external') return 'EXTERNAL_COMPLETION_MODE_REQUIRED';
   const [request] = await executor.select().from(requests).where(eq(requests.id, phase.requestId));
@@ -38,7 +53,7 @@ export async function lockExternalClosure(tx: DbTx, phase: Phase, actor: number,
 export async function assertExternalActor(tx: DbTx, actor: number, allowed: string[]): Promise<void> {
   const [user] = await tx.select().from(users).where(eq(users.id, actor)).for('share');
   const roles = await tx.select().from(userRoles).where(eq(userRoles.userId, actor));
-  if (!user?.active || !roles.some(row => allowed.includes(row.role))) throw new Error('EXTERNAL_CLOSURE_FORBIDDEN');
+  if (!hasExternalRole(user?.active === true, roles.map(row => row.role), allowed)) throw new Error('EXTERNAL_CLOSURE_FORBIDDEN');
 }
 
 export async function assertExternalClosurePdf(tx: DbTx, attachment: PreparedAttachment, actor: number): Promise<void> {
@@ -95,24 +110,30 @@ export async function assertExternalDraft(executor: DbExecutor, phase: Phase, ci
   return draft.documentVersionId;
 }
 
-export async function hasTrustedExternalClosure(executor: DbExecutor, phase: Phase): Promise<boolean> {
-  if (phase.status !== 'closed' || !phase.closedAt || await resolveInspectionManagementMode(phase.id, executor) !== 'external') return false;
+/** One trusted document for both M7 authority and applicant file visibility. */
+export async function trustedExternalClosureDocument(executor: DbExecutor, phase: Phase) {
+  if (phase.status !== 'closed' || !phase.closedAt || phase.phaseCode !== 'M6' || await resolveInspectionManagementMode(phase.id, executor) !== 'external') return null;
   const confirmationId = await activeExternalConfirmation(executor, phase.id, phase.requestId);
-  if (!confirmationId) return false;
+  if (!confirmationId) return null;
   const [circuit] = await executor.select().from(phaseClosureCircuits).where(and(eq(phaseClosureCircuits.phaseId, phase.id), ne(phaseClosureCircuits.status, 'cancelled')));
-  if (!circuit || circuit.status !== 'signed_returned' || !circuit.signedAt || !circuit.signatureSentAt || circuit.signedAt < circuit.signatureSentAt || circuit.signedAt.getTime() !== phase.closedAt.getTime() || circuit.signedDocumentUrl !== phase.closureDocumentUrl || circuit.signedDocumentUrl === circuit.draftDocumentUrl) return false;
+  if (!circuit || circuit.status !== 'signed_returned' || !circuit.signedAt || !circuit.signatureSentAt || circuit.signedAt < circuit.signatureSentAt || circuit.signedAt.getTime() !== phase.closedAt.getTime() || circuit.signedDocumentUrl !== phase.closureDocumentUrl || circuit.signedDocumentUrl === circuit.draftDocumentUrl) return null;
   const evidence = await circuitEvidence(executor, phase, circuit, confirmationId);
-  if (!evidence?.sent || !evidence.returned?.row.userId || !evidence.closed) return false;
+  if (!evidence?.sent || !evidence.returned?.row.userId || !evidence.closed) return null;
   const signed = await currentDocument(executor, phase.id, circuit.signedDocumentUrl, evidence.returned.row.userId);
-  if (!signed) return false;
+  if (!signed) return null;
   const { deposit, sent, returned, closed } = evidence;
   const [historical] = await executor.select({ draft: documentVersions, asset: uploadAssets }).from(documentVersions)
     .innerJoin(uploadAssets, eq(uploadAssets.fileUrl, documentVersions.fileUrl)).where(eq(documentVersions.id, Number(deposit.details.draftDocumentVersionId)));
-  if (!historical) return false;
+  if (!historical) return null;
   const { draft, asset } = historical;
-  return draft.ownerType === 'phase_closure_document' && draft.ownerId === phase.id && draft.fileUrl === circuit.draftDocumentUrl && !draft.isCurrent && !!draft.trashedAt &&
+  const valid = draft.ownerType === 'phase_closure_document' && draft.ownerId === phase.id && draft.fileUrl === circuit.draftDocumentUrl && !draft.isCurrent && !!draft.trashedAt &&
     asset.linkedOwnerType === 'phase_closure_document' && asset.linkedOwnerId === phase.id && asset.fileUrl === fileAddress(asset.id) && draft.mimeType === 'application/pdf' && asset.mimeType === 'application/pdf' &&
     draft.uploadedBy === circuit.createdBy && asset.uploadedByUserId === circuit.createdBy &&
     sent.row.id < returned.row.id && returned.row.id < closed.row.id && returned.row.userId === closed.row.userId &&
     [returned, closed].every(event => event.details.signedDocumentVersionId === signed.documentVersionId && event.details.draftDocumentVersionId === draft.id && event.details.signedDocumentUrl === circuit.signedDocumentUrl && event.details.closedAt === phase.closedAt!.toISOString());
+  return valid ? signed : null;
+}
+
+export async function hasTrustedExternalClosure(executor: DbExecutor, phase: Phase): Promise<boolean> {
+  return !!(await trustedExternalClosureDocument(executor, phase));
 }

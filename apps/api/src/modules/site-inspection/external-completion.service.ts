@@ -10,6 +10,10 @@ import { assertCompletionDate, parseConfirmation, parseRevocation } from './exte
 const CONFIRMED = 'M6_EXTERNAL_COMPLETION_CONFIRMED';
 const REVOKED = 'M6_EXTERNAL_COMPLETION_REVOKED';
 
+export function canConfirmExternalCompletion(active: boolean, roles: readonly string[], assigned: boolean): boolean {
+  return active && roles.some(role => role === 'SU' || role === 'dn_supervisor' || (role === 'dn_agent' && assigned));
+}
+
 /** Live final-team membership and live roles; the dossier is already locked. */
 async function assertAuthority(tx: DbTx, requestId: number, userId: number) {
   const assigned = await lockAssignedDossierTeamMember(tx, requestId, userId);
@@ -17,7 +21,7 @@ async function assertAuthority(tx: DbTx, requestId: number, userId: number) {
   // Role replacement updates the user before commit. A plain MVCC read while
   // holding the user lock avoids a cycle with its role deletion locks.
   const roles = await tx.select({ role: userRoles.role }).from(userRoles).where(eq(userRoles.userId, userId));
-  if (!user?.active || !roles.some(({ role }) => role === 'SU' || role === 'dn_supervisor' || (role === 'dn_agent' && assigned))) {
+  if (!canConfirmExternalCompletion(user?.active === true, roles.map(row => row.role), assigned)) {
     throw new Error('EXTERNAL_COMPLETION_FORBIDDEN');
   }
 }
@@ -39,14 +43,18 @@ async function lockContext(tx: DbTx, phaseId: number, userId: number) {
   return { phase, tracking };
 }
 
-async function assertNoDeposit(tx: DbTx, phase: typeof phases.$inferSelect): Promise<void> {
+export async function hasExternalDepositEvidence(tx: DbExecutor, phase: typeof phases.$inferSelect): Promise<boolean> {
   const phaseId = phase.id;
   // Includes cancelled circuits and superseded documents, not just the active circuit.
   const [circuit] = await tx.select({ id: phaseClosureCircuits.id }).from(phaseClosureCircuits).where(eq(phaseClosureCircuits.phaseId, phaseId)).limit(1);
   const [attempt] = await tx.select({ id: inspectionM6Closures.id }).from(inspectionM6Closures).where(eq(inspectionM6Closures.phaseId, phaseId)).limit(1);
   const [document] = await tx.select({ id: documentVersions.id }).from(documentVersions).where(and(eq(documentVersions.ownerType, 'phase_closure_document'), eq(documentVersions.ownerId, phaseId))).limit(1);
   const [depositAudit] = await tx.select({ id: auditLogs.id }).from(auditLogs).where(and(eq(auditLogs.requestId, phase.requestId), eq(auditLogs.module, 'M6'), inArray(auditLogs.action, ['PHASE_CLOSURE_CREATED', 'INSPECTION_M6_CLOSURE_COURRIER_DEPOSITED']))).limit(1);
-  if (circuit || attempt || document || depositAudit || phase.closureDocumentUrl) throw new Error('EXTERNAL_COMPLETION_COURRIER_DEPOSITED');
+  return !!(circuit || attempt || document || depositAudit || phase.closureDocumentUrl);
+}
+
+async function assertNoDeposit(tx: DbTx, phase: typeof phases.$inferSelect): Promise<void> {
+  if (await hasExternalDepositEvidence(tx, phase)) throw new Error('EXTERNAL_COMPLETION_COURRIER_DEPOSITED');
 }
 
 async function latestEvent(tx: DbExecutor, phaseId: number) {

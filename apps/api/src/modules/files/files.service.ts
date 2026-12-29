@@ -13,6 +13,7 @@ import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membe
 import { isInspectionM6ClosureOwnerType, isInspectionPacOwnerType, isInspectionResultEvidenceOwnerType, isM7DeliverableOwnerType } from '../uploads/uploads.types.js';
 import { validateFileContent } from '../uploads/file-content-validation.js';
 import { loadInspectionOversightReader } from '../site-inspection/oversight/oversight.access.js';
+import { loadExternalReader } from '../site-inspection/external-closure.policy.js';
 import {
   loadInspectionResultFacts,
   toInspectionResultEvidenceView,
@@ -31,6 +32,11 @@ export async function authorizeFile(actor: FileActor, id: number): Promise<Store
   const asset = await findAsset(id);
   if (!asset) return null;
   const context = await resolveAssetContext(asset, createDbFileContextStore(db));
+  if (context.kind === 'dossier' && context.externalM6Closure && actor.kind === 'staff') {
+    const reader = await loadExternalReader(db, actor.userId);
+    if (!reader.active) return null;
+    actor = { ...actor, roles: reader.roles };
+  }
   // Transmitted plans fail closed on broken evidence even for maintenance SU.
   if (asset.linkedOwnerType === 'inspection_audit_plan' && context.kind !== 'dossier') return null;
   if (isInspectionResultEvidenceOwnerType(asset.linkedOwnerType) && context.kind !== 'dossier') return null;

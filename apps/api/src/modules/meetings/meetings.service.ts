@@ -1,5 +1,6 @@
 import { eq, ne, and, or, gte, inArray, lt, notInArray, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db/index.js';
+import { isOperationalPhase, resolveInspectionManagementMode } from '../site-inspection/external-tracking.js';
 import {
   applicants,
   meetings,
@@ -210,7 +211,7 @@ async function cockpitRows(conditions: SQL[]): Promise<CockpitRow[]> {
     .innerJoin(organisations, eq(requests.organisationId, organisations.id))
     .innerJoin(applicants, eq(requests.applicantId, applicants.id))
     .innerJoin(users, eq(meetings.dnAgentId, users.id))
-    .where(and(...conditions))
+    .where(and(...conditions, isOperationalPhase(db)))
     .orderBy(meetings.scheduledAt);
 }
 
@@ -357,7 +358,7 @@ export async function listApplicantMeetings(applicantId: number): Promise<Applic
   const rows = await db
     .select({ meeting: meetings, phase: phases, request: requests })
     .from(meetings)
-    .innerJoin(phases, eq(meetings.phaseId, phases.id))
+    .innerJoin(phases, and(eq(meetings.phaseId, phases.id), isOperationalPhase(db)))
     .innerJoin(requests, eq(phases.requestId, requests.id))
     .where(eq(requests.applicantId, applicantId))
     .orderBy(meetings.scheduledAt);
@@ -512,6 +513,7 @@ export async function getMeetingForAuthorizedActor(
   if (!meeting) throw new Error('MEETING_NOT_FOUND');
 
   const [phase] = await db.select().from(phases).where(eq(phases.id, meeting.phaseId));
+  if (phase?.phaseCode === 'M6' && await resolveInspectionManagementMode(phase.id, db) === 'external') throw new Error('MEETING_NOT_FOUND');
   const [request] = phase
     ? await db.select().from(requests).where(eq(requests.id, phase.requestId))
     : [];

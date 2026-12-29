@@ -12,7 +12,9 @@ import {
   inspectionExternalTracking,
 } from '../../shared/db/schema.js';
 import { getBooleanValue, INSPECTION_EXTERNALIZATION_KEY } from '../system-parameters/system-parameters.service.js';
-import { assertInternalInspection } from './external-tracking.js';
+import { assertInternalInspection, isOperationalPhase, resolveInspectionManagementMode } from './external-tracking.js';
+import { externalInspectionBundle } from './external-projection.js';
+import { EXTERNAL_SIGNATURE_ROLES, loadExternalReader } from './external-closure.policy.js';
 import { logAudit } from '../auth/auth.service.js';
 import type { PreparedAttachment } from '../uploads/upload-attachment.js';
 import { attachPaymentInvoice, attachPaymentProof } from '../payments/payment-documents.js';
@@ -115,7 +117,7 @@ export async function openSiteInspectionPhase(
 }
 
 // ── Bundle ────────────────────────────────────────────────────────────────
-export async function getBundleForRequest(requestId: number, audience: 'dn' | 'applicant' | 'finance' | 'other' = 'dn', viewerRoles: readonly string[] = [], viewerId?: number): Promise<SiteInspectionBundle> {
+export async function getBundleForRequest(requestId: number, audience: 'dn' | 'applicant' | 'finance' | 'other' | 'courrier' = 'dn', viewerRoles: readonly string[] = [], viewerId?: number): Promise<SiteInspectionBundle> {
   const [phase] = await db
     .select()
     .from(phases)
@@ -124,6 +126,8 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
   if (!phase) {
     return { phase: null, payment: null, siteVisit: null, inspection: null };
   }
+
+  if (await resolveInspectionManagementMode(phase.id, db) === 'external') return externalInspectionBundle(db, phase, audience, viewerId);
 
   const [payment] = await db.select().from(payments).where(eq(payments.phaseId, phase.id));
 
@@ -182,6 +186,7 @@ export async function getBundleForRequest(requestId: number, audience: 'dn' | 'a
     if (records) resultEvidence.m6Closure = toM6ClosureView(records, closureContextOf(resultFacts!, resultEvidence));
   }
   return {
+    managementMode: 'internal',
     ...(execution?.managedInspection ? { managedInspection: true, executionStage: execution.executionStage, performedAt: execution.performedAt, recordedAt: execution.recordedAt, performedBy: execution.performedBy, resultPackageId: execution.resultPackageId, executionPlanId: execution.planId, executionDocumentVersionId: execution.documentVersionId, executionBlocker: execution.blockerCode } : {}),
     ...(planning ? audience === 'finance' ? { planningStage: planning.planningStage, planningBlocker: planning.planningBlocker,
       capabilities: { canUploadPlan: false, canConfirmPlan: false, canRequestRevision: false, canSendInvoice: planning.capabilities.canSendInvoice } } : planning : {}),
@@ -223,7 +228,14 @@ async function legacyCapabilities(
   };
 }
 
-export type InspectionReadAudience = 'dn' | 'finance' | 'other' | 'oversight';
+export type InspectionReadAudience = 'dn' | 'finance' | 'other' | 'oversight' | 'courrier';
+
+export async function requestHasExternalM6(requestId: number): Promise<boolean> {
+  const [row] = await db.select({ id: phases.id }).from(phases)
+    .innerJoin(inspectionExternalTracking, eq(inspectionExternalTracking.phaseId, phases.id))
+    .where(and(eq(phases.requestId, requestId), eq(phases.phaseCode, 'M6')));
+  return !!row;
+}
 
 /** Staff read audience of a dossier's M6 bundle, in a fixed order: DN/SU,
  *  Finance, final team. INSPECTION-V2G - anyone else is served only as the
@@ -232,8 +244,14 @@ export type InspectionReadAudience = 'dn' | 'finance' | 'other' | 'oversight';
  *  includes an r3_agent still assigned to a legacy visit: the former `other`
  *  mission view (held / verdict) is gone; a legacy operator who is on the
  *  final team is already served as `dn`. */
-export async function resolveInspectionReadAudience(requestId: number, userId: number, roles: readonly string[]): Promise<InspectionReadAudience> {
+export async function resolveInspectionReadAudience(requestId: number, userId: number, roles: readonly string[], external = false): Promise<InspectionReadAudience> {
+  if (external) {
+    const reader = await loadExternalReader(db, userId);
+    if (!reader.active) throw new Error('SITE_VISIT_NOT_ASSIGNED');
+    roles = reader.roles;
+  }
   if (roles.some(role => ['dn_agent','dn_supervisor','SU'].includes(role))) return 'dn';
+  if (external && roles.some(role => EXTERNAL_SIGNATURE_ROLES.includes(role))) return 'courrier';
   if (roles.includes('s5_agent')) return 'finance';
   if (await isAssignedDossierTeamMember(db, requestId, userId)) return 'dn';
   const reader = await loadInspectionOversightReader(db, userId);
@@ -538,7 +556,7 @@ export async function getMyQueue(viewer: { userId: number; roles: readonly strin
         eq(meetings.meetingType, 'site_visit'),
         // One row per dossier: a superseded visit would list it twice.
         ne(meetings.status, 'rescheduled'),
-        undefined
+        isOperationalPhase(db)
       )
     )
     .orderBy(desc(meetings.scheduledAt));

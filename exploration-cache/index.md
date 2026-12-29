@@ -24,6 +24,8 @@ This folder is the living technical memory for AIDN v2. Notion is the shared hig
 
 ## Project Knowledge
 
+- [M6-EXT-04D backend handoff](06-workflows/M6_EXT_04D_BACKEND.md) — Finance isolation, external bundle contract, capability and applicant privacy rules.
+
 | File                                                                                           | Purpose                                                                          |
 | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | [`project/overview.md`](project/overview.md)                                                   | What AIDN is, context, CDC summary                                               |

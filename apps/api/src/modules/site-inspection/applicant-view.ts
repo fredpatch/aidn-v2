@@ -1,4 +1,4 @@
-import type { SiteInspectionBundle, SiteVisitView } from './site-inspection.types.js';
+import type { ExternalTrackingView, SiteInspectionBundle, SiteVisitView } from './site-inspection.types.js';
 import type { ApplicantAuditPlanView } from './audit-plan/audit-plan.types.js';
 import { toApplicantAuditPlanView } from './audit-plan/audit-plan.view.js';
 import type { InspectionFncPacView, ResultEvidenceFileView } from './result-evidence/result-evidence.types.js';
@@ -53,7 +53,8 @@ export interface ApplicantPacView {
   integrityBlocker: string | null;
 }
 
-export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle, 'siteVisit' | 'inspection' | 'currentAuditPlan' | 'auditPlanHistory' | 'capabilities' | 'planningBlocker' | 'managedInspection' | 'executionStage' | 'performedAt' | 'recordedAt' | 'performedBy' | 'resultPackageId' | 'executionPlanId' | 'executionDocumentVersionId' | 'executionBlocker' | 'resultEvidence'> {
+export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle, 'siteVisit' | 'inspection' | 'currentAuditPlan' | 'auditPlanHistory' | 'capabilities' | 'planningBlocker' | 'managedInspection' | 'executionStage' | 'performedAt' | 'recordedAt' | 'performedBy' | 'resultPackageId' | 'executionPlanId' | 'executionDocumentVersionId' | 'executionBlocker' | 'resultEvidence' | 'externalTracking'> {
+  externalTracking?: Pick<ExternalTrackingView, 'confirmedAt' | 'closureState' | 'officialClosureTrusted'>;
   currentAuditPlan?: ApplicantAuditPlanView | null;
   capabilities?: { canConfirmPlan: boolean; canRequestRevision: boolean };
   siteVisit: ApplicantSiteVisitView | null;
@@ -131,6 +132,18 @@ function applicantClosureCourrier(bundle: SiteInspectionBundle): ApplicantClosur
 /** Applicant view of the M6 bundle. Site visit fields are whitelisted, so a
  *  field added to SiteVisitView later stays hidden until listed here. */
 export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): ApplicantSiteInspectionBundle {
+  if (bundle.managementMode === 'external') {
+    const tracking = bundle.externalTracking;
+    const signed = tracking?.officialClosureTrusted ? tracking.signedCourrier : null;
+    const inProgress = tracking?.closureState === 'submitted' || tracking?.closureState === 'in_signature_circuit';
+    return {
+      managementMode: 'external', phase: bundle.phase, payment: null, siteVisit: null, inspection: null,
+      ...(tracking ? { externalTracking: { confirmedAt: tracking.confirmedAt, closureState: tracking.closureState, officialClosureTrusted: tracking.officialClosureTrusted } } : {}),
+      closureMeetingCrToSign: null, closureMeetingCrSignature: null, resultDossier: null,
+      closureCourrier: signed && bundle.phase?.closedAt ? { state: 'closed', closedAt: bundle.phase.closedAt, signedCourrier: signed }
+        : inProgress ? { state: 'in_progress' } : null,
+    };
+  }
   const visit = bundle.siteVisit;
   const result = bundle.resultEvidence;
   const prepared = applicantFile(result?.closureMeetingReport.prepared.document ?? null);
@@ -156,6 +169,7 @@ export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): A
       }
     : null;
   return {
+    ...(bundle.managementMode ? { managementMode: bundle.managementMode } : {}),
     ...(bundle.planningStage !== undefined ? {
       planningStage: bundle.planningStage,
       currentAuditPlan: bundle.currentAuditPlan ? toApplicantAuditPlanView(bundle.currentAuditPlan) : null,

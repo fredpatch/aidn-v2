@@ -75,6 +75,173 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
   const events = async (request: number) => (await pool.query('SELECT * FROM audit_logs WHERE request_id=$1 ORDER BY id',[request])).rows;
   const tracking = (phase: number) => one('SELECT * FROM inspection_external_tracking WHERE phase_id=$1',[phase]);
 
+  it('isolates external payment residue from Finance, applicant actions and the inspection bundle', async () => {
+    const external = await dossier(), internal = await dossier(false);
+    const finance = await import('../payments/finance-queue.js');
+    const applicantActions = await import('../applicant-actions/applicant-actions.rows.js');
+    const { getDashboardSummary } = await import('../dashboard/dashboard.service.js');
+    const { getAnalyticsOverview, defaultAnalyticsFilters } = await import('../analytics/analytics.service.js');
+    const filters = defaultAnalyticsFilters();
+    const baseline = (await getDashboardSummary('this_month',['s5_agent'])).metrics.find(metric=>metric.key==='pending_payments')?.value;
+    const analyticsBaseline = (await getAnalyticsOverview(filters)).blockingPoints.find(metric=>metric.key==='payment_blockers')?.value;
+    assert.equal((await inspection.getBundleForRequest(external.request,'dn',['SU'],su)).payment,null);
+    await pool.query("INSERT INTO payments(phase_id,status,invoice_file_url) VALUES($1,'pending_validation','invoice'),($2,'pending_validation','invoice')",[external.phase,internal.phase]);
+    const m5 = (await one("INSERT INTO phases(request_id,phase_code,status,closed_at) VALUES($1,'M5','closed',now()) RETURNING id",[external.request])).id;
+    const m7 = (await one("INSERT INTO phases(request_id,phase_code) VALUES($1,'M7') RETURNING id",[internal.request])).id;
+    await pool.query("INSERT INTO payments(phase_id,status) VALUES($1,'pending_validation'),($2,'pending_validation')",[m5,m7]);
+    const queue = await finance.getFinanceQueue();
+    assert.ok(!queue.items.some(row => row.phaseId === external.phase));
+    for (const phaseId of [internal.phase,m5,m7]) assert.ok(queue.items.some(row => row.phaseId === phaseId && row.bucket === 'proof_to_validate'));
+    assert.equal((await getDashboardSummary('this_month',['s5_agent'])).metrics.find(metric=>metric.key==='pending_payments')?.value,Number(baseline)+3);
+    assert.equal((await getAnalyticsOverview(filters)).blockingPoints.find(metric=>metric.key==='payment_blockers')?.value,String(Number(analyticsBaseline)+3));
+    const bundle = await inspection.getBundleForRequest(external.request,'dn',['SU'],su);
+    assert.equal(bundle.managementMode,'external');
+    assert.equal(bundle.payment,null);
+    assert.equal(bundle.planningBlocker,undefined);
+    assert.equal(bundle.executionBlocker,undefined);
+    assert.equal((await inspection.getBundleForRequest(internal.request)).managementMode,'internal');
+    for (const status of ['awaiting_invoice','awaiting_proof','validated','rejected']) {
+      await pool.query('UPDATE payments SET status=$2 WHERE phase_id=$1',[external.phase,status]);
+      assert.ok(!(await finance.getFinanceQueue()).items.some(row=>row.phaseId===external.phase),status);
+    }
+    await pool.query("UPDATE payments SET status='awaiting_proof' WHERE phase_id=$1",[external.phase]);
+    const rows = await applicantActions.loadApplicantActionRows({applicantId:external.applicant});
+    assert.ok(!rows.payments.some(row=>row.phaseId===external.phase));
+    const cockpit = await (await import('../requests/requests.service.js')).listRequestCockpit(su);
+    const item = cockpit.items.find(row=>row.id===external.request);
+    assert.equal(item?.nextActionLabel,'Suivi administratif M6');
+  });
+
+  it('projects authoritative external confirmation and administrative capabilities without leaking applicant metadata', async () => {
+    const d = await dossier();
+    const applicant = await import('./applicant-view.js');
+    const generic = await import('../phase-closure/phase-closure.service.js');
+    const unconfirmed = await inspection.getBundleForRequest(d.request,'dn',['SU'],su);
+    assert.equal(unconfirmed.externalTracking?.confirmationId,null);
+    assert.equal(unconfirmed.capabilities?.canConfirmExternalCompletion,true);
+    assert.equal(unconfirmed.capabilities?.canDeposit,false);
+    const confirmation = await confirm(d.phase,su,{externalReference:'EXT-123',confirmationNote:'private observation'});
+    const confirmed = await inspection.getBundleForRequest(d.request,'dn',['SU'],su);
+    assert.equal(confirmed.externalTracking?.confirmationId,confirmation.confirmationId);
+    assert.equal(confirmed.externalTracking?.confirmationNote,'private observation');
+    assert.equal(confirmed.capabilities?.canRevokeExternalCompletion,true);
+    assert.equal(confirmed.capabilities?.canDeposit,true);
+    const draft = await pdf(su);
+    const circuit = await generic.startPhaseClosure(d.phase,su,draft);
+    const submitted = await inspection.getBundleForRequest(d.request,'dn',['SU'],su);
+    assert.equal(submitted.capabilities?.canRevokeExternalCompletion,false);
+    assert.equal(submitted.capabilities?.canSendToDg,true);
+    await generic.cancelPhaseClosure(circuit.id,su,'Correction');
+    const cancelled = await inspection.getBundleForRequest(d.request,'dn',['SU'],su);
+    assert.equal(cancelled.capabilities?.canDeposit,true);
+    assert.equal(cancelled.capabilities?.canRevokeExternalCompletion,false);
+    const secondDraft = await pdf(su);
+    const retry = await generic.startPhaseClosure(d.phase,su,secondDraft);
+    await generic.markPhaseClosureInCircuit(retry.id,su);
+    const scan = await pdf(su);
+    await generic.recordPhaseClosureReturn(retry.id,su,scan);
+    const closed = await inspection.getBundleForRequest(d.request,'dn',['SU'],su);
+    assert.equal(closed.externalTracking?.officialClosureTrusted,true);
+    assert.equal(closed.capabilities?.canOpenM7,true);
+    const portal = applicant.toApplicantSiteInspectionBundle(await inspection.getBundleForRequest(d.request,'applicant'));
+    assert.equal(portal.managementMode,'external');
+    assert.equal(portal.payment,null);
+    assert.equal(portal.closureCourrier?.state,'closed');
+    const json = JSON.stringify(portal);
+    for (const secret of ['confirmationId','confirmationNote','confirmedByUserId','private observation','EXT-123','capabilities','draftDocumentUrl']) assert.ok(!json.includes(secret),secret);
+    const { authorizeFile } = await import('../files/files.service.js');
+    const other = await dossier();
+    assert.ok(await authorizeFile({kind:'applicant',applicantId:d.applicant},scan.assetId));
+    assert.equal(await authorizeFile({kind:'applicant',applicantId:other.applicant},scan.assetId),null);
+    assert.equal(await authorizeFile({kind:'applicant',applicantId:d.applicant},secondDraft.assetId),null);
+    assert.equal(await authorizeFile({kind:'applicant',applicantId:d.applicant},draft.assetId),null);
+  });
+
+  it('enforces external bundle HTTP ownership and live authorization with role-specific capability and metadata views', async () => {
+    const d = await dossier(), other = await dossier();
+    const agent = await actor('dn_agent'), stranger = await actor('assistant_dn'), reception = await actor('reception'), finance = await actor('s5_agent'), inactive = await actor('SU',false);
+    const team = (await one("INSERT INTO dossier_teams(request_id,approval_number,finalized_by,finalized_at) VALUES($1,'EXTD',$2,now()) RETURNING id",[d.request,su])).id;
+    await pool.query('INSERT INTO dossier_team_members(team_id,user_id) VALUES($1,$2)',[team,agent]);
+    const express = (await import('express')).default;
+    const cookies = (await import('cookie-parser')).default;
+    const route = (await import('./site-inspection.route.js')).default;
+    const jwt = await import('../../shared/utils/jwt.js');
+    const guards = await import('../../shared/guards/auth.middleware.js');
+    const app = express(); app.use(cookies()); app.use(express.json()); app.use(route);
+    const server = app.listen(0,'127.0.0.1');
+    await new Promise<void>(resolve=>server.once('listening',resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/by-request/`;
+    const staffCookie = (id:number,role:string) => `${guards.ACCESS_TOKEN_COOKIE}=${jwt.signAccessToken({kind:'staff',userId:id,employeeCode:'EXTD',roles:[role]})}`;
+    const applicantCookie = `${guards.APPLICANT_ACCESS_TOKEN_COOKIE}=${jwt.signApplicantAccessToken({kind:'applicant',applicantId:d.applicant,organisationId:1,email:'extd@app.test',authVersion:1})}`;
+    const get = (request:number,cookie='')=>fetch(`${base}${request}`,{headers:{cookie}});
+    try {
+      assert.equal((await get(d.request)).status,401);
+      assert.equal((await get(d.request,staffCookie(stranger,'SU'))).status,403);
+      assert.equal((await get(d.request,staffCookie(inactive,'SU'))).status,403);
+      assert.equal((await get(other.request,applicantCookie)).status,404);
+      const assigned = await (await get(d.request,staffCookie(agent,'dn_agent'))).json() as import('./site-inspection.types.js').SiteInspectionBundle;
+      const unassigned = await (await get(other.request,staffCookie(agent,'dn_agent'))).json() as import('./site-inspection.types.js').SiteInspectionBundle;
+      assert.equal(assigned.capabilities?.canConfirmExternalCompletion,true);
+      assert.equal(assigned.capabilities?.canDeposit,false);
+      assert.equal(unassigned.capabilities?.canConfirmExternalCompletion,false);
+      const confirmation = await confirm(d.phase,agent,{confirmationNote:'private admin'});
+      const confirmed = await (await get(d.request,staffCookie(agent,'dn_agent'))).json() as import('./site-inspection.types.js').SiteInspectionBundle;
+      assert.equal(confirmed.externalTracking?.confirmationId,confirmation.confirmationId);
+      assert.equal(confirmed.externalTracking?.confirmationNote,'private admin');
+      await confirm(other.phase,su,{confirmationNote:'other dossier'});
+      const foreign = await (await get(other.request,staffCookie(agent,'dn_agent'))).json() as import('./site-inspection.types.js').SiteInspectionBundle;
+      assert.equal(foreign.externalTracking?.confirmationNote,undefined);
+      assert.equal(foreign.externalTracking?.confirmedByUserId,undefined);
+      assert.equal(foreign.capabilities?.canRevokeExternalCompletion,false);
+      const generic = await import('../phase-closure/phase-closure.service.js');
+      const draft = await pdf(su);
+      const circuit = await generic.startPhaseClosure(d.phase,su,draft);
+      await assert.rejects(generic.getPhaseClosureState(d.phase,stranger),/EXTERNAL_CLOSURE_FORBIDDEN/);
+      const { authorizeFile } = await import('../files/files.service.js');
+      assert.equal(await authorizeFile({kind:'staff',userId:stranger,roles:['SU']},draft.assetId),null);
+      assert.equal(await authorizeFile({kind:'staff',userId:finance,roles:['s5_agent']},draft.assetId),null);
+      assert.ok(await authorizeFile({kind:'staff',userId:reception,roles:['reception']},draft.assetId));
+      const dg = await (await get(d.request,staffCookie(reception,'reception'))).json() as import('./site-inspection.types.js').SiteInspectionBundle;
+      assert.equal(dg.capabilities?.canSendToDg,true);
+      assert.equal(dg.capabilities?.canDeposit,false);
+      assert.equal(dg.externalTracking?.confirmationNote,undefined);
+      await generic.markPhaseClosureInCircuit(circuit.id,reception);
+      const sent = await (await get(d.request,staffCookie(reception,'reception'))).json() as import('./site-inspection.types.js').SiteInspectionBundle;
+      assert.equal(sent.capabilities?.canRecordSignedReturn,true);
+      const fin = await (await get(d.request,staffCookie(finance,'s5_agent'))).json() as import('./site-inspection.types.js').SiteInspectionBundle;
+      assert.equal(fin.payment,null); assert.equal(fin.externalTracking?.confirmationId,undefined); assert.equal(fin.capabilities,undefined);
+      const applicantResponse = await get(d.request,applicantCookie);
+      assert.equal(applicantResponse.status,200);
+      const applicantJson=await applicantResponse.json() as import('./applicant-view.js').ApplicantSiteInspectionBundle;
+      assert.equal(applicantJson.managementMode,'external');
+      assert.equal(applicantJson.closureCourrier?.state,'in_progress');
+      assert.equal(applicantJson.capabilities,undefined);
+      assert.ok(!JSON.stringify(applicantJson).includes('private admin'));
+    } finally { await new Promise<void>(resolve=>server.close(()=>resolve())); }
+  });
+
+  it('keeps Finance and applicant-action query counts bounded as external dossiers with payment residue grow', async () => {
+    const { db } = await import('../../shared/db/index.js');
+    const { getFinanceQueue } = await import('../payments/finance-queue.js');
+    const { loadApplicantActionRows } = await import('../applicant-actions/applicant-actions.rows.js');
+    const client = db.$client;
+    async function countQueries(action: () => Promise<unknown>) {
+      const original = client.query.bind(client);
+      let count = 0;
+      client.query = ((...args: unknown[]) => { count++; return Reflect.apply(original,client,args); }) as typeof client.query;
+      try { await action(); return count; }
+      finally { client.query = original as typeof client.query; }
+    }
+    const financeBefore = await countQueries(()=>getFinanceQueue());
+    const applicantBefore = await countQueries(()=>loadApplicantActionRows({}));
+    for (let index=0; index<5; index++) {
+      const d = await dossier();
+      await pool.query("INSERT INTO payments(phase_id,status,invoice_file_url) VALUES($1,'awaiting_proof','residue')",[d.phase]);
+    }
+    assert.equal(await countQueries(()=>getFinanceQueue()),financeBefore);
+    assert.equal(await countQueries(()=>loadApplicantActionRows({})),applicantBefore);
+  });
+
   async function pdf(user: number, bytes = '%PDF-1.4\n%%EOF\n') {
     const { UPLOADS_ROOT } = await import('../../shared/uploads-root.js');
     const { prepareUploadAttachment } = await import('../uploads/upload-attachment.js');
@@ -582,6 +749,26 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
       ['generic cancel',() => generic.cancelPhaseClosure(circuit,su,'x')],
       ['generic asset link',() => uploads.linkOrRelinkUploadAsset({uploadAssetId:staffAsset,ownerType:'payment_invoice',ownerId:payment,actorUserId:su})],
     ];
+    const bundle = await inspection.getBundleForRequest(d.request,'dn',['SU'],su);
+    assert.equal(bundle.payment,null);
+    assert.equal(bundle.siteVisit,null);
+    assert.equal(bundle.inspection,null);
+    assert.equal(bundle.resultEvidence,undefined);
+    assert.equal(bundle.currentAuditPlan,undefined);
+    assert.equal(bundle.externalTracking?.closureState,'anomaly');
+    assert.equal(bundle.externalTracking?.closure,null);
+    const own = await (await import('../applicant-actions/applicant-actions.service.js')).listApplicantActions(d.applicant);
+    assert.equal(own.length,0);
+    const meetingService = await import('../meetings/meetings.service.js');
+    assert.ok(!(await meetingService.listApplicantMeetings(d.applicant)).some(row=>row.id===visit));
+    await assert.rejects(meetingService.getMeeting(visit,{applicant:{applicantId:d.applicant}}),/MEETING_NOT_FOUND/);
+    const queue = await inspection.getMyQueue({userId:su,roles:['SU']});
+    assert.ok(!queue.items.some(row=>row.phaseId===d.phase));
+    const oversight = await (await import('./oversight/oversight.service.js')).listInspectionOversight();
+    assert.ok(!oversight.items.some(row=>row.requestId===d.request));
+    const { getAnalyticsOverview, defaultAnalyticsFilters } = await import('../analytics/analytics.service.js');
+    const analytics = await getAnalyticsOverview(defaultAnalyticsFilters());
+    assert.ok(!analytics.meetingFollowUps.missingR3Opinions.some(row=>row.meetingId===visit));
     for (const [label,operation] of operations) {
       const expected = label === 'generic return' ? /INVALID_PHASE_CLOSURE_TRANSITION/ : label === 'generic send' || label === 'generic cancel' ? /EXTERNAL_CLOSURE_PROVENANCE_INVALID/ : /EXTERNAL_INSPECTION_MUTATION_FORBIDDEN/;
       await assert.rejects(operation(),expected,label);

@@ -24,9 +24,10 @@ import { FORMAL_MEETING_AUTHORITY_ACTION, type FormalMeetingAuthorityDecision } 
 import { loadCurrentAuditPlans } from '../site-inspection/audit-plan/audit-plan.facts.js';
 import { verifyAuditPlanDocuments } from '../site-inspection/audit-plan/audit-plan.evidence.js';
 import { derivePacState } from '../site-inspection/pac/pac.policy.js';
+import { isExternalM6, isOperationalPhase } from '../site-inspection/external-tracking.js';
 
 export interface ApplicantActionRows {
-  phases: Array<{ id: number; requestId: number; requestReference: string; requestStatus: string; phaseCode: string; status: string }>;
+  phases: Array<{ id: number; requestId: number; requestReference: string; requestStatus: string; phaseCode: string; status: string; externalM6?: boolean }>;
   meetings: Array<{
     id: number; phaseId: number; meetingType: string; status: string; confirmationStatus: string;
     scheduledAt: Date; crDocumentUrl: string | null; signedCrDocumentUrl: string | null;
@@ -82,6 +83,7 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
           requestStatus: requests.status,
           phaseCode: phases.phaseCode,
           status: phases.status,
+          externalM6: isExternalM6(db).mapWith(Boolean),
         })
         .from(phases)
         .innerJoin(requests, eq(requests.id, phases.requestId))
@@ -101,7 +103,7 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
         .from(meetings)
         .innerJoin(phases, eq(phases.id, meetings.phaseId))
         .innerJoin(requests, eq(requests.id, phases.requestId))
-        .where(where),
+        .where(and(where, isOperationalPhase(db))),
       db
         .select({
           id: preliminaryEvaluationForms.id,
@@ -145,7 +147,7 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
         .from(payments)
         .innerJoin(phases, eq(phases.id, payments.phaseId))
         .innerJoin(requests, eq(requests.id, phases.requestId))
-        .where(where),
+        .where(and(where, isOperationalPhase(db))),
       db
         .select({
           id: documentEvaluations.id,
@@ -189,10 +191,10 @@ export async function loadApplicantActionRows(scope: ApplicantActionScope): Prom
         .innerJoin(requests, eq(requests.id, phases.requestId))
         .leftJoin(inspectionFncs, eq(inspectionFncs.resultPackageId, inspectionResultPackages.id))
         .leftJoin(inspectionFncPacSubmissions, eq(inspectionFncPacSubmissions.fncId, inspectionFncs.id))
-        .where(and(where, eq(phases.phaseCode, 'M6')))
+        .where(and(where, eq(phases.phaseCode, 'M6'), isOperationalPhase(db)))
         .orderBy(asc(inspectionResultPackages.id), asc(inspectionFncs.id), asc(inspectionFncPacSubmissions.revisionNumber)),
     ]);
-  const currentPlans = await loadCurrentAuditPlans(db, phaseRows.filter(p => p.phaseCode === 'M6').map(p => p.id));
+  const currentPlans = await loadCurrentAuditPlans(db, phaseRows.filter(p => p.phaseCode === 'M6' && !p.externalM6).map(p => p.id));
   const evidence = await verifyAuditPlanDocuments(db, [...currentPlans.values()]);
   return {
     phases: phaseRows,

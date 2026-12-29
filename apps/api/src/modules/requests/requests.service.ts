@@ -374,8 +374,9 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
   ]);
 
   const phaseRowsByRequestId = groupBy(actionRows.phases, (phase) => phase.requestId);
-  const inspectionInvoiceDecisions = await loadInspectionInvoiceDecisions(db, actionRows.phases.filter(p => p.phaseCode === 'M6').map(p => p.id));
-  const inspectionExecutionDecisions = await loadInspectionExecutionDecisions(db, actionRows.phases.filter(p => p.phaseCode === 'M6').map(p => p.id), { userId: viewerUserId ?? 0 });
+  const internalM6Ids = actionRows.phases.filter(p => p.phaseCode === 'M6' && !p.externalM6).map(p => p.id);
+  const inspectionInvoiceDecisions = await loadInspectionInvoiceDecisions(db, internalM6Ids);
+  const inspectionExecutionDecisions = await loadInspectionExecutionDecisions(db, internalM6Ids, { userId: viewerUserId ?? 0 });
   const inspectionPlanByPhaseId = new Map((actionRows.inspectionPlans ?? []).map(p => [p.phaseId, p]));
   const [preliminaryFacts, verifiedFormalReturns, formalGateDocuments, formalFinalReports, formalGateProvenance] = await Promise.all([
     loadPreliminaryArtifactsForRequests(db, actionRows.phases.filter((phase) => phase.phaseCode === 'M3').map((phase) => phase.requestId)),
@@ -554,6 +555,7 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
       formalDnCircuitStatus: formalDnByRequestId.get(requestId)?.status ?? null,
       formalGateMissing: open.phaseCode === 'M4' && (formalGateDocuments.get(requestId) !== true || formalGateProvenance.get(requestId) !== true),
       openPhasePayment: payment ? { status: payment.status, invoiceFileUrl: payment.invoiceFileUrl } : null,
+      externalM6: row.externalM6,
       inspectionPlan: inspectionPlanByPhaseId.get(row.id) ?? null,
       inspectionInvoiceAllowed: inspectionInvoiceDecisions.get(row.id)?.allowed ?? false,
       inspectionExecution: inspectionExecutionDecisions.get(row.id),
@@ -589,6 +591,7 @@ export async function listRequestCockpit(viewerUserId?: number): Promise<Request
       phases: phasesSummary,
       applicantActions: actionsByRequestId.get(row.request.id) ?? [],
       m5DocumentsAwaitingVerdict: summary.pending,
+      externalM6: phaseRowsByRequestId.get(row.request.id)?.some(phase => phase.externalM6),
       preliminaryWorkflow: preliminaryFacts.has(row.request.id) ? derivePreliminaryWorkflow(preliminaryFacts.get(row.request.id)!) : undefined,
       ...openPhaseFacts(row.request.id, phasesSummary),
     });

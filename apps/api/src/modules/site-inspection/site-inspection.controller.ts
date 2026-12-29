@@ -77,13 +77,14 @@ export async function getBundle(req: Request, res: Response): Promise<void> {
       return;
     }
     const roles = req.user?.roles ?? [];
-    const staffAudience = req.user ? await inspectionService.resolveInspectionReadAudience(requestId, req.user.userId, roles) : null;
+    const external = req.user ? await inspectionService.requestHasExternalM6(requestId) : false;
+    const staffAudience = req.user ? await inspectionService.resolveInspectionReadAudience(requestId, req.user.userId, roles, external) : null;
     // INSPECTION-V2G - FB-25: the Cellule Inspection reads an explicit
     // whitelist, never the internal bundle with hidden parts. Staff only:
     // an applicant caller never has a staff audience.
-    const oversight = staffAudience === 'oversight' ? await getInspectionOversightBundle(requestId) : null;
-    if (staffAudience === 'oversight' && !oversight) throw new Error('SITE_VISIT_NOT_ASSIGNED');
-    const audience = req.applicant ? 'applicant' : staffAudience === 'oversight' ? null : staffAudience ?? 'other';
+    const oversight = staffAudience === 'oversight' && !external ? await getInspectionOversightBundle(requestId) : null;
+    if (staffAudience === 'oversight' && !external && !oversight) throw new Error('SITE_VISIT_NOT_ASSIGNED');
+    const audience = req.applicant ? 'applicant' : staffAudience === 'oversight' ? external ? 'other' : null : staffAudience ?? 'other';
     const bundle = audience ? await inspectionService.getBundleForRequest(requestId, audience, roles, req.user?.userId) : null;
     // An applicant never receives the "avis R3" nor the assigned R3 agent id
     // (enforced server-side, not just hidden in the UI): see applicant-view.ts.

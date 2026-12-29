@@ -1,4 +1,5 @@
-import { and, desc, eq, gte, inArray, lt, notLike, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gte, inArray, lt, notLike, sql } from 'drizzle-orm';
+import { isOperationalPhase } from '../site-inspection/external-tracking.js';
 import { RECEPTION_CIRCUIT_ENTITY_TYPES } from '../dn-annotation/dn-annotation.stage.js';
 import { db } from '../../shared/db/index.js';
 import {
@@ -377,8 +378,10 @@ export async function getDashboardSummary(
     db.select().from(requests),
     db.select().from(phases),
     db.select().from(dgCircuitDocuments).where(inArray(dgCircuitDocuments.entityType, [...RECEPTION_CIRCUIT_ENTITY_TYPES])),
-    db.select().from(meetings),
-    db.select().from(payments),
+    db.select({ ...getTableColumns(meetings), operational: isOperationalPhase(db).mapWith(Boolean) })
+      .from(meetings).innerJoin(phases, eq(phases.id, meetings.phaseId)),
+    db.select({ ...getTableColumns(payments), operational: isOperationalPhase(db).mapWith(Boolean) })
+      .from(payments).innerJoin(phases, eq(phases.id, payments.phaseId)),
     db.select().from(certificates),
     db.select().from(formalRequestDocuments),
     db.select().from(documentEvaluations),
@@ -441,7 +444,7 @@ export async function getDashboardSummary(
     ['submitted', 'in_signature_circuit', 'signed'].includes(circuit.status)
   ).length;
   const pendingPayments = paymentRows.filter((payment) =>
-    ['awaiting_invoice', 'awaiting_proof', 'pending_validation'].includes(payment.status)
+    payment.operational && ['awaiting_invoice', 'awaiting_proof', 'pending_validation'].includes(payment.status)
   ).length;
   const deliveredCertificates = certificateRows.filter(
     (certificate) =>
@@ -460,7 +463,7 @@ export async function getDashboardSummary(
   nextWeek.setDate(nextWeek.getDate() + 7);
   const upcomingMeetings = meetingRows.filter(
     (meeting) =>
-      meeting.status === 'scheduled' &&
+      meeting.operational && meeting.status === 'scheduled' &&
       meeting.scheduledAt >= new Date() &&
       meeting.scheduledAt <= nextWeek
   );
@@ -574,7 +577,7 @@ export async function getDashboardSummary(
     .filter((item) => item.count > 0);
 
   const paymentActions: DashboardActionItem[] = paymentRows
-    .filter((payment) => ['awaiting_invoice', 'pending_validation'].includes(payment.status))
+    .filter((payment) => payment.operational && ['awaiting_invoice', 'pending_validation'].includes(payment.status))
     .slice(0, 4)
     .map((payment) => {
       const phase = phaseById.get(payment.phaseId);
