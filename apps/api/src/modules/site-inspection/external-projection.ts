@@ -1,4 +1,6 @@
 import { and, desc, eq } from 'drizzle-orm';
+import { INSPECTION_ADMIN_URL_KEY, INSPECTION_PORTAL_URL_KEY } from '@aidn/shared';
+import { getInspectionApplicationUrl } from '../system-parameters/system-parameters.service.js';
 import type { DbExecutor } from '../../shared/db/index.js';
 import { inspectionExternalTracking, inspectionM6Closures, phaseClosureCircuits, phases, requests } from '../../shared/db/schema.js';
 import { isAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
@@ -46,11 +48,14 @@ export async function externalInspectionBundle(executor: DbExecutor, phase: type
     phase: { id: phase.id, status: phase.status, openedAt: phase.openedAt, closedAt: phase.closedAt },
     payment: null, siteVisit: null, inspection: null,
   };
+  // M6-EXT-07A - the applicant gets its own application address, never the staff one.
+  if (audience === 'applicant') externalTracking.applicationUrl = await getInspectionApplicationUrl(INSPECTION_PORTAL_URL_KEY);
   // Finance, oversight and applicant receive administrative monitoring only.
   if (audience !== 'dn' && audience !== 'courrier') return bundle;
   const reader = await loadExternalReader(executor, viewerId);
   const hasRole = (allowed: readonly string[]) => hasExternalRole(reader.active, reader.roles, allowed);
   if (!hasRole(EXTERNAL_DELIVERY_ROLES) && !hasRole(EXTERNAL_SIGNATURE_ROLES)) return bundle;
+  externalTracking.applicationUrl = await getInspectionApplicationUrl(INSPECTION_ADMIN_URL_KEY);
   const assigned = !!viewerId && await isAssignedDossierTeamMember(executor, phase.requestId, viewerId);
   const confirmationAuthority = canConfirmExternalCompletion(reader.active, reader.roles, assigned);
   const [request] = await executor.select({ status: requests.status }).from(requests).where(eq(requests.id, phase.requestId));

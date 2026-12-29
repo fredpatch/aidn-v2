@@ -15,6 +15,7 @@ import { getBooleanValue, INSPECTION_EXTERNALIZATION_KEY } from '../system-param
 import { assertInternalInspection, isOperationalPhase, resolveInspectionManagementMode } from './external-tracking.js';
 import { externalInspectionBundle } from './external-projection.js';
 import { EXTERNAL_SIGNATURE_ROLES, loadExternalReader } from './external-closure.policy.js';
+import { notifyExternalM6 } from './external-notifications.js';
 import { logAudit } from '../auth/auth.service.js';
 import type { PreparedAttachment } from '../uploads/upload-attachment.js';
 import { attachPaymentInvoice, attachPaymentProof } from '../payments/payment-documents.js';
@@ -112,6 +113,8 @@ export async function openSiteInspectionPhase(
       requestId,
       details: { requestId, phaseId: phase.id, managementMode: 'external' },
     }, tx);
+    // M6-EXT-07A - same transaction: a duplicate opening fails above (PHASE_ALREADY_OPEN).
+    if (external) await notifyExternalM6(tx, 'opened', requestId);
     return { id: phase.id };
   });
 }

@@ -5,6 +5,7 @@ import {
   normalizeParameterValue,
   parsePublicHolidays,
   PUBLIC_HOLIDAYS_PARAMETER_KEY,
+  usableInspectionUrl,
   validateParameterValue,
   type PublicHolidays,
 } from "@aidn/shared";
@@ -59,6 +60,13 @@ export async function getBooleanValue(key: string, fallback: boolean, executor: 
 export async function getTextValue(key: string, fallback: string): Promise<string> {
   const [param] = await db.select().from(systemParameters).where(eq(systemParameters.key, key));
   return param ? param.value : fallback;
+}
+
+/** M6-EXT-07A - the configured inspection application address, or null when
+ *  empty, a placeholder or invalid (even after a direct database edit).
+ *  Read only: the API never requests or redirects to this address. */
+export async function getInspectionApplicationUrl(key: string): Promise<string | null> {
+  return usableInspectionUrl(await getTextValue(key, ''));
 }
 
 /** DN's public holidays for working-day counts (Circuit DG). Read leniently:

@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react';
+import { usableInspectionUrl } from '@aidn/shared';
 import type { SiteInspectionBundle } from '../../../../lib/api/requests.types';
 import { PhaseSummaryCard } from '../../../../components/request/PhaseSummaryCard';
 import { PhaseStep } from '../../../../components/request/PhaseStep';
@@ -26,6 +27,7 @@ export function ExternalSiteInspectionView({ bundle }: { bundle: SiteInspectionB
   const presentation = buildExternalSiteInspectionPresentation(bundle);
   const phaseClosed = bundle.phase?.status === 'closed';
   const closedOn = officialClosureDate(bundle);
+  const applicationUrl = usableInspectionUrl(bundle.externalTracking?.applicationUrl);
   const rows: Array<[string, string]> = [
     ['Statut de la phase', phaseClosed ? 'Clôturée' : 'En cours'],
     ['Date d’ouverture', formatDate(bundle.phase?.openedAt)],
@@ -59,7 +61,21 @@ export function ExternalSiteInspectionView({ bundle }: { bundle: SiteInspectionB
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-xs text-anac-muted">{NO_APPLICATION_ADDRESS}</p>
+        {/* M6-EXT-07A - inspection_portal_url, re-checked: an absent, placeholder
+            or unsafe value stays informative and never becomes a link. */}
+        {applicationUrl ? (
+          <a
+            href={applicationUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-secondary mt-3 inline-flex rounded px-3 py-1.5 text-xs"
+          >
+            Accéder à l’application d’inspection
+            <span className="sr-only"> (nouvel onglet)</span>
+          </a>
+        ) : (
+          <p className="mt-3 text-xs text-anac-muted">{NO_APPLICATION_ADDRESS}</p>
+        )}
       </SectionCard>
 
       <SiteInspectionClosureCourrier closureCourrier={bundle.closureCourrier} />

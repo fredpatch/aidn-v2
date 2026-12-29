@@ -267,3 +267,53 @@ describe('M6-EXT-06 accessibility and mode boundary', () => {
     expect(treatmentDuration({ ...closed, phase: { id: 6, status: 'closed', openedAt: '2026-12-05T00:00:00Z', closedAt: '2026-12-01T00:00:00Z' } })).toBe('-');
   });
 });
+
+describe('M6-EXT-07A inspection application link (inspection_portal_url)', () => {
+  // Reserved test domain (RFC 2606): no real address is used anywhere.
+  const SAMPLE = 'https://inspection.example.test/postulants';
+  const withUrl = (applicationUrl: string | null): SiteInspectionBundle => ({ ...external, externalTracking: { ...external.externalTracking!, applicationUrl } });
+
+  it('keeps the informative text and no link or button while no address is configured', () => {
+    show(withUrl(null));
+    expect(screen.getByText('L’adresse de l’application d’inspection n’est pas disponible dans AIDN.')).toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('renders the configured address of its own dossier as a safe new-tab link', () => {
+    show(withUrl(SAMPLE));
+    const link = screen.getByRole('link', { name: 'Accéder à l’application d’inspection (nouvel onglet)' });
+    expect(link).toHaveAttribute('href', SAMPLE);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByText('L’adresse de l’application d’inspection n’est pas disponible dans AIDN.')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the reserved placeholder', 'https://inspection-url-not-configured.invalid'],
+    ['javascript:', 'javascript:alert(1)'],
+    ['data:', 'data:text/html,x'],
+    ['plain http', 'http://inspection.example.test'],
+    ['credentials', 'https://user:secret@inspection.example.test'],
+    ['a relative path', '/redirect?to=https://inspection.example.test'],
+    ['an empty value', ''],
+  ])('never turns %s into a link', (_name, value) => {
+    show(withUrl(value));
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByText('L’adresse de l’application d’inspection n’est pas disponible dans AIDN.')).toBeInTheDocument();
+  });
+
+  it('shows no inspection application link for an internal M6', () => {
+    show({ phase: { id: 6, status: 'open' }, payment: null, siteVisit: null, closureMeetingCrToSign: null, resultDossier: null, externalTracking: { confirmedAt: null, closureState: 'not_started', officialClosureTrusted: false, applicationUrl: SAMPLE } });
+    expect(screen.getByText('Visite sur site')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /application d’inspection/ })).not.toBeInTheDocument();
+  });
+
+  it('shows no address when the server rejects another dossier', async () => {
+    const notFound = Object.assign(new Error('Request failed with status code 404'), { isAxiosError: true, response: { status: 404, data: { message: 'Demande introuvable.' } } });
+    vi.spyOn(api, 'get').mockRejectedValue(notFound);
+    renderWithProviders(<SiteInspectionSection requestId={99} />);
+    await screen.findByRole('alert');
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+});

@@ -404,3 +404,55 @@ describe('M6-EXT-05 helpers', () => {
     expect(done(confirmed({ closureState: 'cancelled' }))).not.toContain('Courrier de clôture');
   });
 });
+
+describe('M6-EXT-07A inspection application link (inspection_admin_url)', () => {
+  // Reserved test domain (RFC 2606): no real address is used anywhere.
+  const SAMPLE = 'https://inspection.example.test/agents';
+
+  it('keeps the informative non-clickable state while no address is configured', async () => {
+    renderPage(external(tracking({ applicationUrl: null }), { canConfirmExternalCompletion: true }));
+    const button = await within(await screen.findByRole('region', { name: 'Traitement externe de la phase' })).findByRole('button', { name: 'Accéder à l’application Inspection' });
+    expect(button).toBeDisabled();
+    expect(within(card()).queryByRole('link')).toBeNull();
+    expect(within(card()).getByText('Adresse de l’application non configurée dans AIDN.')).toBeInTheDocument();
+  });
+
+  it('renders the configured address as a safe new-tab link and no disabled button', async () => {
+    renderPage(external(tracking({ applicationUrl: SAMPLE }), { canConfirmExternalCompletion: true }));
+    const link = await within(await screen.findByRole('region', { name: 'Traitement externe de la phase' })).findByRole('link', { name: /Accéder à l’application Inspection/ });
+    expect(link).toHaveAttribute('href', SAMPLE);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAccessibleName('Accéder à l’application Inspection (nouvel onglet)');
+    expect(within(card()).queryByRole('button', { name: 'Accéder à l’application Inspection' })).toBeNull();
+    expect(within(card()).queryByText('Adresse de l’application non configurée dans AIDN.')).toBeNull();
+  });
+
+  it.each([
+    ['the reserved placeholder', 'https://inspection-url-not-configured.invalid'],
+    ['javascript:', 'javascript:alert(1)'],
+    ['data:', 'data:text/html,x'],
+    ['file:', 'file:///etc/passwd'],
+    ['plain http', 'http://inspection.example.test'],
+    ['credentials', 'https://user:secret@inspection.example.test'],
+    ['a relative path', '/redirect?to=https://inspection.example.test'],
+    ['an empty value', ''],
+  ])('never turns %s into a link', async (_name, value) => {
+    renderPage(external(tracking({ applicationUrl: value }), { canConfirmExternalCompletion: true }));
+    await within(await screen.findByRole('region', { name: 'Traitement externe de la phase' })).findByRole('button', { name: 'Accéder à l’application Inspection' });
+    expect(within(card()).queryByRole('link')).toBeNull();
+    expect(document.querySelector(`a[href]`)?.getAttribute('href') ?? '').not.toContain('inspection');
+  });
+
+  it('shows no inspection application link for an internal M6', async () => {
+    renderPage({
+      managementMode: 'internal',
+      phase: { id: PHASE_ID, status: 'open', openedAt: OPENED, closedAt: null },
+      payment: null, siteVisit: null, inspection: null,
+      externalTracking: tracking({ applicationUrl: SAMPLE }),
+    } as SiteInspectionBundle);
+    expect(await screen.findByText('Facture attendue')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /application Inspection/ })).toBeNull();
+    expect(screen.queryByText('Traitement externe de la phase')).toBeNull();
+  });
+});

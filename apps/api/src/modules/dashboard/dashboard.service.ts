@@ -1,5 +1,5 @@
 import { and, desc, eq, getTableColumns, gte, inArray, lt, notLike, sql } from 'drizzle-orm';
-import { isOperationalPhase } from '../site-inspection/external-tracking.js';
+import { isExternalM6, isOperationalPhase } from '../site-inspection/external-tracking.js';
 import { RECEPTION_CIRCUIT_ENTITY_TYPES } from '../dn-annotation/dn-annotation.stage.js';
 import { db } from '../../shared/db/index.js';
 import {
@@ -193,6 +193,67 @@ function percent(part: number, total: number): number {
   return Math.round((part / total) * 100);
 }
 
+/** Phase row as the dashboard reads it; `external` marks an externalized M6. */
+export type DashboardPhaseRow = Pick<typeof phases.$inferSelect, 'phaseCode' | 'status' | 'openedAt' | 'closedAt'> & { external?: boolean };
+
+/** Administrative certification monitoring per phase, from the official
+ *  phase dates only: opened_at to closed_at, or to `now` while open (same
+ *  calendar-day convention for every phase). M6-EXT-07A - an externalized M6
+ *  is a normal M6 here; its open share is a breakdown of `count`, never an
+ *  extra counter, and no operational inspection figure is derived from it. */
+export function buildWorkflowPhaseStats(
+  phaseRows: DashboardPhaseRow[],
+  phaseTargets: Record<string, number>,
+  now: Date
+): DashboardPhaseStat[] {
+  const totalOpenPhases = phaseRows.filter((phase) => phase.status === 'open').length;
+  return ['M3', 'M4', 'M5', 'M6', 'M7'].map((phaseCode) => {
+    const rows = phaseRows.filter((phase) => phase.phaseCode === phaseCode);
+    const openRows = rows.filter((phase) => phase.status === 'open');
+    const openCount = openRows.length;
+    const openDurations = openRows.map((phase) => daysBetween(phase.openedAt, now));
+    const closedDurations = rows
+      .filter((phase) => phase.closedAt)
+      .map((phase) => daysBetween(phase.openedAt, phase.closedAt));
+    const slaTargetDays = phaseTargets[phaseCode];
+    const slaBreachCount = openDurations.filter(
+      (duration): duration is number => duration !== null && duration > slaTargetDays
+    ).length;
+    const activeAverageAgeDays = average(openDurations);
+    const status =
+      openCount === 0
+        ? 'unknown'
+        : slaBreachCount > 0
+          ? 'overdue'
+          : activeAverageAgeDays !== null && activeAverageAgeDays >= Math.max(slaTargetDays - 2, 1)
+            ? 'warning'
+            : 'on_track';
+    const externalOpenCount = phaseCode === 'M6' ? openRows.filter((phase) => phase.external).length : 0;
+    return {
+      phaseCode,
+      label: PHASE_LABELS[phaseCode],
+      count: openCount,
+      percentage: percent(openCount, totalOpenPhases),
+      averageDurationDays: average(closedDurations),
+      activeAverageAgeDays,
+      slaTargetDays,
+      slaBreachCount,
+      slaStatus: status,
+      // Concise status badge; the target is its own line (wording of /analytique).
+      slaLabel: openCount === 0 ? undefined : PHASE_SLA_STATUS_LABELS[status],
+      slaTargetLabel: `Cible SLA : ${slaTargetDays} jours calendaires`,
+      emptyLabel: openCount === 0 ? 'Aucun dossier actif' : undefined,
+      durationLabel:
+        closedDurations.filter((duration): duration is number => duration !== null).length === 0
+          ? 'Pas encore de durée clôturée'
+          : undefined,
+      ...(externalOpenCount > 0
+        ? { externalOpenCount, managementModeLabel: `dont ${externalOpenCount} en traitement externe` }
+        : {}),
+    };
+  });
+}
+
 function trend(current: number, previous: number): DashboardMetric['trend'] {
   if (current + previous < 5) {
     if (current === previous) {
@@ -376,7 +437,7 @@ export async function getDashboardSummary(
     previousRequestVolume,
   ] = await Promise.all([
     db.select().from(requests),
-    db.select().from(phases),
+    db.select({ ...getTableColumns(phases), external: isExternalM6(db).mapWith(Boolean) }).from(phases),
     db.select().from(dgCircuitDocuments).where(inArray(dgCircuitDocuments.entityType, [...RECEPTION_CIRCUIT_ENTITY_TYPES])),
     db.select({ ...getTableColumns(meetings), operational: isOperationalPhase(db).mapWith(Boolean) })
       .from(meetings).innerJoin(phases, eq(phases.id, meetings.phaseId)),
@@ -522,49 +583,7 @@ export async function getDashboardSummary(
     },
   ];
 
-  const totalOpenPhases = phaseRows.filter((phase) => phase.status === 'open').length;
-  const workflow: DashboardPhaseStat[] = ['M3', 'M4', 'M5', 'M6', 'M7'].map((phaseCode) => {
-    const rows = phaseRows.filter((phase) => phase.phaseCode === phaseCode);
-    const openCount = rows.filter((phase) => phase.status === 'open').length;
-    const openDurations = rows
-      .filter((phase) => phase.status === 'open')
-      .map((phase) => daysBetween(phase.openedAt, new Date()));
-    const closedDurations = rows
-      .filter((phase) => phase.closedAt)
-      .map((phase) => daysBetween(phase.openedAt, phase.closedAt));
-    const slaTargetDays = slaConfig.phaseTargets[phaseCode];
-    const slaBreachCount = openDurations.filter(
-      (duration): duration is number => duration !== null && duration > slaTargetDays
-    ).length;
-    const activeAverageAgeDays = average(openDurations);
-    const status =
-      openCount === 0
-        ? 'unknown'
-        : slaBreachCount > 0
-          ? 'overdue'
-          : activeAverageAgeDays !== null && activeAverageAgeDays >= Math.max(slaTargetDays - 2, 1)
-            ? 'warning'
-            : 'on_track';
-    return {
-      phaseCode,
-      label: PHASE_LABELS[phaseCode],
-      count: openCount,
-      percentage: percent(openCount, totalOpenPhases),
-      averageDurationDays: average(closedDurations),
-      activeAverageAgeDays,
-      slaTargetDays,
-      slaBreachCount,
-      slaStatus: status,
-      // Concise status badge; the target is its own line (wording of /analytique).
-      slaLabel: openCount === 0 ? undefined : PHASE_SLA_STATUS_LABELS[status],
-      slaTargetLabel: `Cible SLA : ${slaTargetDays} jours calendaires`,
-      emptyLabel: openCount === 0 ? 'Aucun dossier actif' : undefined,
-      durationLabel:
-        closedDurations.filter((duration): duration is number => duration !== null).length === 0
-          ? 'Pas encore de durée clôturée'
-          : undefined,
-    };
-  });
+  const workflow = buildWorkflowPhaseStats(phaseRows, slaConfig.phaseTargets, new Date());
 
   const totalRequests = requestRows.length;
   const statusDistribution: DashboardStatusStat[] = Object.entries(STATUS_LABELS)

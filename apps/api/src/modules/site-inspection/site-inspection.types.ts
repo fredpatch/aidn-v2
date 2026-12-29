@@ -19,6 +19,11 @@ export interface ExternalTrackingView {
   closureState: 'not_started' | 'submitted' | 'in_signature_circuit' | 'cancelled' | 'closed' | 'anomaly';
   officialClosureTrusted: boolean;
   signedCourrier: Pick<import('./result-evidence/result-evidence.types.js').ResultEvidenceFileView, 'fileUrl' | 'originalName' | 'mimeType' | 'sizeBytes'> | null;
+  /** M6-EXT-07A - inspection application address for this audience only:
+   *  inspection_portal_url for the applicant, inspection_admin_url for the
+   *  administrative (DN / courrier) readers; null when absent or invalid,
+   *  and never sent to Finance or oversight readers. */
+  applicationUrl?: string | null;
   /** Restricted staff fields. */
   confirmationId?: number | null;
   externalReference?: string | null;

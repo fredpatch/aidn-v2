@@ -5,6 +5,7 @@ import { logAudit } from '../auth/auth.service.js';
 import { lockAssignedDossierTeamMember } from '../dossier-teams/dossier-team-membership.js';
 import { isDossierClosed } from '../requests/dossier-open.js';
 import { resolveInspectionManagementMode } from './external-tracking.js';
+import { notifyExternalM6 } from './external-notifications.js';
 import { assertCompletionDate, parseConfirmation, parseRevocation } from './external-completion.policy.js';
 
 const CONFIRMED = 'M6_EXTERNAL_COMPLETION_CONFIRMED';
@@ -88,6 +89,8 @@ export async function confirmExternalCompletion(phaseId: number, userId: number,
     await logAudit({ userId, requestId: phase.requestId, entityId: phaseId, module: 'M6', action: CONFIRMED, details: { phaseId, managementMode: 'external', confirmedAt: confirmedAt.toISOString(), ...metadata } }, tx);
     const event = await latestEvent(tx, phaseId);
     if (!event || event.action !== CONFIRMED) throw new Error('EXTERNAL_COMPLETION_CONFLICT');
+    // M6-EXT-07A - once per confirmation: the exact replay above returns first.
+    await notifyExternalM6(tx, 'confirmed', phase.requestId);
     return { phaseId, confirmationId: event.id, confirmedAt, confirmedByUserId: userId, ...metadata };
   });
 }
@@ -109,6 +112,8 @@ export async function revokeExternalCompletion(phaseId: number, userId: number, 
       phaseId, managementMode: 'external', confirmationId: event.id, reason, revokedAt: new Date().toISOString(),
       previous: { confirmedAt: tracking.confirmedAt.toISOString(), confirmedByUserId: tracking.confirmedByUserId, externalReference: tracking.externalReference, externalCompletedOn: tracking.externalCompletedOn, confirmationNote: tracking.confirmationNote },
     } }, tx);
+    // M6-EXT-07A - once per revocation: the exact replay above returns first.
+    await notifyExternalM6(tx, 'revoked', phase.requestId);
     return { phaseId, confirmationId: null, confirmedAt: null };
   });
 }

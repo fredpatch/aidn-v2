@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ExternalLink, MailCheck } from 'lucide-react';
-import { Button } from '../../../../components/ui/button';
+import { usableInspectionUrl } from '@aidn/shared';
+import { Button, buttonVariants } from '../../../../components/ui/button';
 import { Modal } from '../../../../components/ui/modal';
 import { PhaseClosureCard } from '../../../../components/phase-closure/PhaseClosureCard';
 import { usePhaseClosure } from '../../../../components/phase-closure/usePhaseClosure';
@@ -173,6 +174,7 @@ function ExternalTreatmentCard({ tracking, canConfirm, canRevoke, busy, onConfir
   if (tracking.confirmationNote) rows.push(['Observation', <span key="note" className="whitespace-pre-line">{tracking.confirmationNote}</span>]);
   rows.push(['Circuit de clôture', CLOSURE_STATE_LABELS[tracking.closureState]]);
   if (tracking.officialClosureTrusted) rows.push(['Clôture officielle', 'Clôture officielle vérifiée']);
+  const applicationUrl = usableInspectionUrl(tracking.applicationUrl);
 
   return (
     <section className="card space-y-3" aria-label="Traitement externe de la phase">
@@ -182,13 +184,29 @@ function ExternalTreatmentCard({ tracking, canConfirm, canRevoke, busy, onConfir
       </div>
       <p className="text-sm text-anac-muted">{EXTERNAL_DESCRIPTION}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {/* No application address is configured in AIDN (M6-EXT-05): informative only. */}
-        <Button type="button" size="sm" variant="secondary" disabled aria-describedby="external-app-note">
-          Accéder à l’application Inspection
-        </Button>
-        <span id="external-app-note" className="text-xs text-anac-muted">
-          Adresse de l’application non configurée dans AIDN.
-        </span>
+        {/* M6-EXT-07A - the server sends the staff address (inspection_admin_url)
+            only when configured; it is re-checked here, so an absent, placeholder
+            or unsafe value stays informative and never becomes a link. */}
+        {applicationUrl ? (
+          <a
+            href={applicationUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            Accéder à l’application Inspection
+            <span className="sr-only"> (nouvel onglet)</span>
+          </a>
+        ) : (
+          <>
+            <Button type="button" size="sm" variant="secondary" disabled aria-describedby="external-app-note">
+              Accéder à l’application Inspection
+            </Button>
+            <span id="external-app-note" className="text-xs text-anac-muted">
+              Adresse de l’application non configurée dans AIDN.
+            </span>
+          </>
+        )}
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
         {rows.map(([label, value]) => (

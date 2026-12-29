@@ -21,6 +21,7 @@ import { assertPhaseReadyForClosure, phaseClosureReadiness } from './phase-closu
 import { lockFormalPhase } from '../formal-request/formal-phase-guard.js';
 import { assertVerifiedFormalReturn } from '../formal-request/formal-letter-evidence.js';
 import { resolveInspectionManagementMode } from '../site-inspection/external-tracking.js';
+import { notifyExternalM6 } from '../site-inspection/external-notifications.js';
 import { EXTERNAL_DEPOSIT_ROLES, EXTERNAL_DELIVERY_ROLES, EXTERNAL_SIGNATURE_ROLES, hasExternalRole, loadExternalReader, lockExternalClosure, assertExternalAttempt, assertExternalDraft, assertExternalClosurePdf, hasTrustedExternalClosure } from '../site-inspection/external-closure.policy.js';
 import { assertGenericM6ClosureAllowed } from '../site-inspection/pac/m6-closure.guard.js';
 
@@ -373,6 +374,10 @@ export async function recordPhaseClosureReturn(
       tx
     );
     if (confirmationId && !(await hasTrustedExternalClosure(tx, closedPhase))) throw new Error('EXTERNAL_CLOSURE_PROVENANCE_INVALID');
+    // M6-EXT-07A - official external M6 closure, once: the exact replay returns
+    // above. Deposit, DG transmission and the return itself notify nothing
+    // (generic courrier steps, handled from the Courriers inbox).
+    if (confirmationId) await notifyExternalM6(tx, 'closed', phase.requestId);
     return { closure: returned, attached: true };
   });
 

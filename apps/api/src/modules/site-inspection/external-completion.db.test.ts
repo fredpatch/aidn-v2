@@ -45,6 +45,7 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
   });
   after(async () => {
     if (!pool) return;
+    await pool.query('DELETE FROM notifications WHERE request_id=ANY($1)', [requests]);
     await pool.query('DELETE FROM audit_logs WHERE request_id=ANY($1)', [requests]);
     const phaseIds = 'SELECT id FROM phases WHERE request_id=ANY($1)';
     await pool.query(`DELETE FROM inspection_m6_closures WHERE phase_id IN (${phaseIds})`, [requests]);
@@ -74,6 +75,10 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
   const revoke = (phase: number, id: number, user = su, reason = 'Correction') => command.revokeExternalCompletion(phase,user,{expectedConfirmationId:id,reason});
   const events = async (request: number) => (await pool.query('SELECT * FROM audit_logs WHERE request_id=$1 ORDER BY id',[request])).rows;
   const tracking = (phase: number) => one('SELECT * FROM inspection_external_tracking WHERE phase_id=$1',[phase]);
+  /** M6-EXT-07A - notification rows of one dossier, and the active DN supervisors they fan out to. */
+  const notes = async (request: number) => (await pool.query('SELECT * FROM notifications WHERE request_id=$1 ORDER BY id',[request])).rows;
+  const supervisors = async () => Number((await one("SELECT count(DISTINCT u.id) AS n FROM users u JOIN user_roles r ON r.user_id=u.id WHERE r.role='dn_supervisor' AND u.active")).n);
+  const ofType = async (request: number, type: string) => (await notes(request)).filter(n => n.event_type===type);
 
   it('isolates external payment residue from Finance, applicant actions and the inspection bundle', async () => {
     const external = await dossier(), internal = await dossier(false);
@@ -339,6 +344,18 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
       assert.equal(entries.length,1);
       assert.equal(entries[0].details.confirmationId,confirmation.confirmationId);
     }
+    // M6-EXT-07A - deposit, DG transmission and signed return reuse the generic
+    // courrier circuit and notify nothing; the official closure notifies the
+    // applicant once, even after the exact replay of the return above.
+    const all = await notes(d.request);
+    assert.deepEqual([...new Set(all.map(n => n.event_type))].sort(), ['M6_EXTERNAL_CLOSED','M6_EXTERNAL_COMPLETION_CONFIRMED']);
+    const closedNotes = await ofType(d.request,'M6_EXTERNAL_CLOSED');
+    assert.equal(closedNotes.length,1);
+    assert.equal(closedNotes[0].recipient_type,'applicant');
+    assert.equal(closedNotes[0].applicant_id,d.applicant);
+    assert.equal(closedNotes[0].user_id,null);
+    assert.match(closedNotes[0].message,/officiellement clôturée/);
+    assert.doesNotMatch(closedNotes[0].message,new RegExp(`${confirmation.confirmationId}|${circuit.id}|/api/files|${reception}`));
   });
 
   it('rejects incompatible eligibility, untrusted confirmation and wrong document custody without consuming uploads', async () => {
@@ -552,6 +569,64 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
     await revoke(d.phase,second.confirmationId,supervisor);
   });
 
+  it('M6-EXT-07A - lets only SU change the inspection addresses, audited, and refuses unsafe values', async () => {
+    const express = (await import('express')).default;
+    const cookies = (await import('cookie-parser')).default;
+    const route = (await import('../system-parameters/system-parameters.route.js')).default;
+    const jwt = await import('../../shared/utils/jwt.js');
+    const guards = await import('../../shared/guards/auth.middleware.js');
+    const keys = ['inspection_admin_url','inspection_portal_url'];
+    const saved = (await pool.query('SELECT key,value FROM system_parameters WHERE key=ANY($1)',[keys])).rows as Array<{key: string; value: string}>;
+    await pool.query('DELETE FROM system_parameters WHERE key=ANY($1)',[keys]);
+    for (const key of keys) await pool.query("INSERT INTO system_parameters(key,value,type,module) VALUES($1,'','text','M6')",[key]);
+    const app = express(); app.use(cookies()); app.use(express.json()); app.use(route);
+    const server = app.listen(0,'127.0.0.1');
+    await new Promise<void>(resolve => server.once('listening',resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const cookie = (id: number, role: string) => `${guards.ACCESS_TOKEN_COOKIE}=${jwt.signAccessToken({kind:'staff',userId:id,employeeCode:'EXTB',roles:[role]})}`;
+    const patch = (key: string, value: string, token = '') => fetch(`${base}/${key}`, {method:'PATCH',headers:{'content-type':'application/json',cookie:token},body:JSON.stringify({value})});
+    const stored = async (key: string) => (await one('SELECT value FROM system_parameters WHERE key=$1',[key])).value;
+    const audits = async () => (await pool.query("SELECT * FROM audit_logs WHERE action='PARAMETER_UPDATED' AND user_id=$1 ORDER BY id",[su])).rows;
+    const VALID = 'https://inspection.example.test/agents';
+    try {
+      const d = await dossier();
+      const applicantCookie = `${guards.APPLICANT_ACCESS_TOKEN_COOKIE}=${jwt.signApplicantAccessToken({kind:'applicant',applicantId:d.applicant,organisationId:1,email:'extb@app.test',authVersion:1})}`;
+      for (const key of keys) {
+        assert.equal((await patch(key,VALID)).status,401);
+        assert.equal((await patch(key,VALID,applicantCookie)).status,401);
+        for (const role of ['dn_agent','dn_supervisor','s5_agent','reception','assistant_dg','assistant_dn','r3_agent']) {
+          const staff = await actor(role);
+          assert.equal((await patch(key,VALID,cookie(staff,role))).status,403,role);
+        }
+        assert.equal(await stored(key),'');
+      }
+      const before = (await audits()).length;
+      const ok = await patch('inspection_admin_url',` ${VALID} `,cookie(su,'SU'));
+      assert.equal(ok.status,200);
+      assert.equal(((await ok.json()) as {value: string}).value,VALID);
+      const entry = (await audits()).at(-1);
+      assert.equal((await audits()).length,before+1);
+      assert.deepEqual(entry.details,{ key:'inspection_admin_url', oldValue:'', newValue:VALID });
+      for (const bad of ['javascript:alert(1)','http://inspection.example.test','https://inspection-url-not-configured.invalid','data:text/html,x']) {
+        assert.equal((await patch('inspection_portal_url',bad,cookie(su,'SU'))).status,400,bad);
+      }
+      assert.equal(await stored('inspection_portal_url'),'');
+      assert.equal((await audits()).length,before+1);
+      assert.equal((await patch('inspection_admin_url','',cookie(su,'SU'))).status,200);
+      assert.equal(await stored('inspection_admin_url'),'');
+      // The protected activation flag stays hidden and unchangeable.
+      const listed = await (await fetch(base,{headers:{cookie:cookie(su,'SU')}})).json() as Array<{key: string}>;
+      assert.ok(keys.every(key => listed.some(p => p.key===key)));
+      assert.ok(!listed.some(p => p.key==='inspection_externalization_enabled'));
+      assert.equal((await patch('inspection_externalization_enabled','true',cookie(su,'SU'))).status,404);
+    } finally {
+      server.close();
+      await pool.query("DELETE FROM audit_logs WHERE action='PARAMETER_UPDATED' AND user_id=$1",[su]);
+      await pool.query('DELETE FROM system_parameters WHERE key=ANY($1)',[keys]);
+      for (const row of saved) await pool.query("INSERT INTO system_parameters(key,value,type,module) VALUES($1,$2,'text','M6')",[row.key,row.value]);
+    }
+  });
+
   it('enforces the HTTP authentication boundary and rejects stale role claims and body identity', async () => {
     const d = await dossier();
     const express = (await import('express')).default;
@@ -582,6 +657,39 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
       const view = await result.json() as {confirmationId:number};
       assert.equal((await post('revoke',{reason:'Correction',expectedConfirmationId:view.confirmationId},cookie(su,'SU'))).status,200);
     } finally { await new Promise<void>(resolve=>server.close(()=>resolve())); }
+  });
+
+  it('notifies DN supervisors once per confirmation and revocation, never on replay, with no internal detail', async () => {
+    const d = await dossier();
+    await actor('dn_supervisor');
+    const inactive = await actor('dn_supervisor', false);
+    const fanOut = await supervisors();
+    assert.ok(fanOut >= 1);
+    const input = { externalReference:'REF-PRIVEE', confirmationNote:'Observation privée' };
+    const [first] = await Promise.all([confirm(d.phase,su,input),confirm(d.phase,su,input)]);
+    await confirm(d.phase,su,input);
+    const confirmed = await ofType(d.request,'M6_EXTERNAL_COMPLETION_CONFIRMED');
+    assert.equal(confirmed.length,fanOut);
+    assert.equal(new Set(confirmed.map(n => n.user_id)).size,fanOut);
+    assert.ok(!confirmed.some(n => n.user_id===inactive));
+    for (const note of confirmed) {
+      assert.equal(note.recipient_type,'internal');
+      assert.equal(note.channel,'in_app');
+      assert.equal(note.applicant_id,null);
+      assert.doesNotMatch(note.message,/REF-PRIVEE|Observation privée/);
+    }
+    await Promise.all([revoke(d.phase,first.confirmationId,su,'Motif interne'),revoke(d.phase,first.confirmationId,su,'Motif interne')]);
+    await revoke(d.phase,first.confirmationId,su,'Motif interne');
+    const revoked = await ofType(d.request,'M6_EXTERNAL_COMPLETION_REVOKED');
+    assert.equal(revoked.length,fanOut);
+    assert.ok(revoked.every(n => n.recipient_type==='internal' && !/Motif interne/.test(n.message)));
+    // Applicants are never told about confirmation or revocation.
+    assert.equal((await notes(d.request)).filter(n => n.recipient_type==='applicant').length,0);
+    await confirm(d.phase);
+    assert.equal((await ofType(d.request,'M6_EXTERNAL_COMPLETION_CONFIRMED')).length,2*fanOut);
+    // A refused command writes nothing.
+    await assert.rejects(confirm(d.phase,su,{externalReference:'AUTRE'}),/EXTERNAL_COMPLETION_CONFLICT/);
+    assert.equal((await notes(d.request)).length,3*fanOut);
   });
 
   it('normalizes, replays, revokes and reconfirms without losing evidence or changing phase', async () => {
@@ -658,6 +766,69 @@ describe('M6 external completion commands (PostgreSQL)', { skip: !process.env.DA
     await failure('M6_EXTERNAL_COMPLETION_REVOKED', () => revoke(d.phase,first.confirmationId));
     assert.equal((await tracking(d.phase)).confirmed_by_user_id,su);
     assert.equal((await events(d.request)).length,1);
+  });
+
+  it('M6-EXT-07A - rolls back the command when its notification cannot be written, and writes none on rollback', async () => {
+    const d = await dossier();
+    await actor('dn_supervisor');
+    const name = `extb_note_${Date.now()}`;
+    async function noteFailure(eventType: string, operation: () => Promise<unknown>) {
+      await pool.query(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.request_id=${d.request} AND NEW.event_type='${eventType}' THEN RAISE EXCEPTION 'injected failure'; END IF; RETURN NEW; END $$`);
+      await pool.query(`CREATE TRIGGER ${name} BEFORE INSERT ON notifications FOR EACH ROW EXECUTE FUNCTION ${name}()`);
+      try { await assert.rejects(operation(), (error: Error & {cause?: Error}) => /injected failure/.test(error.cause?.message ?? error.message)); }
+      finally { await pool.query(`DROP TRIGGER ${name} ON notifications`); await pool.query(`DROP FUNCTION ${name}()`); }
+    }
+    await noteFailure('M6_EXTERNAL_COMPLETION_CONFIRMED', () => confirm(d.phase));
+    assert.equal((await tracking(d.phase)).confirmed_at,null);
+    assert.equal((await events(d.request)).length,0);
+    assert.equal((await notes(d.request)).length,0);
+    const first = await confirm(d.phase);
+    const afterConfirm = (await notes(d.request)).length;
+    await noteFailure('M6_EXTERNAL_COMPLETION_REVOKED', () => revoke(d.phase,first.confirmationId));
+    assert.equal((await tracking(d.phase)).confirmed_by_user_id,su);
+    assert.equal((await events(d.request)).length,1);
+    assert.equal((await notes(d.request)).length,afterConfirm);
+  });
+
+  it('M6-EXT-07A - sends each audience its own inspection address only, and none while empty or invalid', async () => {
+    const applicantView = await import('./applicant-view.js');
+    const keys = ['inspection_admin_url','inspection_portal_url'];
+    const saved = (await pool.query('SELECT key,value FROM system_parameters WHERE key=ANY($1)',[keys])).rows as Array<{key: string; value: string}>;
+    async function set(admin: string | null, portal: string | null) {
+      await pool.query('DELETE FROM system_parameters WHERE key=ANY($1)',[keys]);
+      for (const [key,value] of [['inspection_admin_url',admin],['inspection_portal_url',portal]] as const) {
+        if (value !== null) await pool.query("INSERT INTO system_parameters(key,value,type,module) VALUES($1,$2,'text','M6')",[key,value]);
+      }
+    }
+    // Reserved test domain (RFC 2606): no real address is used.
+    const ADMIN = 'https://inspection.example.test/agents', PORTAL = 'https://inspection.example.test/postulants';
+    const d = await dossier(), internal = await dossier(false);
+    const urls = async (request = d.request) => ({
+      dn: (await inspection.getBundleForRequest(request,'dn',['SU'],su)).externalTracking?.applicationUrl,
+      applicant: applicantView.toApplicantSiteInspectionBundle(await inspection.getBundleForRequest(request,'applicant')).externalTracking?.applicationUrl,
+      finance: (await inspection.getBundleForRequest(request,'finance',['s5_agent'],su)).externalTracking?.applicationUrl,
+    });
+    try {
+      await set(null,null);
+      assert.deepEqual(await urls(), { dn: null, applicant: null, finance: undefined });
+      await set('','');
+      assert.deepEqual(await urls(), { dn: null, applicant: null, finance: undefined });
+      await set(ADMIN,PORTAL);
+      assert.deepEqual(await urls(), { dn: ADMIN, applicant: PORTAL, finance: undefined });
+      const applicantJson = JSON.stringify(applicantView.toApplicantSiteInspectionBundle(await inspection.getBundleForRequest(d.request,'applicant')));
+      assert.doesNotMatch(applicantJson,/agents/);
+      const internalBundle = await inspection.getBundleForRequest(internal.request,'dn',['SU'],su);
+      assert.equal(internalBundle.managementMode === 'external',false);
+      assert.doesNotMatch(JSON.stringify(internalBundle),/inspection\.example\.test/);
+      // Placeholders and unsafe values written directly in the database never reach a page.
+      for (const bad of ['https://inspection-url-not-configured.invalid','javascript:alert(1)','http://inspection.example.test']) {
+        await set(bad,bad);
+        assert.deepEqual(await urls(), { dn: null, applicant: null, finance: undefined });
+      }
+    } finally {
+      await pool.query('DELETE FROM system_parameters WHERE key=ANY($1)',[keys]);
+      for (const row of saved) await pool.query("INSERT INTO system_parameters(key,value,type,module) VALUES($1,$2,'text','M6')",[row.key,row.value]);
+    }
   });
 
   it('rejects legacy verdict, shared financial decisions, scheduling and generic closure for an external M6', async () => {

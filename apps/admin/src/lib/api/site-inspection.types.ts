@@ -151,6 +151,10 @@ export interface ExternalTrackingView {
   officialClosureTrusted: boolean;
   signedCourrier: { fileUrl: string; originalName: string | null; mimeType: string | null; sizeBytes: number | null } | null;
   confirmationId?: number | null;
+  /** M6-EXT-07A - staff address of the inspection application
+   *  (inspection_admin_url), for administrative readers only; absent or null
+   *  while not configured. */
+  applicationUrl?: string | null;
   externalReference?: string | null;
   externalCompletedOn?: string | null;
   confirmedByUserId?: number | null;

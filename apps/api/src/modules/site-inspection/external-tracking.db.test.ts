@@ -33,6 +33,7 @@ describe('M6 external tracking foundation', { skip: !process.env.DATABASE_URL },
     if (!pool) return;
     await flag(null);
     if (originalFlag) await pool.query('INSERT INTO system_parameters(id,key,value,type,module,description,updated_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [originalFlag.id,originalFlag.key,originalFlag.value,originalFlag.type,originalFlag.module,originalFlag.description,originalFlag.updated_by,originalFlag.created_at,originalFlag.updated_at]);
+    await pool.query('DELETE FROM notifications WHERE request_id=ANY($1)', [ids]);
     await pool.query('DELETE FROM audit_logs WHERE request_id=ANY($1)', [ids]);
     await pool.query('DELETE FROM inspection_external_tracking WHERE phase_id IN (SELECT id FROM phases WHERE request_id=ANY($1))', [ids]);
     await pool.query('DELETE FROM payments WHERE phase_id IN (SELECT id FROM phases WHERE request_id=ANY($1))', [ids]);
@@ -70,6 +71,18 @@ describe('M6 external tracking foundation', { skip: !process.env.DATABASE_URL },
       await assert.rejects(mode.resolveInspectionManagementMode(m5), /PHASE_NOT_FOUND/);
       const audits = (await pool.query('SELECT action FROM audit_logs WHERE request_id=$1 ORDER BY id',[request])).rows.map(r => r.action);
       assert.deepEqual(audits, external ? ['PHASE_OPENED','M6_EXTERNAL_TRACKING_CREATED'] : ['PHASE_OPENED']);
+      // M6-EXT-07A - only an external opening notifies, the dossier owner only.
+      const notes = (await pool.query('SELECT * FROM notifications WHERE request_id=$1',[request])).rows;
+      const owner = (await one('SELECT applicant_id, reference FROM requests WHERE id=$1',[request]));
+      if (external) {
+        assert.equal(notes.length,1);
+        assert.equal(notes[0].event_type,'M6_EXTERNAL_OPENED');
+        assert.equal(notes[0].recipient_type,'applicant');
+        assert.equal(notes[0].applicant_id,owner.applicant_id);
+        assert.equal(notes[0].user_id,null);
+        assert.ok(notes[0].message.includes(owner.reference));
+        assert.doesNotMatch(notes[0].message,new RegExp(`${id}|${user}|https?:`));
+      } else assert.equal(notes.length,0);
     }
     const {request} = await dossier();
     const historical = (await one("INSERT INTO phases(request_id,phase_code) VALUES($1,'M6') RETURNING id",[request])).id;
@@ -88,6 +101,8 @@ describe('M6 external tracking foundation', { skip: !process.env.DATABASE_URL },
       const phase = await one("SELECT id FROM phases WHERE request_id=$1 AND phase_code='M6'",[request]);
       assert.equal(await count('payments',phase.id),value === 'false' ? 1 : 0);
       assert.equal(await count('inspection_external_tracking',phase.id),value === 'true' ? 1 : 0);
+      // M6-EXT-07A - the refused duplicate opening adds no notification.
+      assert.equal(Number((await one('SELECT count(*) AS n FROM notifications WHERE request_id=$1',[request])).n),value === 'true' ? 1 : 0);
     }
     await assert.rejects(service.openSiteInspectionPhase((await dossier('completed')).request,user), /DOSSIER_CLOSED/);
     await assert.rejects(service.openSiteInspectionPhase((await dossier('in_progress','open')).request,user), /M5_NOT_CLOSED/);
@@ -106,17 +121,20 @@ describe('M6 external tracking foundation', { skip: !process.env.DATABASE_URL },
     await assert.rejects(pool.query("UPDATE inspection_external_tracking SET confirmation_note='x' WHERE phase_id=$1",[id]), {code:'23514'});
   });
   it('rolls back opening when payment, tracking or audit insertion fails', async () => {
-    for (const [value,table] of [['false','payments'],['true','inspection_external_tracking'],['true','audit_logs']]) {
+    for (const [value,table] of [['false','payments'],['true','inspection_external_tracking'],['true','audit_logs'],['true','notifications']]) {
       await flag(value);
       const {request} = await dossier();
       const name = `ext_fail_${tag}`;
-      const condition = table === 'audit_logs' ? `NEW.request_id = ${request} AND NEW.action = 'M6_EXTERNAL_TRACKING_CREATED'` : `EXISTS (SELECT 1 FROM phases WHERE id=NEW.phase_id AND request_id=${request})`;
+      const condition = table === 'audit_logs' ? `NEW.request_id = ${request} AND NEW.action = 'M6_EXTERNAL_TRACKING_CREATED'`
+        : table === 'notifications' ? `NEW.request_id = ${request}`
+        : `EXISTS (SELECT 1 FROM phases WHERE id=NEW.phase_id AND request_id=${request})`;
       await pool.query(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${condition} THEN RAISE EXCEPTION 'injected failure'; END IF; RETURN NEW; END $$`);
       await pool.query(`CREATE TRIGGER ${name} BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION ${name}()`);
       try {
         await assert.rejects(service.openSiteInspectionPhase(request,user), (error: Error & {cause?: Error}) => /injected failure/.test(error.cause?.message ?? error.message));
         assert.equal(Number((await one("SELECT count(*) AS n FROM phases WHERE request_id=$1 AND phase_code='M6'",[request])).n),0);
         assert.equal(Number((await one('SELECT count(*) AS n FROM audit_logs WHERE request_id=$1',[request])).n),0);
+        assert.equal(Number((await one('SELECT count(*) AS n FROM notifications WHERE request_id=$1',[request])).n),0);
       } finally {
         await pool.query(`DROP TRIGGER ${name} ON ${table}`);
         await pool.query(`DROP FUNCTION ${name}()`);

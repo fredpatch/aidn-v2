@@ -114,6 +114,9 @@ export interface ApplicantExternalTracking {
   confirmedAt: string | null;
   closureState: 'not_started' | 'submitted' | 'in_signature_circuit' | 'cancelled' | 'closed' | 'anomaly';
   officialClosureTrusted: boolean;
+  /** M6-EXT-07A - applicant address of the inspection application
+   *  (inspection_portal_url); absent or null while not configured. */
+  applicationUrl?: string | null;
 }
 
 export interface SiteInspectionBundle {

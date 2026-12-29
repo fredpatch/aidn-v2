@@ -26,6 +26,22 @@ export const SYSTEM_PARAMETER_SEEDS: readonly SystemParameterSeedDefinition[] = 
     module: 'M6',
     description: 'Activation reservee du nouveau workflow inspection externe.',
   },
+  // M6-EXT-07A - empty until the dedicated inspection application addresses
+  // are communicated: no link is shown while a value is empty or invalid.
+  {
+    key: 'inspection_admin_url',
+    defaultValue: '',
+    type: 'text',
+    module: 'M6',
+    description: "Adresse https de l'application d'inspection pour les agents ANAC (vide si non communiquee).",
+  },
+  {
+    key: 'inspection_portal_url',
+    defaultValue: '',
+    type: 'text',
+    module: 'M6',
+    description: "Adresse https de l'application d'inspection pour les postulants (vide si non communiquee).",
+  },
   {
     key: 'otp_expiration_minutes',
     defaultValue: '15',

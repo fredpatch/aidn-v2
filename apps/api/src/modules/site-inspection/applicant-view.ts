@@ -54,7 +54,7 @@ export interface ApplicantPacView {
 }
 
 export interface ApplicantSiteInspectionBundle extends Omit<SiteInspectionBundle, 'siteVisit' | 'inspection' | 'currentAuditPlan' | 'auditPlanHistory' | 'capabilities' | 'planningBlocker' | 'managedInspection' | 'executionStage' | 'performedAt' | 'recordedAt' | 'performedBy' | 'resultPackageId' | 'executionPlanId' | 'executionDocumentVersionId' | 'executionBlocker' | 'resultEvidence' | 'externalTracking'> {
-  externalTracking?: Pick<ExternalTrackingView, 'confirmedAt' | 'closureState' | 'officialClosureTrusted'>;
+  externalTracking?: Pick<ExternalTrackingView, 'confirmedAt' | 'closureState' | 'officialClosureTrusted' | 'applicationUrl'>;
   currentAuditPlan?: ApplicantAuditPlanView | null;
   capabilities?: { canConfirmPlan: boolean; canRequestRevision: boolean };
   siteVisit: ApplicantSiteVisitView | null;
@@ -138,7 +138,7 @@ export function toApplicantSiteInspectionBundle(bundle: SiteInspectionBundle): A
     const inProgress = tracking?.closureState === 'submitted' || tracking?.closureState === 'in_signature_circuit';
     return {
       managementMode: 'external', phase: bundle.phase, payment: null, siteVisit: null, inspection: null,
-      ...(tracking ? { externalTracking: { confirmedAt: tracking.confirmedAt, closureState: tracking.closureState, officialClosureTrusted: tracking.officialClosureTrusted } } : {}),
+      ...(tracking ? { externalTracking: { confirmedAt: tracking.confirmedAt, closureState: tracking.closureState, officialClosureTrusted: tracking.officialClosureTrusted, applicationUrl: tracking.applicationUrl ?? null } } : {}),
       closureMeetingCrToSign: null, closureMeetingCrSignature: null, resultDossier: null,
       closureCourrier: signed && bundle.phase?.closedAt ? { state: 'closed', closedAt: bundle.phase.closedAt, signedCourrier: signed }
         : inProgress ? { state: 'in_progress' } : null,
