@@ -1,5 +1,5 @@
 import { InspectionAuditPlanCard } from './InspectionAuditPlanCard';
-import { ClipboardCheck, FileSignature, MapPinned, Stamp } from 'lucide-react';
+import { ClipboardCheck, FileSignature, MapPinned } from 'lucide-react';
 import { uploadFile } from '../../../lib/uploads';
 import { formatDate, formatDateTime } from '../../../lib/format';
 import type { SiteInspectionBundle } from '../../../lib/api/requests.types';
@@ -20,8 +20,13 @@ import { apiErrorMessage } from '../../../lib/axios';
 import type { ApplicantPacView } from '../../../lib/api/requests.types';
 import { expectsPacSubmission } from '@aidn/shared';
 import { createClientId } from '../../../lib/client-id';
+import { SiteInspectionClosureCourrier } from './SiteInspectionClosureCourrier';
+import { ExternalSiteInspectionView } from './external/ExternalSiteInspectionView';
+import { buildExternalSiteInspectionPresentation, isExternalSiteInspection, summarizeExternalSiteInspection } from './external/externalSiteInspection';
 
 export function buildSiteInspectionPresentation(bundle: SiteInspectionBundle) {
+  // M6-EXT-06 - an externalized M6 has no payment, visit or internal opinion.
+  if (isExternalSiteInspection(bundle)) return { ...buildExternalSiteInspectionPresentation(bundle), paymentValidated: false, visitHeld: false };
   const phaseClosed = bundle.phase?.status === 'closed';
   const paymentValidated = bundle.payment?.status === 'validated';
   const visitHeld = bundle.siteVisit?.status === 'held';
@@ -152,6 +157,7 @@ function ClosureCrSignedUpload({ phaseId, preparedDocumentVersionId, invalidate 
 
 /** One line for the collapsed row of a closed phase. */
 export function summarizeSiteInspection(bundle: SiteInspectionBundle): string {
+  if (isExternalSiteInspection(bundle)) return summarizeExternalSiteInspection(bundle);
   const parts: string[] = [];
   if (bundle.siteVisit) {
     parts.push(`Visite : ${labelOf(MEETING_STATUS_LABELS, bundle.siteVisit.status).toLowerCase()} (${formatDate(bundle.siteVisit.scheduledAt)})`);
@@ -168,6 +174,8 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
     return <PhaseLoadError phaseLabel="Démonstration / inspection" onRetry={retry} retrying={isFetching} />;
   }
   if (!bundle?.phase) return null;
+  // M6-EXT-06 - explicit mode boundary: internal and historical M6 below.
+  if (isExternalSiteInspection(bundle)) return <ExternalSiteInspectionView bundle={bundle} />;
 
   const phaseId = bundle.phase.id;
   const phaseClosed = bundle.phase.status === 'closed';
@@ -283,25 +291,7 @@ export function SiteInspectionSection({ requestId }: { requestId: number }) {
         </SectionCard>
       )}
 
-      {bundle.closureCourrier?.state === 'in_progress' && (
-        <SectionCard icon={Stamp} title="Clôture en cours">
-          <p className="mt-3 text-sm text-anac-text">
-            Le courrier de clôture de la phase est en cours de signature à l&apos;ANAC. Il sera disponible ici une fois signé.
-          </p>
-        </SectionCard>
-      )}
-
-      {bundle.closureCourrier?.state === 'closed' && (
-        <SectionCard icon={Stamp} title="Courrier de clôture signé" className="border-anac-success/30">
-          <p className="mt-3 text-sm font-semibold text-anac-success">Phase clôturée</p>
-          <p className="mt-1 text-xs text-anac-muted">
-            Clôturée le {new Date(bundle.closureCourrier.closedAt).toLocaleDateString('fr-FR')} · {bundle.closureCourrier.signedCourrier.originalName}
-          </p>
-          <FileLink address={bundle.closureCourrier.signedCourrier.fileUrl} download className="mt-2 inline-block text-sm text-anac-blue underline">
-            Télécharger le courrier de clôture signé
-          </FileLink>
-        </SectionCard>
-      )}
+      <SiteInspectionClosureCourrier closureCourrier={bundle.closureCourrier} />
 
       <SectionCard icon={MapPinned} title="Visite sur site">
         {!bundle.siteVisit ? (
